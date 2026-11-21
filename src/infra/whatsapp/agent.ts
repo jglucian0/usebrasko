@@ -1,5 +1,6 @@
 import { desc, eq, and, notInArray } from "drizzle-orm";
 
+import { DEFAULT_CLOSED_TEXT, renderBotText } from "@/core/store/bot-messages";
 import { db } from "@/infra/db";
 import { whatsappInboxBuffer, whatsappMessages, whatsappSessions, type PaymentMethod } from "@/infra/db/schema";
 
@@ -476,9 +477,10 @@ export function closedReply(context: TurnContext, greetingMode: GreetingMode): s
   if (greetingMode === "IN_CONVERSATION") return null;
   if (!context.store || !/fechad/i.test(context.store.statusText)) return null;
   if (context.customer.isRegistered && context.customer.activeOrder) return null; // pedido em andamento: a IA informa o status
+  if (context.store.closedMessage?.enabled === false) return null; // desligado no painel: a IA avisa que está fechado
   const when = context.store.statusText.replace(/^Fechada agora,?\s*/i, "").replace(/\.$/, "");
-  const opens = /^abrimos/i.test(when) ? ` Por enquanto ${when}.` : "";
-  return `Oi! No momento estamos fechados 😴${opens} Assim que abrirmos, te chamo por aqui!`;
+  const opens = context.store.closedMessage?.opens ?? (/^abrimos/i.test(when) ? `Por enquanto ${when}.` : "");
+  return renderBotText(context.store.closedMessage?.text.trim() || DEFAULT_CLOSED_TEXT, { abertura: opens });
 }
 
 /**

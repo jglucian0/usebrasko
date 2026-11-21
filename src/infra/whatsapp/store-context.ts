@@ -10,7 +10,14 @@ import { and, asc, eq } from "drizzle-orm";
 import { getTenantId } from "./shared";
 
 /** Situação operacional da loja, já em texto, para o prompt do atendente. */
-export type StoreContext = { statusText: string; rulesText: string; /** Programa de milhas real (nunca inventar). */ milesText?: string };
+export type StoreContext = {
+  statusText: string;
+  rulesText: string;
+  /** Programa de milhas real (nunca inventar). */
+  milesText?: string;
+  /** Aviso de loja fechada configurado no painel (ausente = padrão da casa). */
+  closedMessage?: { enabled: boolean; text: string; /** Frase com o horário normal de abertura ("Por enquanto abrimos hoje às 18h."), se houver. */ opens?: string };
+};
 
 const WEEKDAYS = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 const SHORT_DAY: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
@@ -62,12 +69,30 @@ function closingTimeNow(openingHours: OpeningHours, now: Date): string | null {
   return yesterday?.enabled && toMinutes(yesterday.open) > toMinutes(yesterday.close) ? formatClock(yesterday.close) : null;
 }
 
+/**
+ * Horário NORMAL de abertura (da grade de horários), mesmo com a loja pausada à mão.
+ * Pausa durante o expediente: devolve a janela de hoje; fora dele: a próxima abertura.
+ */
+export function normalOpeningNote(openingHours: OpeningHours, now: Date = new Date()): string | null {
+  const scheduled = getStoreStatus({ openingHours, isOpenOverride: null, now });
+  if (!scheduled.isOpen) {
+    const next = nextOpeningText(openingHours, now);
+    return next ? `Por enquanto abrimos ${next}.` : null;
+  }
+  const { day } = localClock(now);
+  const today = openingHours[String(day) as keyof OpeningHours];
+  return today?.enabled ? `Nosso horário normal de hoje é das ${formatClock(today.open)} às ${formatClock(today.close)}.` : null;
+}
+
 export function describeStoreStatus(
   settings: Pick<StoreSettingsRow, "openingHours" | "isOpenOverride">,
   now: Date = new Date(),
 ): string {
   const status = getStoreStatus({ openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride, now });
-  if (status.reason === "MANUALLY_CLOSED") return "Fechada agora (pausa da loja), sem horário de reabertura definido.";
+  if (status.reason === "MANUALLY_CLOSED") {
+    const normal = normalOpeningNote(settings.openingHours, now);
+    return `Fechada agora (pausa da loja), sem previsão exata de volta.${normal ? ` ${normal}` : ""}`;
+  }
   if (status.isOpen) {
     const closes = status.reason === "OPEN" ? closingTimeNow(settings.openingHours, now) : null;
     return closes ? `Aberta agora, fechamos às ${closes}.` : "Aberta agora.";
@@ -115,6 +140,11 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
   if (!settings) return null;
   return {
     statusText: describeStoreStatus(settings, now),
+    closedMessage: {
+      enabled: settings.botMessages.closedEnabled,
+      text: settings.botMessages.closedText,
+      opens: normalOpeningNote(settings.openingHours, now) ?? undefined,
+    },
     rulesText: describeStoreRules(settings, effectiveMinOrderCents(tenant?.minOrderCents ?? 0)),
     ...(milesText ? { milesText } : {}),
   };

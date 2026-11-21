@@ -11,6 +11,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { BotMessages } from "@/core/store/bot-messages";
 import type { AdReferral, Attribution } from "@/lib/attribution";
 
 /* ------------------------------------------------------------------ */
@@ -139,6 +140,8 @@ export const storeSettings = pgTable(
     address: text("address"),
     /** Cobertura/faixas de frete por raio; nulo = padrão de `DEFAULT_DELIVERY_RULES`. */
     deliveryRules: jsonb("delivery_rules").$type<DeliveryRules>(),
+    /** Mensagens automáticas do bot (textos e atrasos); nulo = padrões de `DEFAULT_BOT_MESSAGES`. */
+    botMessages: jsonb("bot_messages").$type<Partial<BotMessages>>(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow()

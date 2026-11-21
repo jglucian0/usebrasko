@@ -1,5 +1,6 @@
 "use server";
 
+import { botMessagesSchema, type BotMessages } from "@/core/store/bot-messages";
 import bcrypt from "bcryptjs";
 import { and, asc, desc, eq, gte, inArray, isNotNull, max, notInArray } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
@@ -891,6 +892,27 @@ export async function saveDeliveryRules(input: unknown): Promise<ActionResult> {
       .where(eq(storeSettings.tenantId, session.tenantId));
 
     revalidateMenu();
+    return success(null);
+  });
+}
+
+/** Mensagens automáticas do bot (aviso de fechado, aviso de abertura, convite) — textos e atrasos. */
+export async function getAdminBotMessages(): Promise<BotMessages | null> {
+  const session = await requireSession();
+  const settings = await loadStoreSettings(session.tenantId);
+  return settings?.botMessages ?? null;
+}
+
+export async function saveBotMessages(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const parsed = botMessagesSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+
+    await loadStoreSettings(session.tenantId); // garante o registro único
+    await db
+      .update(storeSettings)
+      .set({ botMessages: parsed.data })
+      .where(eq(storeSettings.tenantId, session.tenantId));
     return success(null);
   });
 }

@@ -1,5 +1,6 @@
-import { and, asc, desc, eq, gt, inArray, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lte, or } from "drizzle-orm";
 
+import { randomDelayMs, renderBotText } from "@/core/store/bot-messages";
 import { getStoreStatus, nextOpeningAt } from "@/core/store/opening-hours";
 import { db } from "@/infra/db";
 import { customers, orders, whatsappFollowups, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
@@ -12,14 +13,9 @@ import { generateQuickMenuLink, getCustomerContext } from "./tools";
 
 /** Janela de atendimento da Meta: texto livre só até 24 h depois da última mensagem do cliente. */
 export const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
-/** Atraso aleatório depois da abertura, para não parecer disparo automático. */
-const JITTER_MIN_MS = 5 * 60_000;
-const JITTER_MAX_MS = 20 * 60_000;
 const MAX_PER_RUN = 30;
 /** O link do cardápio enviado no retorno vale mais que o do chat (o cliente pode demorar a ver). */
 const MENU_LINK_MINUTES = 180;
-
-const randomBetween = (min: number, max: number) => min + Math.floor(Math.random() * (max - min + 1));
 
 /* ------------------------------------------------------------------ */
 /* Texto                                                               */
@@ -86,6 +82,7 @@ export async function enqueueReopenFollowup(phone: string, now: Date = new Date(
   if (!tenantId) return "skipped";
   const settings = await loadStoreSettings(tenantId);
   if (!settings) return "skipped";
+  if (!settings.botMessages.reopenEnabled) return "skipped";
 
   const status = getStoreStatus({ openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride, now });
   if (status.isOpen) return "skipped";
@@ -104,7 +101,9 @@ export async function enqueueReopenFollowup(phone: string, now: Date = new Date(
 
   const opensAt = status.reason === "MANUALLY_CLOSED" ? null : nextOpeningAt(settings.openingHours, now);
   const base = opensAt ?? now;
-  const scheduledFor = new Date(base.getTime() + randomBetween(JITTER_MIN_MS, JITTER_MAX_MS));
+  const scheduledFor = new Date(
+    base.getTime() + randomDelayMs(settings.botMessages.reopenDelayMinMin, settings.botMessages.reopenDelayMaxMin),
+  );
 
   try {
     await db.insert(whatsappFollowups).values({ phone, kind: "REOPEN", scheduledFor, lastCustomerMessageAt });
@@ -118,8 +117,6 @@ export async function enqueueReopenFollowup(phone: string, now: Date = new Date(
 
 /** Depois deste tempo sem enviar (ex.: loja fechou), o convite perde o sentido e é descartado. */
 const ABANDONED_STALE_MS = 3 * 60 * 60_000;
-const ABANDONED_DELAY_MIN_MS = 40 * 60_000;
-const ABANDONED_DELAY_MAX_MS = 60 * 60_000;
 
 /**
  * Cliente falou com a loja ABERTA e não pediu: agenda UM convite para ~40–60 min depois (texto livre, dentro das 24 h,
@@ -130,6 +127,7 @@ export async function enqueueAbandonedChatFollowup(phone: string, now: Date = ne
   if (!tenantId) return "skipped";
   const settings = await loadStoreSettings(tenantId);
   if (!settings) return "skipped";
+  if (!settings.botMessages.abandonedEnabled) return "skipped";
   const status = getStoreStatus({ openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride, now });
   if (!status.isOpen) return "skipped";
 
@@ -155,7 +153,9 @@ export async function enqueueAbandonedChatFollowup(phone: string, now: Date = ne
     await db.insert(whatsappFollowups).values({
       phone,
       kind: "ABANDONED_CHAT",
-      scheduledFor: new Date(now.getTime() + randomBetween(ABANDONED_DELAY_MIN_MS, ABANDONED_DELAY_MAX_MS)),
+      scheduledFor: new Date(
+        now.getTime() + randomDelayMs(settings.botMessages.abandonedDelayMinMin, settings.botMessages.abandonedDelayMaxMin),
+      ),
       lastCustomerMessageAt: now,
     });
     return "queued";
@@ -212,10 +212,22 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
   summary.storeOpen = status.isOpen;
   if (!status.isOpen) return summary; // fechada: os itens continuam na fila
 
+  const bm = settings.botMessages;
+  const earlyOpenThreshold = new Date(now.getTime() + bm.reopenDelayMaxMin * 60_000 + 60_000);
+
   const due = await db
     .select()
     .from(whatsappFollowups)
-    .where(and(eq(whatsappFollowups.status, "PENDING"), lte(whatsappFollowups.scheduledFor, now)))
+    .where(
+      and(
+        eq(whatsappFollowups.status, "PENDING"),
+        or(
+          lte(whatsappFollowups.scheduledFor, now),
+          // Loja aberta antes do horário previsto (ex.: abertura manual): o aviso de abertura também entra.
+          and(eq(whatsappFollowups.kind, "REOPEN"), gt(whatsappFollowups.scheduledFor, earlyOpenThreshold)),
+        ),
+      ),
+    )
     .orderBy(asc(whatsappFollowups.scheduledFor))
     .limit(MAX_PER_RUN);
   summary.due = due.length;
@@ -263,6 +275,25 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
       }
 
       const isAbandoned = item.kind === "ABANDONED_CHAT";
+      if (!isAbandoned && !bm.reopenEnabled) {
+        await finish(item.id, "CANCELLED", "DISABLED");
+        summary.cancelled++;
+        continue;
+      }
+      if (isAbandoned && !bm.abandonedEnabled) {
+        await finish(item.id, "CANCELLED", "DISABLED");
+        summary.cancelled++;
+        continue;
+      }
+      if (!isAbandoned && item.scheduledFor.getTime() > earlyOpenThreshold.getTime()) {
+        // Abriu antes do previsto: o atraso configurado passa a contar a partir de agora.
+        const next = new Date(now.getTime() + randomDelayMs(bm.reopenDelayMinMin, bm.reopenDelayMaxMin));
+        await db
+          .update(whatsappFollowups)
+          .set({ scheduledFor: next })
+          .where(and(eq(whatsappFollowups.id, item.id), eq(whatsappFollowups.status, "PENDING")));
+        if (next.getTime() > now.getTime()) continue;
+      }
       if (isAbandoned && now.getTime() - item.scheduledFor.getTime() > ABANDONED_STALE_MS) {
         await finish(item.id, "SKIPPED", "STALE");
         summary.skipped++;
@@ -291,7 +322,12 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
       try {
         if (insideWindow) {
           const variant = Math.floor(Math.random() * 3);
-          const body = isAbandoned ? abandonedChatMessage(firstName, variant) : reopenMessage(firstName, variant);
+          const custom = (isAbandoned ? bm.abandonedText : bm.reopenText).trim();
+          const body = custom
+            ? renderBotText(custom, { nome: firstName })
+            : isAbandoned
+              ? abandonedChatMessage(firstName, variant)
+              : reopenMessage(firstName, variant);
           const { url } = generateQuickMenuLink(item.phone, MENU_LINK_MINUTES);
           await send.cta(item.phone, body, isAbandoned ? "Ver cardápio" : "Cardápio Rápido", url);
           await db

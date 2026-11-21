@@ -1,0 +1,196 @@
+"use client";
+
+import { Bot, Loader2 } from "lucide-react";
+import { useCallback, useState } from "react";
+
+import { saveBotMessages } from "@/actions/admin";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { DEFAULT_CLOSED_TEXT, DEFAULT_REOPEN_TEXT, type BotMessages } from "@/core/store/bot-messages";
+
+import { FormField } from "./form-field";
+import { Toast, type ToastState } from "./toast";
+import { useRunAction } from "./use-run-action";
+
+const inputCls = "border-slate-300 bg-white text-slate-900";
+const textareaCls =
+  "min-h-24 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand disabled:opacity-60";
+
+type Draft = {
+  closedEnabled: boolean;
+  closedText: string;
+  reopenEnabled: boolean;
+  reopenText: string;
+  reopenDelayMinMin: string;
+  reopenDelayMaxMin: string;
+  abandonedEnabled: boolean;
+  abandonedText: string;
+  abandonedDelayMinMin: string;
+  abandonedDelayMaxMin: string;
+};
+
+const toDraft = (m: BotMessages): Draft => ({
+  ...m,
+  reopenDelayMinMin: String(m.reopenDelayMinMin),
+  reopenDelayMaxMin: String(m.reopenDelayMaxMin),
+  abandonedDelayMinMin: String(m.abandonedDelayMinMin),
+  abandonedDelayMaxMin: String(m.abandonedDelayMaxMin),
+});
+
+const digits = (value: string) => value.replace(/\D/g, "").slice(0, 3);
+
+function Block({
+  title,
+  description,
+  enabled,
+  onEnabled,
+  children,
+}: {
+  title: string;
+  description: string;
+  enabled: boolean;
+  onEnabled: (value: boolean) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-4 rounded-xl border border-slate-200/80 p-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-sm font-bold text-slate-900">{title}</p>
+          <p className="text-xs text-slate-500">{description}</p>
+        </div>
+        <Switch aria-label={title} checked={enabled} onCheckedChange={onEnabled} />
+      </div>
+      <div className={enabled ? "space-y-4" : "pointer-events-none space-y-4 opacity-50"} aria-disabled={!enabled}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Configura as mensagens automáticas do bot: textos (vazio = padrão da casa) e quanto tempo espera para enviar. */
+export function BotMessagesForm({ messages }: { messages: BotMessages }) {
+  const { run, isPending, error, setError } = useRunAction();
+  const [toast, setToast] = useState<ToastState>(null);
+  const dismiss = useCallback(() => setToast(null), []);
+  const [draft, setDraft] = useState<Draft>(toDraft(messages));
+
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((prev) => ({ ...prev, [key]: value }));
+
+  function handleSave() {
+    const num = (v: string) => (v.trim() === "" ? NaN : Number(v));
+    const payload = {
+      ...draft,
+      reopenDelayMinMin: num(draft.reopenDelayMinMin),
+      reopenDelayMaxMin: num(draft.reopenDelayMaxMin),
+      abandonedDelayMinMin: num(draft.abandonedDelayMinMin),
+      abandonedDelayMaxMin: num(draft.abandonedDelayMaxMin),
+    };
+    if ([payload.reopenDelayMinMin, payload.reopenDelayMaxMin, payload.abandonedDelayMinMin, payload.abandonedDelayMaxMin].some(Number.isNaN)) {
+      setError("Informe os tempos de espera em minutos (0 envia no próximo ciclo, em até 5 min).");
+      return;
+    }
+    run(
+      () => saveBotMessages(payload),
+      () => setToast({ kind: "success", message: "Mensagens do bot salvas." }),
+    );
+  }
+
+  const delayFields = (minKey: "reopenDelayMinMin" | "abandonedDelayMinMin", maxKey: "reopenDelayMaxMin" | "abandonedDelayMaxMin") => (
+    <div className="grid items-start gap-4 sm:grid-cols-2">
+      <FormField label="Espera mínima" suffix="min">
+        <Input className={inputCls} inputMode="numeric" value={draft[minKey]} onChange={(e) => set(minKey, digits(e.target.value))} />
+      </FormField>
+      <FormField label="Espera máxima" suffix="min" hint="O envio sai num momento sorteado entre os dois valores.">
+        <Input className={inputCls} inputMode="numeric" value={draft[maxKey]} onChange={(e) => set(maxKey, digits(e.target.value))} />
+      </FormField>
+    </div>
+  );
+
+  return (
+    <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+      <Toast toast={toast} onDismiss={dismiss} />
+      <div>
+        <h2 className="flex items-center gap-2 font-bold text-slate-900">
+          <Bot className="h-5 w-5 text-slate-400" /> Mensagens automáticas do bot
+        </h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Deixe o texto em branco para usar a mensagem padrão. Use <b>{"{nome}"}</b> para o primeiro nome do cliente
+          {" "}e <b>{"{abertura}"}</b> para o próximo horário de abertura.
+        </p>
+      </div>
+
+      <div className="grid items-start gap-4 lg:grid-cols-3">
+        <Block
+          title="Aviso de loja fechada"
+          description="Resposta quando o cliente chama com a loja fechada."
+          enabled={draft.closedEnabled}
+          onEnabled={(v) => set("closedEnabled", v)}
+        >
+          <FormField
+            label="Texto"
+            hint={'{abertura} vira "Por enquanto abrimos hoje às 18h." (some quando não há horário previsto).'}
+          >
+            <textarea
+              className={textareaCls}
+              value={draft.closedText}
+              onChange={(e) => set("closedText", e.target.value)}
+              maxLength={600}
+              placeholder={DEFAULT_CLOSED_TEXT}
+            />
+          </FormField>
+        </Block>
+
+        <Block
+          title="Aviso de que abrimos"
+          description="Enviado a quem chamou com a loja fechada, depois que ela abrir (inclusive abertura manual)."
+          enabled={draft.reopenEnabled}
+          onEnabled={(v) => set("reopenEnabled", v)}
+        >
+          <FormField label="Texto">
+            <textarea
+              className={textareaCls}
+              value={draft.reopenText}
+              onChange={(e) => set("reopenText", e.target.value)}
+              maxLength={600}
+              placeholder={`${DEFAULT_REOPEN_TEXT} (em branco: alterna entre 3 mensagens da casa)`}
+            />
+          </FormField>
+          {delayFields("reopenDelayMinMin", "reopenDelayMaxMin")}
+        </Block>
+
+        <Block
+          title="Convite para quem não pediu"
+          description="Para quem puxou conversa com a loja aberta e não fez pedido."
+          enabled={draft.abandonedEnabled}
+          onEnabled={(v) => set("abandonedEnabled", v)}
+        >
+          <FormField label="Texto">
+            <textarea
+              className={textareaCls}
+              value={draft.abandonedText}
+              onChange={(e) => set("abandonedText", e.target.value)}
+              maxLength={600}
+              placeholder="Em branco: alterna entre 3 mensagens da casa"
+            />
+          </FormField>
+          {delayFields("abandonedDelayMinMin", "abandonedDelayMaxMin")}
+        </Block>
+      </div>
+
+      <p className="text-xs text-slate-500">
+        Os envios são conferidos a cada 5 minutos, então a espera real pode passar até 5 min do valor escolhido. O aviso de
+        abertura só sai com a loja aberta, e é cancelado se o cliente voltar a falar, pedir ou pedir para parar.
+      </p>
+
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {error ? <p className="mr-auto text-sm font-medium text-red-600">{error}</p> : null}
+        <Button onClick={handleSave} disabled={isPending}>
+          {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          Salvar mensagens
+        </Button>
+      </div>
+    </section>
+  );
+}
