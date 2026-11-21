@@ -25,6 +25,8 @@ export default async function AdminOrdersPage() {
         initialNow={Date.now()}
         menu={menu}
         storeName={settings?.name ?? "Passaporte Burguer"}
+        storePhone={settings?.phoneWhatsapp ?? null}
+        etaMinutes={settings?.estimatedDeliveryMinutes ?? 40}
         canReconcile={session.role === "OWNER"}
       />
     </AdminShell>

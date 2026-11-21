@@ -31,6 +31,7 @@ export type AdminOrderView = {
   paymentMethod: PaymentMethod;
   changeForCents: number | null;
   subtotalCents: number;
+  discountCents: number;
   deliveryFeeCents: number;
   totalCents: number;
   notes: string | null;
@@ -45,6 +46,8 @@ export type AdminOrderView = {
   longitude: number | null;
   customerName: string;
   customerPhone: string;
+  /** Posição deste pedido entre os pedidos não cancelados do cliente (1 = primeiro pedido na loja). */
+  customerOrderNumber: number;
   createdAt: string;
   updatedAt: string;
   items: AdminOrderItemView[];
@@ -117,7 +120,22 @@ export async function loadAdminOrders(tenantId: string): Promise<AdminOrderView[
     itemsByOrder.set(item.orderId, list);
   }
 
+  /* Recorrência: posição de cada pedido na história (não cancelada) do cliente. */
+  const history = await db
+    .select({ customerId: orders.customerId, createdAt: orders.createdAt })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.tenantId, tenantId),
+        inArray(orders.customerId, [...new Set(rows.map((r) => r.order.customerId))]),
+        notInArray(orders.status, ["CANCELED"]),
+      ),
+    );
+  const orderNumberOf = (customerId: string, createdAt: Date) =>
+    Math.max(1, history.filter((h) => h.customerId === customerId && h.createdAt <= createdAt).length);
+
   return rows.map(({ order: o, customerName, customerPhone }) => ({
+    customerOrderNumber: orderNumberOf(o.customerId, o.createdAt),
     id: o.id,
     orderNumber: o.orderNumber,
     status: o.status,
@@ -125,6 +143,7 @@ export async function loadAdminOrders(tenantId: string): Promise<AdminOrderView[
     paymentMethod: o.paymentMethod,
     changeForCents: o.changeForCents,
     subtotalCents: o.subtotalCents,
+    discountCents: o.discountCents,
     deliveryFeeCents: o.deliveryFeeCents,
     totalCents: o.totalCents,
     notes: o.notes,
