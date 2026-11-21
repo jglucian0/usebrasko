@@ -22,6 +22,12 @@ const MENU_LINK_MINUTES = 180;
 /* Texto                                                               */
 /* ------------------------------------------------------------------ */
 
+/** Mesmo dia no calendário de Brasília. */
+export function sameDaySaoPaulo(a: Date, b: Date): boolean {
+  const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(d);
+  return day(a) === day(b);
+}
+
 /** Variações (humanizado): a primeira é o texto aprovado pela loja. */
 export function reopenMessage(firstName: string | null, variant: number): string {
   const name = firstName ? ` ${firstName}` : "";
@@ -101,6 +107,8 @@ export async function enqueueReopenFollowup(phone: string, now: Date = new Date(
   const lastCustomerMessageAt = lastUser?.createdAt ?? now;
 
   const opensAt = status.reason === "MANUALLY_CLOSED" ? null : nextOpeningAt(settings.openingHours, now);
+  // Só vale se a loja abre NO MESMO DIA em que o cliente chamou: no dia seguinte o aviso perde o sentido.
+  if (opensAt && !sameDaySaoPaulo(opensAt, now)) return "skipped";
   const base = opensAt ?? now;
   const scheduledFor = new Date(
     base.getTime() + randomDelayMs(settings.botMessages.reopenDelayMinMin, settings.botMessages.reopenDelayMaxMin),
@@ -356,6 +364,12 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
       }
 
       const isAbandoned = item.kind === "ABANDONED_CHAT";
+      // Aviso de abertura: só no mesmo dia da conversa (a loja pode ter ficado fechada o resto do dia, ou voltado só amanhã).
+      if (item.kind === "REOPEN" && !sameDaySaoPaulo(item.lastCustomerMessageAt, now)) {
+        await finish(item.id, "SKIPPED", "NEXT_DAY");
+        summary.skipped++;
+        continue;
+      }
       if (!isAbandoned && !isCart && !bm.reopenEnabled) {
         await finish(item.id, "CANCELLED", "DISABLED");
         summary.cancelled++;
