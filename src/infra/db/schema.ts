@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { BotMessages } from "@/core/store/bot-messages";
+import type { KnowledgeEntry } from "@/core/store/bot-knowledge";
 import type { AdReferral, Attribution } from "@/lib/attribution";
 
 /* ------------------------------------------------------------------ */
@@ -142,6 +143,8 @@ export const storeSettings = pgTable(
     deliveryRules: jsonb("delivery_rules").$type<DeliveryRules>(),
     /** Mensagens automáticas do bot (textos e atrasos); nulo = padrões de `DEFAULT_BOT_MESSAGES`. */
     botMessages: jsonb("bot_messages").$type<Partial<BotMessages>>(),
+    /** Base de conhecimento da Bia (perguntas e respostas escritas pela loja); nulo = vazia. */
+    botKnowledge: jsonb("bot_knowledge").$type<KnowledgeEntry[]>(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow()

@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import { db } from "./index";
+import { resolveKnowledge, type KnowledgeEntry } from "@/core/store/bot-knowledge";
 import { resolveBotMessages, type BotMessages } from "@/core/store/bot-messages";
 import { resolveDeliveryRules } from "@/core/store/delivery-rules";
 
@@ -14,6 +15,7 @@ export type StoreSettingsRow = {
   estimatedDeliveryMinutes: number;
   openingHours: OpeningHours;
   botMessages: BotMessages;
+  botKnowledge: KnowledgeEntry[];
 };
 
 /** Lê (sem cache) as configurações do tenant; cria o registro a partir de `tenants` se ainda não existir. */
@@ -28,6 +30,7 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
         address: storeSettings.address,
         deliveryRules: storeSettings.deliveryRules,
         botMessages: storeSettings.botMessages,
+        botKnowledge: storeSettings.botKnowledge,
       })
       .from(storeSettings)
       .where(eq(storeSettings.tenantId, tenantId))
@@ -37,6 +40,7 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
     ...row,
     deliveryRules: resolveDeliveryRules(row.deliveryRules),
     botMessages: resolveBotMessages(row.botMessages),
+    botKnowledge: resolveKnowledge(row.botKnowledge),
   });
 
   const [existing] = await select();

@@ -1,3 +1,4 @@
+import { renderKnowledge } from "@/core/store/bot-knowledge";
 import { getStoreStatus, DEFAULT_TIME_ZONE, type OpeningHours } from "@/core/store/opening-hours";
 import { effectiveMinOrderCents } from "@/core/store/min-order";
 import { db } from "@/infra/db";
@@ -15,6 +16,8 @@ export type StoreContext = {
   rulesText: string;
   /** Programa de milhas real (nunca inventar). */
   milesText?: string;
+  /** Base de conhecimento escrita pela loja no painel (uma linha por informação); ausente = vazia. */
+  knowledgeText?: string;
   /** Aviso de loja fechada configurado no painel (ausente = padrão da casa). */
   closedMessage?: { enabled: boolean; text: string; /** Frase com o horário normal de abertura ("Por enquanto abrimos hoje às 18h."), se houver. */ opens?: string };
 };
@@ -138,6 +141,7 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
     describeMiles(tenantId).catch(() => undefined),
   ]);
   if (!settings) return null;
+  const knowledge = renderKnowledge(settings.botKnowledge);
   return {
     statusText: describeStoreStatus(settings, now),
     closedMessage: {
@@ -147,5 +151,6 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
     },
     rulesText: describeStoreRules(settings, effectiveMinOrderCents(tenant?.minOrderCents ?? 0)),
     ...(milesText ? { milesText } : {}),
+    ...(knowledge ? { knowledgeText: knowledge } : {}),
   };
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { knowledgeSchema, type KnowledgeEntry } from "@/core/store/bot-knowledge";
 import { botMessagesSchema, type BotMessages } from "@/core/store/bot-messages";
 import bcrypt from "bcryptjs";
 import { and, asc, desc, eq, gte, inArray, isNotNull, max, notInArray } from "drizzle-orm";
@@ -912,6 +913,27 @@ export async function saveBotMessages(input: unknown): Promise<ActionResult> {
     await db
       .update(storeSettings)
       .set({ botMessages: parsed.data })
+      .where(eq(storeSettings.tenantId, session.tenantId));
+    return success(null);
+  });
+}
+
+/** Base de conhecimento da Bia (perguntas e respostas da casa). */
+export async function getAdminBotKnowledge(): Promise<KnowledgeEntry[]> {
+  const session = await requireSession();
+  const settings = await loadStoreSettings(session.tenantId);
+  return settings?.botKnowledge ?? [];
+}
+
+export async function saveBotKnowledge(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const parsed = knowledgeSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+
+    await loadStoreSettings(session.tenantId); // garante o registro único
+    await db
+      .update(storeSettings)
+      .set({ botKnowledge: parsed.data })
       .where(eq(storeSettings.tenantId, session.tenantId));
     return success(null);
   });
