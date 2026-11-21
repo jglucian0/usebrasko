@@ -29,6 +29,13 @@ export type BotMessages = {
   /** Desconto (%) do cupom pessoal enviado junto; 0 = lembrete sem cupom. */
   cartCouponPercent: number;
   cartCouponValidHours: number;
+  /** Avaliação pós-entrega: pede a nota (1 a 5) depois que o pedido é entregue. */
+  ratingEnabled: boolean;
+  ratingText: string;
+  /** Espera (min) depois da entrega antes de pedir a nota. */
+  ratingDelayMin: number;
+  /** A partir desta nota (1–5) o cliente é convidado a avaliar também no Google. */
+  ratingGoogleMin: number;
 };
 
 export const DEFAULT_BOT_MESSAGES: BotMessages = {
@@ -47,6 +54,10 @@ export const DEFAULT_BOT_MESSAGES: BotMessages = {
   cartDelayMin: 10,
   cartCouponPercent: 0,
   cartCouponValidHours: 24,
+  ratingEnabled: true,
+  ratingText: "",
+  ratingDelayMin: 40,
+  ratingGoogleMin: 4,
 };
 
 /** Texto padrão do aviso de loja fechada (usado como exemplo no painel). */
@@ -57,6 +68,9 @@ export const DEFAULT_REOPEN_TEXT = "Oi {nome}! Já abrimos aqui no Passaporte Bu
 export const DEFAULT_CART_TEXT = "Oi {nome}! Seu pedido ficou esperando por aqui 🍔 Quer finalizar? É só tocar no botão abaixo.";
 export const DEFAULT_CART_COUPON_TEXT =
   "Oi {nome}! Seu pedido ficou esperando por aqui 🍔 Separei o cupom {cupom} com {desconto} de desconto pra você finalizar. É só tocar no botão abaixo.";
+
+/** Pedido de nota pós-entrega (o aviso do que a nota significa vem na lista de opções). */
+export const DEFAULT_RATING_TEXT = "Oi {nome}! Seu pedido chegou direitinho? Conta pra gente: que nota você dá de 1 a 5? 🍔";
 
 const text = z.string().trim().max(600);
 const minutes = (max: number) => z.number().int().min(0).max(max);
@@ -78,6 +92,10 @@ export const botMessagesSchema = z
     cartDelayMin: minutes(240),
     cartCouponPercent: z.number().int().min(0).max(50),
     cartCouponValidHours: z.number().int().min(1).max(168),
+    ratingEnabled: z.boolean(),
+    ratingText: text,
+    ratingDelayMin: minutes(240),
+    ratingGoogleMin: z.number().int().min(1).max(5),
   })
   .refine((v) => v.reopenDelayMinMin <= v.reopenDelayMaxMin, {
     message: "No aviso de abertura, o tempo mínimo não pode ser maior que o máximo.",

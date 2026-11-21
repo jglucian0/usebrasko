@@ -188,6 +188,36 @@ export async function sendInteractiveButtons(to: string, bodyText: string, butto
   }
 }
 
+export type ListRow = { id: string; title: string; description?: string };
+
+/**
+ * Lista de opções (até 10 linhas, limite da Meta). Se a Meta recusar o formato (400), cai para texto com as opções.
+ * O título da linha chega ao webhook como texto e o id em `replyId`.
+ */
+export async function sendInteractiveList(to: string, bodyText: string, buttonText: string, rows: ListRow[]) {
+  if (rows.length < 1 || rows.length > 10) throw new Error("sendInteractiveList aceita de 1 a 10 linhas.");
+  const clean = rows.map((r) => ({
+    id: truncate(r.id, LIMITS.buttonId),
+    title: truncate(r.title.trim(), 24),
+    ...(r.description ? { description: truncate(r.description.trim(), 72) } : {}),
+  }));
+  try {
+    return await graphPost({
+      to,
+      type: "interactive",
+      interactive: {
+        type: "list",
+        body: { text: truncate(bodyText, LIMITS.body, true) },
+        action: { button: truncate(buttonText.trim(), LIMITS.buttonTitle), sections: [{ title: "Opções", rows: clean }] },
+      },
+    });
+  } catch (error) {
+    if (!canFallbackToText(error)) throw error;
+    const options = rows.map((r) => `• ${r.title.trim()}`).join("\n");
+    return sendTextMessage(to, `${truncate(bodyText, 3000, true)}\n\n${options}`);
+  }
+}
+
 /**
  * Botão que abre um link (Cardápio Rápido / Checkout). Se a Meta recusar o formato (400: URL inválida,
  * texto fora do limite etc.), cai para texto simples com o link.

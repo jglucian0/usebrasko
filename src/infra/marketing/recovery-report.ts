@@ -9,6 +9,8 @@ export type RecoveryReport = {
   days: number;
   /** Convites a quem puxou conversa e não pediu (texto livre). */
   chatInvites: number;
+  /** Lembretes de carrinho abandonado enviados (cliente abriu o checkout e não finalizou). */
+  cartInvites: number;
   /** Lembretes de PIX/cartão pendente e quantos acabaram pagos. */
   paymentReminders: number;
   paymentRecovered: number;
@@ -29,6 +31,17 @@ export async function getRecoveryReport(tenantId: string, days = 30): Promise<Re
     .where(
       and(
         eq(whatsappFollowups.kind, "ABANDONED_CHAT"),
+        eq(whatsappFollowups.status, "SENT"),
+        gte(whatsappFollowups.sentAt, since),
+      ),
+    );
+
+  const [cart] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(whatsappFollowups)
+    .where(
+      and(
+        eq(whatsappFollowups.kind, "ABANDONED_CART"),
         eq(whatsappFollowups.status, "SENT"),
         gte(whatsappFollowups.sentAt, since),
       ),
@@ -75,6 +88,7 @@ export async function getRecoveryReport(tenantId: string, days = 30): Promise<Re
   return {
     days,
     chatInvites: chat?.n ?? 0,
+    cartInvites: cart?.n ?? 0,
     paymentReminders: orderIds.length,
     paymentRecovered: recovered.length,
     paymentRecoveredCents: recovered.reduce((s, r) => s + r.total, 0),

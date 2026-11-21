@@ -499,6 +499,10 @@ export const orders = pgTable(
     reconciledAt: timestamp("reconciled_at", { withTimezone: true }),
     /** Nome do OWNER que confirmou o ajuste manual no Saipos. */
     reconciledBy: text("reconciled_by"),
+    /** Avaliação pós-entrega (WhatsApp): quando o pedido foi enviado ao cliente, a nota (1–5) e quando ele respondeu. */
+    ratingRequestedAt: timestamp("rating_requested_at", { withTimezone: true }),
+    rating: integer("rating"),
+    ratedAt: timestamp("rated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()

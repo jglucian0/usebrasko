@@ -1,0 +1,201 @@
+import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+
+import { DEFAULT_RATING_TEXT, renderBotText } from "@/core/store/bot-messages";
+import {
+  parseRatingReplyId,
+  parseRatingText,
+  RATING_OPTIONS,
+  ratingReplyKind,
+  ratingRowId,
+  ratingThanksText,
+} from "@/core/store/ratings";
+import { db } from "@/infra/db";
+import { customers, orders, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
+import { loadStoreSettings } from "@/infra/db/store-settings";
+
+import { sendCtaUrlButton, sendInteractiveList, sendTextMessage } from "./client";
+import { requestHumanHandoff } from "./handoff";
+import { errorSummary } from "./log";
+import { getBrazilianPhoneVariants } from "./phone";
+import { customerPhoneVariants, getTenantId, GOOGLE_REVIEW_URL } from "./shared";
+import type { InboundMessage } from "./webhook";
+
+const MIN = 60_000;
+/** Janela de atendimento da Meta: texto livre só até 24 h depois da última mensagem do cliente. */
+const WINDOW_MS = 24 * 60 * MIN;
+/** Pedido entregue há mais que isto sem pedir a nota: já passou do ponto, não incomoda. */
+const STALE_MS = 3 * 60 * MIN;
+const MAX_PER_RUN = 10;
+/** Atendimento humano depois de nota baixa (1–2): a equipe fala com o cliente. */
+const LOW_RATING_HANDOFF_MINUTES = 6 * 60;
+
+type Deps = {
+  list: typeof sendInteractiveList;
+  text: typeof sendTextMessage;
+  cta: typeof sendCtaUrlButton;
+};
+const defaultDeps: Deps = { list: sendInteractiveList, text: sendTextMessage, cta: sendCtaUrlButton };
+
+const firstNameOf = (name: string | null | undefined) => name?.trim().split(/\s+/)[0] || null;
+
+/**
+ * Pede a nota (1 a 5) de pedidos entregues há `ratingDelayMin` minutos, por lista no WhatsApp. Só para quem conversou
+ * com a loja nas últimas 24 h (texto livre, sem template); respeita opt-out e atendimento humano. Um pedido por vez.
+ */
+export async function runRatingRequests(now: Date = new Date(), deps: Deps = defaultDeps): Promise<{ sent: number; skipped: number }> {
+  const result = { sent: 0, skipped: 0 };
+  const tenantId = await getTenantId();
+  if (!tenantId) return result;
+  const settings = await loadStoreSettings(tenantId);
+  if (!settings?.botMessages.ratingEnabled) return result;
+  const bm = settings.botMessages;
+
+  const due = await db
+    .select({ id: orders.id, orderNumber: orders.orderNumber, customerId: orders.customerId })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.tenantId, tenantId),
+        eq(orders.status, "DELIVERED"),
+        isNull(orders.ratingRequestedAt),
+        isNull(orders.rating),
+        lte(orders.updatedAt, new Date(now.getTime() - bm.ratingDelayMin * MIN)),
+        gte(orders.updatedAt, new Date(now.getTime() - STALE_MS)),
+      ),
+    )
+    .limit(MAX_PER_RUN);
+
+  for (const order of due) {
+    try {
+      const [customer] = await db.select().from(customers).where(eq(customers.id, order.customerId)).limit(1);
+      if (!customer) continue;
+      const candidates = getBrazilianPhoneVariants(customer.phone).filter((v) => v.startsWith("55"));
+      const [session] = candidates.length
+        ? await db.select().from(whatsappSessions).where(inArray(whatsappSessions.phone, candidates)).limit(1)
+        : [];
+      const insideWindow = !!session && now.getTime() - session.lastInteractionAt.getTime() <= WINDOW_MS;
+      const paused = !!session?.botPausedUntil && session.botPausedUntil.getTime() > now.getTime();
+      if (!session || !insideWindow || paused || session.marketingOptOutAt) {
+        // Sem como falar agora: marca para não tentar de novo (o pedido não fica na fila para sempre).
+        await db.update(orders).set({ ratingRequestedAt: now }).where(and(eq(orders.id, order.id), isNull(orders.ratingRequestedAt)));
+        result.skipped++;
+        continue;
+      }
+
+      // Reivindica o pedido: dois crons simultâneos nunca pedem a nota duas vezes.
+      const claimed = await db
+        .update(orders)
+        .set({ ratingRequestedAt: now })
+        .where(and(eq(orders.id, order.id), isNull(orders.ratingRequestedAt)))
+        .returning({ id: orders.id });
+      if (claimed.length === 0) continue;
+
+      const body = renderBotText(bm.ratingText.trim() || DEFAULT_RATING_TEXT, { nome: firstNameOf(customer.name) });
+      try {
+        await deps.list(
+          session.phone,
+          body,
+          "Dar minha nota",
+          RATING_OPTIONS.map((o) => ({ id: ratingRowId(order.id, o.rating), title: o.title, description: o.description })),
+        );
+        await db
+          .insert(whatsappMessages)
+          .values({ phone: session.phone, role: "assistant", content: body, mediaType: "text" })
+          .catch(() => undefined);
+        result.sent++;
+      } catch (error) {
+        console.error("[ratings] envio falhou:", errorSummary(error));
+      }
+    } catch (error) {
+      console.error("[ratings] falha ao processar pedido:", errorSummary(error));
+    }
+  }
+  return result;
+}
+
+/** Existe um pedido de nota recente (últimas 24 h) sem resposta para este telefone? Devolve o pedido mais recente. */
+async function pendingRatingOrder(phone: string, now: Date): Promise<string | null> {
+  const variants = customerPhoneVariants(phone);
+  if (variants.length === 0) return null;
+  const [row] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .innerJoin(customers, eq(customers.id, orders.customerId))
+    .where(
+      and(
+        inArray(customers.phone, variants),
+        isNull(orders.rating),
+        gte(orders.ratingRequestedAt, new Date(now.getTime() - WINDOW_MS)),
+      ),
+    )
+    .orderBy(orders.ratingRequestedAt)
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/**
+ * Grava a nota do pedido (uma vez só) e responde: nota alta convida a avaliar no Google; média pede sugestões;
+ * baixa pede desculpas e chama a equipe (bot pausado para o cliente). true = a nota foi registrada agora.
+ */
+export async function applyRating(phone: string, orderId: string, rating: number, now: Date = new Date(), deps: Deps = defaultDeps): Promise<boolean> {
+  const variants = customerPhoneVariants(phone);
+  if (variants.length === 0) return false;
+  const [row] = await db
+    .select({ id: orders.id, orderNumber: orders.orderNumber, tenantId: orders.tenantId, customerName: customers.name })
+    .from(orders)
+    .innerJoin(customers, eq(customers.id, orders.customerId))
+    .where(and(eq(orders.id, orderId), inArray(customers.phone, variants), eq(orders.status, "DELIVERED"), isNull(orders.rating)))
+    .limit(1);
+  if (!row) return false; // pedido de outra pessoa, ainda não entregue ou já avaliado
+
+  const saved = await db
+    .update(orders)
+    .set({ rating, ratedAt: now })
+    .where(and(eq(orders.id, orderId), isNull(orders.rating)))
+    .returning({ id: orders.id });
+  if (saved.length === 0) return false;
+
+  const settings = await loadStoreSettings(row.tenantId);
+  const googleMin = settings?.botMessages.ratingGoogleMin ?? 4;
+  const kind = ratingReplyKind(rating, googleMin);
+  const body = ratingThanksText(kind, firstNameOf(row.customerName));
+
+  if (kind === "GOOGLE") await deps.cta(phone, body, "Avaliar no Google", GOOGLE_REVIEW_URL);
+  else await deps.text(phone, body);
+  await db.insert(whatsappMessages).values({ phone, role: "assistant", content: body, mediaType: "text" }).catch(() => undefined);
+
+  if (kind === "SORRY") {
+    await requestHumanHandoff(phone, `Nota ${rating}/5 no pedido #${row.orderNumber}: falar com o cliente`, LOW_RATING_HANDOFF_MINUTES);
+  }
+  return true;
+}
+
+/**
+ * Antes da IA: se o lote é só a resposta da nota (linha da lista ou "5"), registra e encerra o turno sem chamar o bot.
+ * true = tratado aqui.
+ */
+export async function handleRatingReplies(phone: string, batch: InboundMessage[], now: Date = new Date()): Promise<boolean> {
+  if (batch.length === 0) return false;
+  try {
+    const picks = batch.map((m) => (m.mediaType === "interactive" ? parseRatingReplyId(m.replyId) : null));
+    if (picks.every((p) => p !== null)) {
+      const last = picks[picks.length - 1]!;
+      await applyRating(phone, last.orderId, last.rating, now);
+      return true; // mesmo se já avaliado: não vale gastar a IA com um toque repetido
+    }
+    // Lista que o WhatsApp mostrou como texto: "5", "nota 4"…
+    if (batch.length === 1 && batch[0].mediaType === "text") {
+      const rating = parseRatingText(batch[0].content);
+      if (rating !== null) {
+        const orderId = await pendingRatingOrder(phone, now);
+        if (orderId) {
+          await applyRating(phone, orderId, rating, now);
+          return true;
+        }
+      }
+    }
+  } catch (error) {
+    console.error("[ratings] falha ao registrar nota:", errorSummary(error));
+  }
+  return false;
+}

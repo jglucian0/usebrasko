@@ -38,6 +38,8 @@ export type InboundMessage = {
   content: string;
   /** Id da mídia na Meta (áudio/imagem/sticker), para `downloadMedia`. */
   mediaId?: string;
+  /** Id do botão/linha que o cliente tocou (respostas interativas). */
+  replyId?: string;
   /** Número da empresa que recebeu a mensagem (metadata.phone_number_id). */
   phoneNumberId?: string;
   timestamp?: number;
@@ -106,7 +108,7 @@ function toInbound(m: RawMessage): InboundMessage | null {
       const r = m.interactive?.button_reply ?? m.interactive?.list_reply;
       const title = typeof r?.title === "string" ? r.title : "";
       const id = typeof r?.id === "string" ? r.id : "";
-      return { ...base, mediaType: "interactive", content: title || id || "[interativo]" };
+      return { ...base, mediaType: "interactive", content: title || id || "[interativo]", replyId: id || undefined };
     }
     default:
       return null; // tipos não suportados (localização, contatos, reações…)

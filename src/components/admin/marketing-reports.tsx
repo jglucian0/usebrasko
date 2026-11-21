@@ -1,3 +1,4 @@
+import type { RatingReport } from "@/infra/marketing/rating-report";
 import type { RecoveryReport } from "@/infra/marketing/recovery-report";
 import type { SalesBySource } from "@/infra/marketing/attribution";
 
@@ -62,11 +63,69 @@ export function SalesBySourceCard({ sales, days }: { sales: SalesBySource[]; day
 }
 
 /** Resultado da recuperação de clientes. Só leitura. */
+export function RatingCard({ report }: { report: RatingReport }) {
+  const max = Math.max(1, ...report.distribution);
+  return (
+    <section className={card}>
+      <h2 className="text-lg font-bold text-slate-900">Avaliações dos clientes (últimos {report.days} dias)</h2>
+      {report.answered === 0 ? (
+        <p className="mt-3 text-sm text-slate-500">
+          Ainda sem notas. Depois que o pedido é entregue, o cliente recebe no WhatsApp um pedido de nota de 1 a 5 (ajuste em
+          Configurações → Mensagens do bot).
+        </p>
+      ) : (
+        <div className="mt-4 grid gap-4 lg:grid-cols-[auto_1fr_1fr]">
+          <div className="rounded-xl border border-slate-100 p-4">
+            <p className="text-xs uppercase text-slate-500">Nota média</p>
+            <p className="mt-1 text-3xl font-extrabold text-slate-900">{report.average?.toFixed(1).replace(".", ",")}</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {report.answered} de {report.requested} responderam
+            </p>
+          </div>
+          <div className="space-y-1.5 rounded-xl border border-slate-100 p-4">
+            {[5, 4, 3, 2, 1].map((star) => {
+              const n = report.distribution[star - 1];
+              return (
+                <div key={star} className="flex items-center gap-2 text-sm">
+                  <span className="w-6 text-slate-600">{star}★</span>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                    <div className="h-full rounded-full bg-amber-400" style={{ width: `${(n / max) * 100}%` }} />
+                  </div>
+                  <span className="w-6 text-right text-slate-500">{n}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="rounded-xl border border-slate-100 p-4">
+            <p className="text-xs uppercase text-slate-500">Notas baixas para acompanhar</p>
+            {report.lowRated.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-500">Nenhuma nota de 1 a 3 no período. 🎉</p>
+            ) : (
+              <ul className="mt-2 space-y-1 text-sm text-slate-700">
+                {report.lowRated.map((r) => (
+                  <li key={r.orderNumber}>
+                    <b>{r.rating}★</b> · pedido #{r.orderNumber} · {r.customerName}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function RecoveryCard({ recovery }: { recovery: RecoveryReport }) {
   return (
     <section className={card}>
       <h2 className="text-lg font-bold text-slate-900">Recuperação de clientes (últimos {recovery.days} dias)</h2>
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-100 p-4">
+          <p className="text-xs uppercase text-slate-500">Lembretes de carrinho</p>
+          <p className="mt-1 text-2xl font-extrabold text-slate-900">{recovery.cartInvites}</p>
+          <p className="mt-1 text-xs text-slate-500">Mensagem para quem abriu o checkout e não finalizou.</p>
+        </div>
         <div className="rounded-xl border border-slate-100 p-4">
           <p className="text-xs uppercase text-slate-500">Convites a quem não pediu</p>
           <p className="mt-1 text-2xl font-extrabold text-slate-900">{recovery.chatInvites}</p>

@@ -5,12 +5,13 @@ import { useState } from "react";
 import type { AdminMarketing } from "@/actions/admin";
 import type { SalesBySource } from "@/infra/marketing/attribution";
 import type { FunnelReport } from "@/infra/marketing/funnel-report";
+import type { RatingReport } from "@/infra/marketing/rating-report";
 import type { RecoveryReport } from "@/infra/marketing/recovery-report";
 
 import { CampaignLinks, type CampaignCoupon } from "./campaign-links";
 import { FunnelCard, ProductSalesCard } from "./funnel-report";
 import { MarketingForm } from "./marketing-form";
-import { RecoveryCard, SalesBySourceCard } from "./marketing-reports";
+import { RatingCard, RecoveryCard, SalesBySourceCard } from "./marketing-reports";
 import { PageHeader } from "./page-header";
 import { TabBar } from "./tab-bar";
 
@@ -47,7 +48,9 @@ export function MarketingTabs({
   recovery,
   sales,
   coupons,
+  ratings,
 }: {
+  ratings: RatingReport | null;
   /** Cupons ativos para qualquer cliente, para o link de campanha. */
   coupons: CampaignCoupon[];
   data: AdminMarketing | null;
@@ -75,6 +78,7 @@ export function MarketingTabs({
           </section>
         ) : null}
         {funnel ? <FunnelCard report={funnel} /> : null}
+        {ratings ? <RatingCard report={ratings} /> : null}
         {recovery ? <RecoveryCard recovery={recovery} /> : null}
         {!data && !funnel && !recovery ? <Unavailable /> : null}
       </div>

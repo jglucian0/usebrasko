@@ -9,6 +9,7 @@ import {
 
 import { markMessageAsRead } from "./client";
 import { errorSummary } from "./log";
+import { parseRatingReplyId, parseRatingText } from "@/core/store/ratings";
 import type { InboundMessage } from "./webhook";
 
 /** Espera para agrupar mensagens em rajada: só responde se o cliente ficou quieto por esse tempo. */
@@ -296,6 +297,16 @@ async function handleBatch(phone: string, batch: InboundMessage[]): Promise<bool
       set: { lastInteractionAt: sql`now()`, updatedAt: sql`now()` },
     })
     .returning({ botPausedUntil: whatsappSessions.botPausedUntil });
+
+  // Nota da avaliação pós-entrega (lista ou "5"): registra e responde direto, sem passar pela IA.
+  // Só carrega o módulo quando o lote parece mesmo uma nota (o caso comum não paga esse custo).
+  const looksLikeRating = batch.some(
+    (m) => (m.mediaType === "interactive" && parseRatingReplyId(m.replyId)) || (m.mediaType === "text" && parseRatingText(m.content) !== null),
+  );
+  if (looksLikeRating) {
+    const { handleRatingReplies } = await import("./ratings");
+    if (await handleRatingReplies(phone, batch)) return true;
+  }
 
   // Transbordo humano: só registra, não aciona a IA (concluído).
   if (session?.botPausedUntil && session.botPausedUntil.getTime() > Date.now()) return true;

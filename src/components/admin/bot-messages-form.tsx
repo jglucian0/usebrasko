@@ -7,7 +7,14 @@ import { saveBotMessages } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { DEFAULT_CART_COUPON_TEXT, DEFAULT_CART_TEXT, DEFAULT_CLOSED_TEXT, DEFAULT_REOPEN_TEXT, type BotMessages } from "@/core/store/bot-messages";
+import {
+  DEFAULT_CART_COUPON_TEXT,
+  DEFAULT_CART_TEXT,
+  DEFAULT_CLOSED_TEXT,
+  DEFAULT_RATING_TEXT,
+  DEFAULT_REOPEN_TEXT,
+  type BotMessages,
+} from "@/core/store/bot-messages";
 
 import { FormField } from "./form-field";
 import { Toast, type ToastState } from "./toast";
@@ -33,6 +40,10 @@ type Draft = {
   cartDelayMin: string;
   cartCouponPercent: string;
   cartCouponValidHours: string;
+  ratingEnabled: boolean;
+  ratingText: string;
+  ratingDelayMin: string;
+  ratingGoogleMin: string;
 };
 
 const toDraft = (m: BotMessages): Draft => ({
@@ -44,6 +55,8 @@ const toDraft = (m: BotMessages): Draft => ({
   cartDelayMin: String(m.cartDelayMin),
   cartCouponPercent: String(m.cartCouponPercent),
   cartCouponValidHours: String(m.cartCouponValidHours),
+  ratingDelayMin: String(m.ratingDelayMin),
+  ratingGoogleMin: String(m.ratingGoogleMin),
 });
 
 const digits = (value: string) => value.replace(/\D/g, "").slice(0, 3);
@@ -97,6 +110,8 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
       cartDelayMin: num(draft.cartDelayMin),
       cartCouponPercent: num(draft.cartCouponPercent),
       cartCouponValidHours: num(draft.cartCouponValidHours),
+      ratingDelayMin: num(draft.ratingDelayMin),
+      ratingGoogleMin: num(draft.ratingGoogleMin),
     };
     if (
       [
@@ -107,6 +122,8 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
         payload.cartDelayMin,
         payload.cartCouponPercent,
         payload.cartCouponValidHours,
+        payload.ratingDelayMin,
+        payload.ratingGoogleMin,
       ].some(Number.isNaN)
     ) {
       setError("Informe os tempos de espera em minutos (0 envia no próximo ciclo, em até 5 min).");
@@ -238,12 +255,37 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
             </FormField>
           </div>
         </Block>
+
+        <Block
+          title="Avaliação pós-entrega"
+          description="Pede a nota de 1 a 5 depois que o pedido é entregue. Notas altas vão para o Google; baixas chamam a equipe."
+          enabled={draft.ratingEnabled}
+          onEnabled={(v) => set("ratingEnabled", v)}
+        >
+          <FormField label="Texto do pedido de nota" hint="As opções de 1 a 5 aparecem numa lista logo abaixo do texto.">
+            <textarea
+              className={textareaCls}
+              value={draft.ratingText}
+              onChange={(e) => set("ratingText", e.target.value)}
+              maxLength={600}
+              placeholder={DEFAULT_RATING_TEXT}
+            />
+          </FormField>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <FormField label="Espera após a entrega" suffix="min">
+              <Input className={inputCls} inputMode="numeric" value={draft.ratingDelayMin} onChange={(e) => set("ratingDelayMin", digits(e.target.value))} />
+            </FormField>
+            <FormField label="Convidar ao Google a partir da nota" hint="De 1 a 5. Padrão: 4.">
+              <Input className={inputCls} inputMode="numeric" value={draft.ratingGoogleMin} onChange={(e) => set("ratingGoogleMin", digits(e.target.value).slice(0, 1))} />
+            </FormField>
+          </div>
+        </Block>
       </div>
 
       <p className="text-xs text-slate-500">
         Os envios são conferidos a cada 5 minutos, então a espera real pode passar até 5 min do valor escolhido. O aviso de
         abertura só sai com a loja aberta, e é cancelado se o cliente voltar a falar, pedir ou pedir para parar. O lembrete de
-        carrinho sai no máximo uma vez a cada 24 h por cliente, só com a loja aberta e dentro de 24 h da última mensagem dele.
+        carrinho sai no máximo uma vez a cada 24 h por cliente, só com a loja aberta e dentro de 24 h da última mensagem dele. A avaliação só é pedida a quem conversou com a loja nas últimas 24 h.
       </p>
 
       <div className="flex flex-wrap items-center justify-end gap-3">
