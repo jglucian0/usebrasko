@@ -1,18 +1,20 @@
 "use client";
 
-import { Clock, Loader2, Store } from "lucide-react";
+import { Clock, Store } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { saveStoreSettings, type AdminStoreSettings } from "@/actions/admin";
-import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { AdminRole } from "@/core/schemas/common";
 import type { OpeningHours } from "@/core/store/opening-hours";
 import { formatPhone } from "@/lib/utils";
 
+import { FormField } from "./form-field";
 import { ImageUpload } from "./image-upload";
 import { centsToReais, reaisToCents } from "./money";
+import { PageHeader } from "./page-header";
+import { isFormDirty, StickySaveBar } from "./sticky-save-bar";
 import { Toast, type ToastState } from "./toast";
 import { useRunAction } from "./use-run-action";
 
@@ -27,7 +29,7 @@ const DAYS: { key: keyof OpeningHours; label: string }[] = [
 ];
 
 const inputCls = "border-slate-300 bg-white text-slate-900";
-const cardCls = "space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm";
+const cardCls = "space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm";
 
 /**
  * White-label (versão SaaS): nome, logo e cor da marca por loja.
@@ -50,17 +52,46 @@ export function StoreSettingsForm({
   const [toast, setToast] = useState<ToastState>(null);
   const dismiss = useCallback(() => setToast(null), []);
 
-  const [name, setName] = useState(settings.name);
-  const [phone, setPhone] = useState(formatPhone((settings.phoneWhatsapp ?? "").replace(/^55/, "")));
-  const [address, setAddress] = useState(settings.address ?? "");
-  const [logoUrl, setLogoUrl] = useState<string | null>(settings.logoUrl);
-  const [primaryColor, setPrimaryColor] = useState(settings.primaryColor);
-  const [minOrder, setMinOrder] = useState(centsToReais(settings.minOrderCents));
-  const [autoAccept, setAutoAccept] = useState(settings.autoAcceptOrders);
-  const [etaMinutes, setEtaMinutes] = useState(String(settings.estimatedDeliveryMinutes));
-  const [hours, setHours] = useState<OpeningHours>(settings.openingHours);
+  const saved = {
+    name: settings.name,
+    phone: formatPhone((settings.phoneWhatsapp ?? "").replace(/^55/, "")),
+    address: settings.address ?? "",
+    logoUrl: settings.logoUrl,
+    primaryColor: settings.primaryColor,
+    minOrder: centsToReais(settings.minOrderCents),
+    autoAccept: settings.autoAcceptOrders,
+    etaMinutes: String(settings.estimatedDeliveryMinutes),
+    hours: settings.openingHours,
+  };
+
+  const [name, setName] = useState(saved.name);
+  const [phone, setPhone] = useState(saved.phone);
+  const [address, setAddress] = useState(saved.address);
+  const [logoUrl, setLogoUrl] = useState<string | null>(saved.logoUrl);
+  const [primaryColor, setPrimaryColor] = useState(saved.primaryColor);
+  const [minOrder, setMinOrder] = useState(saved.minOrder);
+  const [autoAccept, setAutoAccept] = useState(saved.autoAccept);
+  const [etaMinutes, setEtaMinutes] = useState(saved.etaMinutes);
+  const [hours, setHours] = useState<OpeningHours>(saved.hours);
 
   const readOnly = role !== "OWNER";
+  const isDirty = isFormDirty(
+    { name, phone, address, logoUrl, primaryColor, minOrder, autoAccept, etaMinutes, hours },
+    saved,
+  );
+
+  function discard() {
+    setError(null);
+    setName(saved.name);
+    setPhone(saved.phone);
+    setAddress(saved.address);
+    setLogoUrl(saved.logoUrl);
+    setPrimaryColor(saved.primaryColor);
+    setMinOrder(saved.minOrder);
+    setAutoAccept(saved.autoAccept);
+    setEtaMinutes(saved.etaMinutes);
+    setHours(saved.hours);
+  }
 
   function updateDay(key: keyof OpeningHours, patch: Partial<OpeningHours[keyof OpeningHours]>) {
     setHours((prev) => ({ ...prev, [key]: { ...prev[key], ...patch } }));
@@ -71,15 +102,19 @@ export function StoreSettingsForm({
     setToast({ kind: "error", message });
   }
 
-  function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-
+  function handleSave() {
     const minOrderCents = reaisToCents(minOrder);
     if (minOrderCents === null) return fail("Pedido mínimo inválido (ex: 33,00).");
 
     const estimatedDeliveryMinutes = Number(etaMinutes);
     if (!Number.isInteger(estimatedDeliveryMinutes) || estimatedDeliveryMinutes < 5 || estimatedDeliveryMinutes > 240) {
       return fail("Tempo estimado deve ficar entre 5 e 240 minutos.");
+    }
+
+    for (const { key, label } of DAYS) {
+      if (hours[key].enabled && (!hours[key].open || !hours[key].close)) {
+        return fail(`Informe abertura e fechamento de ${label}.`);
+      }
     }
 
     run(
@@ -100,9 +135,12 @@ export function StoreSettingsForm({
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 pb-24">
+    <div className="space-y-6 pb-24">
       <Toast toast={toast} onDismiss={dismiss} />
-      <h1 className="text-2xl font-extrabold text-slate-900">Configurações da loja</h1>
+      <PageHeader
+        title="Configurações"
+        description="Dados da loja, horários de funcionamento e equipe com acesso ao painel."
+      />
 
       {readOnly ? (
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-700">
@@ -110,20 +148,26 @@ export function StoreSettingsForm({
         </p>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        <fieldset disabled={readOnly || isPending} className="space-y-6 disabled:opacity-70">
-          <section className={cardCls}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleSave();
+        }}
+        className="grid items-start gap-6 lg:grid-cols-12"
+      >
+        <fieldset disabled={readOnly || isPending} className="contents">
+          <section className={`${cardCls} lg:col-span-5`}>
             <h2 className="flex items-center gap-2 font-bold text-slate-900">
               <Store className="h-5 w-5 text-slate-400" /> Dados da loja
             </h2>
             {ENABLE_WHITE_LABEL ? <ImageUpload value={logoUrl} onChange={setLogoUrl} folder="logo" /> : null}
             {ENABLE_WHITE_LABEL ? (
-              <Field label="Nome da loja">
+              <FormField label="Nome da loja">
                 <Input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
-              </Field>
+              </FormField>
             ) : null}
-            <div className={ENABLE_WHITE_LABEL ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>
-              <Field label="WhatsApp oficial">
+            <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+              <FormField label="WhatsApp oficial">
                 <Input
                   className={inputCls}
                   value={phone}
@@ -131,8 +175,8 @@ export function StoreSettingsForm({
                   inputMode="tel"
                   placeholder="(44) 99833-3450"
                 />
-              </Field>
-              <Field label="Pedido mínimo (R$)">
+              </FormField>
+              <FormField label="Pedido mínimo" prefix="R$">
                 <Input
                   className={inputCls}
                   value={minOrder}
@@ -141,23 +185,23 @@ export function StoreSettingsForm({
                   placeholder="33,00"
                   required
                 />
-              </Field>
+              </FormField>
               {ENABLE_WHITE_LABEL ? (
-              <Field label="Cor da marca">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={primaryColor}
-                    onChange={(e) => setPrimaryColor(e.target.value)}
-                    className="h-11 w-14 cursor-pointer rounded-xl border border-slate-300 bg-white p-1"
-                    aria-label="Cor da marca"
-                  />
-                  <Input className={inputCls} value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} maxLength={7} />
-                </div>
-              </Field>
+                <FormField label="Cor da marca">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={primaryColor}
+                      onChange={(e) => setPrimaryColor(e.target.value)}
+                      className="h-11 w-14 cursor-pointer rounded-xl border border-slate-300 bg-white p-1"
+                      aria-label="Cor da marca"
+                    />
+                    <Input className={inputCls} value={primaryColor} onChange={(e) => setPrimaryColor(e.target.value)} maxLength={7} />
+                  </div>
+                </FormField>
               ) : null}
             </div>
-            <Field label="Endereço físico">
+            <FormField label="Endereço físico">
               <Input
                 className={inputCls}
                 value={address}
@@ -165,33 +209,33 @@ export function StoreSettingsForm({
                 maxLength={200}
                 placeholder="Av. São Paulo, 123 - Zona 07, Maringá - PR"
               />
-            </Field>
+            </FormField>
 
-            <div className="grid gap-4 border-t border-slate-100 pt-4 sm:grid-cols-[1fr_auto] sm:items-end">
-              <div className="flex items-center justify-between gap-4">
+            <div className="space-y-4 border-t border-slate-100 pt-4">
+              <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3">
                 <div>
                   <p className="text-sm font-semibold text-slate-900">Aceitar pedidos automaticamente</p>
                   <p className="text-xs text-slate-500">Pedidos pagos entram direto em preparo.</p>
                 </div>
                 <Switch aria-label="Aceitar pedidos automaticamente" checked={autoAccept} onCheckedChange={setAutoAccept} />
               </div>
-              <Field label="Tempo estimado padrão (min)">
+              <FormField label="Tempo estimado padrão" suffix="min">
                 <Input
-                  className={`${inputCls} sm:w-40`}
+                  className={inputCls}
                   value={etaMinutes}
                   onChange={(e) => setEtaMinutes(e.target.value.replace(/\D/g, ""))}
                   inputMode="numeric"
                 />
-              </Field>
+              </FormField>
             </div>
           </section>
 
-          <section className={cardCls}>
+          <section className={`${cardCls} lg:col-span-7`}>
             <div>
               <h2 className="flex items-center gap-2 font-bold text-slate-900">
                 <Clock className="h-5 w-5 text-slate-400" /> Horários de funcionamento
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-500">
                 Para horários que passam da meia-noite, use fechamento menor que a abertura (ex: 18:00 às 00:30).
               </p>
             </div>
@@ -234,20 +278,13 @@ export function StoreSettingsForm({
             </ul>
           </section>
         </fieldset>
-
-        {/* Barra fixa: acompanha a rolagem em todas as larguras (acima da navegação inferior no mobile). */}
-        <div className="fixed inset-x-0 bottom-14 z-30 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:bottom-0">
-          <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
-            <p className="min-w-0 truncate text-sm text-red-600">{error}</p>
-            <Button type="submit" size="lg" disabled={readOnly || isPending}>
-              {isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-              Salvar Configurações
-            </Button>
-          </div>
-        </div>
       </form>
 
       {children}
+
+      {readOnly ? null : (
+        <StickySaveBar isDirty={isDirty} isPending={isPending} error={error} onDiscard={discard} onSave={handleSave} />
+      )}
     </div>
   );
 }

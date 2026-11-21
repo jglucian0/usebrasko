@@ -1,6 +1,7 @@
 "use client";
 
 import { Pencil, Plus } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { toggleProductAvailability } from "@/actions/admin";
@@ -13,6 +14,7 @@ import { cn, formatCents } from "@/lib/utils";
 
 import { AddonManager } from "./addon-manager";
 import { CategoryForm, ProductForm } from "./menu-form";
+import { PageHeader } from "./page-header";
 import { useRunAction } from "./use-run-action";
 
 type Editing =
@@ -55,7 +57,11 @@ function ProductRow({ product, onEdit }: { product: CatalogProduct; onEdit: () =
 }
 
 export function MenuManager({ categories }: { categories: CatalogCategoryWithStatus[] }) {
-  const [editing, setEditing] = useState<Editing>(null);
+  // "+ Novo Produto" do Cardápio abre esta tela com ?novo=produto (já com o formulário aberto).
+  const wantsNewProduct = useSearchParams().get("novo") === "produto";
+  const [editing, setEditing] = useState<Editing>(() =>
+    wantsNewProduct && categories[0] ? { kind: "product", productId: null, categoryId: categories[0].id } : null,
+  );
   const close = () => setEditing(null);
 
   const allProducts = categories.flatMap((c) => c.products);
@@ -69,13 +75,29 @@ export function MenuManager({ categories }: { categories: CatalogCategoryWithSta
       : null;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold">Cardápio</h1>
-        <Button size="sm" onClick={() => setEditing({ kind: "category", categoryId: null })}>
-          <Plus className="h-4 w-4" /> Nova categoria
-        </Button>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Gerenciar cardápio"
+        description="Categorias, produtos, preços, fotos e grupos de adicionais."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              className="border-slate-200 text-slate-700"
+              onClick={() => setEditing({ kind: "category", categoryId: null })}
+            >
+              <Plus className="h-4 w-4" /> Nova categoria
+            </Button>
+            <Button
+              className="bg-[#F59E0B] text-[#0B131E] hover:bg-[#d98a09]"
+              disabled={categories.length === 0}
+              onClick={() => categories[0] && setEditing({ kind: "product", productId: null, categoryId: categories[0].id })}
+            >
+              <Plus className="h-4 w-4" /> Novo Produto
+            </Button>
+          </>
+        }
+      />
 
       {categories.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted">

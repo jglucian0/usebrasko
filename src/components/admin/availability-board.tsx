@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronDown, ImageOff, Pencil, Search, Settings2, Ticket, UtensilsCrossed } from "lucide-react";
+import { ChevronDown, ImageOff, Pencil, Plus, Search, Settings2, Ticket, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 
 import {
   quickEditProduct,
@@ -20,6 +21,7 @@ import type { CatalogCategoryWithStatus } from "@/infra/db/queries";
 import { cn, formatCents } from "@/lib/utils";
 
 import { CouponsManager } from "./coupons-manager";
+import { PageHeader } from "./page-header";
 import { centsToReais, reaisToCents } from "./money";
 import { useRunAction } from "./use-run-action";
 
@@ -31,11 +33,13 @@ function StockSwitch({
   checked,
   label,
   disabled,
+  offLabel = "Esgotado",
   onChange,
 }: {
   checked: boolean;
   label: string;
   disabled?: boolean;
+  offLabel?: string;
   onChange: (value: boolean) => void;
 }) {
   return (
@@ -46,7 +50,7 @@ function StockSwitch({
           checked ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700",
         )}
       >
-        {checked ? "Disponível" : "Esgotado"}
+        {checked ? "Disponível" : offLabel}
       </span>
       <Switch aria-label={label} checked={checked} disabled={disabled} onCheckedChange={onChange} />
     </div>
@@ -168,16 +172,16 @@ function ProductRow({
   const [showGroups, setShowGroups] = useState(false);
 
   return (
-    <li className="space-y-2 py-3">
-      <div className="flex items-center gap-3">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 text-slate-400">
+    <li className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 transition hover:border-slate-300">
+      <div className="flex items-start gap-3">
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 text-slate-400">
           {product.imageUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={product.imageUrl}
               alt={product.name}
-              width={48}
-              height={48}
+              width={56}
+              height={56}
               loading="lazy"
               className={cn("h-full w-full object-cover", !product.isAvailable && "opacity-50 grayscale")}
             />
@@ -186,32 +190,34 @@ function ProductRow({
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <p className={cn("truncate font-semibold", !product.isAvailable && "text-muted line-through")}>
+          <p className={cn("truncate font-semibold text-slate-900", !product.isAvailable && "text-slate-400 line-through")}>
             {product.name}
           </p>
-          <p className="truncate text-xs text-muted">
-            <span className="font-semibold text-slate-700">{formatCents(product.priceCents)}</span>
-            {category ? ` • ${category}` : ""}
-          </p>
-          {product.description ? <p className="truncate text-xs text-muted">{product.description}</p> : null}
+          <p className="mt-0.5 text-base font-bold text-slate-900">{formatCents(product.priceCents)}</p>
+          {product.description ? <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">{product.description}</p> : null}
         </div>
-        <StockSwitch
-          checked={product.isAvailable}
-          label={`Disponibilidade de ${product.name}`}
-          disabled={isPending}
-          onChange={(value) => run(() => toggleProductAvailability({ id: product.id, isAvailable: value }))}
-        />
         {canEdit ? (
           <Button
-            variant="ghost"
-            size="icon"
-            className="h-9 w-9"
+            variant="outline"
+            size="sm"
+            className="shrink-0 border-slate-200 text-slate-700"
             aria-label={`Editar preço e descrição de ${product.name}`}
             onClick={() => setEditing((v) => !v)}
           >
             <Pencil className="h-4 w-4" />
+            <span className="hidden sm:inline">Editar</span>
           </Button>
         ) : null}
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+        <span className="truncate text-xs text-slate-500">{category}</span>
+        <StockSwitch
+          checked={product.isAvailable}
+          offLabel="Pausado"
+          label={`Disponibilidade de ${product.name}`}
+          disabled={isPending}
+          onChange={(value) => run(() => toggleProductAvailability({ id: product.id, isAvailable: value }))}
+        />
       </div>
       {product.addonGroups.length > 0 ? (
         <button type="button" onClick={() => setShowGroups((v) => !v)} className="text-xs font-semibold text-brand">
@@ -240,13 +246,21 @@ export function AvailabilityBoard({
   role: AdminRole;
   coupons: AdminCoupon[];
 }) {
-  const [tab, setTab] = useState<"menu" | "coupons">("menu");
+  // O atalho "Cupons" do menu lateral abre esta tela com ?tab=cupons.
+  const wantsCoupons = useSearchParams().get("tab") === "cupons" && role === "OWNER";
+  const [tab, setTab] = useState<"menu" | "coupons">(wantsCoupons ? "coupons" : "menu");
+  useEffect(() => {
+    setTab(wantsCoupons ? "coupons" : "menu");
+  }, [wantsCoupons]);
   const [query, setQuery] = useState("");
   const [onlyOut, setOnlyOut] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [creatingCoupon, setCreatingCoupon] = useState(false);
 
   const visible = useMemo(() => {
     const q = normalize(query.trim());
     return categories
+      .filter((category) => categoryFilter === "all" || category.id === categoryFilter)
       .map((category) => ({
         ...category,
         products: category.products.filter((p) => {
@@ -262,88 +276,130 @@ export function AvailabilityBoard({
         }),
       }))
       .filter((c) => c.products.length > 0);
-  }, [categories, query, onlyOut]);
+  }, [categories, query, onlyOut, categoryFilter]);
+
+  const tabs =
+    role === "OWNER" ? (
+      <div
+        role="tablist"
+        aria-label="Seções do cardápio"
+        className="flex w-fit rounded-xl border border-slate-200 bg-white p-1"
+      >
+        {(
+          [
+            { id: "menu", label: "Produtos", icon: UtensilsCrossed },
+            { id: "coupons", label: `Cupons (${coupons.length})`, icon: Ticket },
+          ] as const
+        ).map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => {
+              setTab(id);
+              // Mantém a URL em sincronia (o atalho "Cupons" do menu lateral usa ?tab=cupons).
+              window.history.replaceState(null, "", id === "coupons" ? "?tab=cupons" : window.location.pathname);
+            }}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition",
+              tab === id ? "bg-[#F59E0B] text-[#0B131E]" : "text-slate-600 hover:text-slate-900",
+            )}
+          >
+            <Icon className="h-4 w-4" /> {label}
+          </button>
+        ))}
+      </div>
+    ) : null;
+
+  const actions =
+    role !== "OWNER" ? null : tab === "coupons" ? (
+      !creatingCoupon ? (
+        <Button className="bg-[#F59E0B] text-[#0B131E] hover:bg-[#d98a09]" onClick={() => setCreatingCoupon(true)}>
+          <Plus className="h-4 w-4" /> Novo Cupom
+        </Button>
+      ) : null
+    ) : (
+      <>
+        <Button asChild variant="outline" className="border-slate-200 text-slate-700">
+          <Link href="/admin/cardapio/gerenciar">
+            <Settings2 className="h-4 w-4" /> Gerenciar cardápio
+          </Link>
+        </Button>
+        <Button asChild className="bg-[#F59E0B] text-[#0B131E] hover:bg-[#d98a09]">
+          <Link href="/admin/cardapio/gerenciar?novo=produto">
+            <Plus className="h-4 w-4" /> Novo Produto
+          </Link>
+        </Button>
+      </>
+    );
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold">Cardápio</h1>
-          <p className="text-xs text-muted">
-            {tab === "menu"
-              ? "Pause itens em falta com 1 clique — reflete na loja na hora."
-              : "Crie e controle os cupons promocionais da loja."}
-          </p>
-        </div>
-        {role === "OWNER" ? (
-          <Button asChild variant="outline" size="sm">
-            <Link href="/admin/cardapio/gerenciar">
-              <Settings2 className="h-4 w-4" /> Gerenciar cardápio
-            </Link>
-          </Button>
-        ) : null}
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Cardápio"
+        description={
+          tab === "menu"
+            ? "Pause itens em falta com 1 clique — reflete na loja na hora."
+            : "Crie e controle os cupons promocionais da loja."
+        }
+        tabs={tabs}
+        actions={actions}
+      />
 
-      {role === "OWNER" ? (
-        <div
-          role="tablist"
-          aria-label="Seções do cardápio"
-          className="flex w-fit rounded-xl border border-slate-200 bg-white p-1"
-        >
-          {(
-            [
-              { id: "menu", label: "Produtos", icon: UtensilsCrossed },
-              { id: "coupons", label: `Cupons (${coupons.length})`, icon: Ticket },
-            ] as const
-          ).map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              onClick={() => setTab(id)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition",
-                tab === id ? "bg-brand text-black" : "text-muted hover:text-foreground",
-              )}
-            >
-              <Icon className="h-4 w-4" /> {label}
-            </button>
-          ))}
-        </div>
+      {tab === "coupons" && role === "OWNER" ? (
+        <CouponsManager coupons={coupons} creating={creatingCoupon} onCreatingChange={setCreatingCoupon} />
       ) : null}
-
-      {tab === "coupons" && role === "OWNER" ? <CouponsManager coupons={coupons} /> : null}
 
       {tab === "menu" ? (
         <>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+        <div className="relative min-w-0 flex-1 sm:max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar produto, grupo ou adicional…"
-            className="pl-9"
+            className="border-slate-200 bg-white pl-9"
             aria-label="Buscar no cardápio"
           />
         </div>
-        <label className="flex items-center gap-2 text-sm font-medium">
+        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
           <Switch checked={onlyOut} onCheckedChange={setOnlyOut} aria-label="Mostrar só esgotados" />
           Só esgotados
         </label>
       </div>
 
+      <div role="tablist" aria-label="Filtrar por categoria" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+        {[{ id: "all", name: "Todas" }, ...categories.map((c) => ({ id: c.id, name: c.name }))].map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="tab"
+            aria-selected={categoryFilter === c.id}
+            onClick={() => setCategoryFilter(c.id)}
+            className={cn(
+              "shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition",
+              categoryFilter === c.id
+                ? "border-[#0B131E] bg-[#0B131E] text-white"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900",
+            )}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+
       {visible.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border p-10 text-center text-sm text-muted">
+        <p className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
           Nada encontrado.
         </p>
       ) : null}
 
       {visible.map((category) => (
         <section key={category.id} className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <h2 className="border-b border-border px-4 py-3 font-extrabold">{category.name}</h2>
-          <ul className="divide-y divide-border px-4">
+          <h2 className="border-b border-slate-200/80 px-4 py-3 font-extrabold text-slate-900">{category.name}</h2>
+          <ul className="grid gap-3 p-4 lg:grid-cols-2">
             {category.products.map((product) => (
               <ProductRow key={product.id} product={product} category={category.name} canEdit={role === "OWNER"} />
             ))}

@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, Headset, History, Plus, Rows3, Search, WifiOff, Zap } from "lucide-react";
+import { Bell, BellOff, Bike, Clock, Flame, Headset, History, Inbox, Plus, Rows3, Search, WifiOff, Zap, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { advanceOrder } from "@/actions/admin";
@@ -34,6 +34,9 @@ type Column = {
   /** Borda superior colorida do cabeçalho e cor do contador. */
   accent: string;
   badge: string;
+  /** Estado vazio da coluna. */
+  icon: LucideIcon;
+  emptyText: string;
 };
 
 type TypeFilter = "ALL" | "DELIVERY" | "PICKUP";
@@ -44,10 +47,10 @@ const FILTERS: { value: TypeFilter; label: string }[] = [
 ];
 
 const COLUMNS: Column[] = [
-  { id: "awaiting", title: "Aguardando pagamento", statuses: ["AWAITING_PAYMENT"], onlyWhenFilled: true, accent: "border-t-slate-400", badge: "bg-slate-200 text-slate-800" },
-  { id: "new", title: "Novos", statuses: ["RECEIVED"], accent: "border-t-sky-500", badge: "bg-sky-100 text-sky-800" },
-  { id: "preparing", title: "Na Chapa", statuses: ["PREPARING"], accent: "border-t-amber-500", badge: "bg-amber-100 text-amber-800" },
-  { id: "dispatch", title: "Em Rota / Pronto", statuses: ["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"], accent: "border-t-violet-500", badge: "bg-violet-100 text-violet-800" },
+  { id: "awaiting", title: "Aguardando pagamento", statuses: ["AWAITING_PAYMENT"], onlyWhenFilled: true, accent: "border-t-slate-400", badge: "bg-slate-200 text-slate-800", icon: Clock, emptyText: "Nenhum pagamento pendente" },
+  { id: "new", title: "Novos", statuses: ["RECEIVED"], accent: "border-t-sky-500", badge: "bg-sky-100 text-sky-800", icon: Inbox, emptyText: "Aguardando novos pedidos" },
+  { id: "preparing", title: "Na Chapa", statuses: ["PREPARING"], accent: "border-t-amber-500", badge: "bg-amber-100 text-amber-800", icon: Flame, emptyText: "Nada na chapa agora" },
+  { id: "dispatch", title: "Em Rota / Pronto", statuses: ["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"], accent: "border-t-violet-500", badge: "bg-violet-100 text-violet-800", icon: Bike, emptyText: "Nenhum pedido em rota ou pronto" },
 ];
 
 type OrdersResponse = { orders: AdminOrderView[]; serverTime: string };
@@ -56,10 +59,15 @@ export function KdsBoard({
   initialOrders,
   initialNow,
   storeName,
+  storePhone = null,
+  etaMinutes = 40,
   menu,
   headerExtra,
   canReconcile = false,
 }: {
+  storePhone?: string | null;
+  /** Tempo médio configurado da loja (min), usado na previsão impressa na comanda. */
+  etaMinutes?: number;
   initialOrders: AdminOrderView[];
   /** Instante do servidor (ms) — evita divergência de hidratação nos cronômetros. */
   initialNow: number;
@@ -103,15 +111,19 @@ export function KdsBoard({
     if (!ctx) return;
     if (ctx.state === "suspended") void ctx.resume();
 
-    // Sininho: ondas senoidais com parciais inarmônicos (timbre metálico), ataque seco e decaimento longo.
+    // Sineta de balcão/recepção: "dim, dim, dim". Três toques iguais, ataque seco e brilhante, com parciais
+    // inarmônicos (timbre metálico) que decaem em velocidades diferentes, como o sino de mesa.
     const PARTIALS: { ratio: number; level: number; decay: number }[] = [
-      { ratio: 1, level: 0.5, decay: 1.4 },
-      { ratio: 2.76, level: 0.22, decay: 0.8 },
-      { ratio: 5.4, level: 0.1, decay: 0.45 },
+      { ratio: 1, level: 0.4, decay: 1.1 },
+      { ratio: 2.4, level: 0.22, decay: 0.7 },
+      { ratio: 4.1, level: 0.12, decay: 0.4 },
+      { ratio: 6.3, level: 0.06, decay: 0.22 },
     ];
-    // "ding-ding" duas vezes (Sol6 → Dó7) para chamar atenção sem ser estridente.
-    [1568, 2093, 1568, 2093].forEach((fundamental, index) => {
-      const start = ctx.currentTime + index * 0.45;
+    const STRIKES = 3;
+    const FUNDAMENTAL_HZ = 2300;
+    const STRIKE_GAP_S = 0.42;
+    Array.from({ length: STRIKES }, () => FUNDAMENTAL_HZ).forEach((fundamental, index) => {
+      const start = ctx.currentTime + index * STRIKE_GAP_S;
       PARTIALS.forEach(({ ratio, level, decay }) => {
         const oscillator = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -282,24 +294,15 @@ export function KdsBoard({
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div>
-          <h1 className="text-2xl font-extrabold leading-none">Pedidos</h1>
-          <p className="mt-1 text-[11px] text-muted">Atualiza sozinho a cada 8 segundos.</p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          {!online ? (
-            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1.5 text-xs font-bold text-black">
-              <WifiOff className="h-4 w-4" /> Sem conexão
-            </span>
-          ) : null}
-          <label className="relative block w-full sm:w-auto">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <label className="relative block w-full sm:w-60">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Buscar #número ou nome..."
               aria-label="Buscar pedido"
-              className="h-10 w-full rounded-xl sm:w-56 border border-slate-200 bg-white pl-8 pr-3 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-sm focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
             />
           </label>
           <div role="radiogroup" aria-label="Filtrar por tipo" className="flex rounded-xl border border-slate-200 bg-white p-1">
@@ -310,49 +313,82 @@ export function KdsBoard({
                 role="radio"
                 aria-checked={filter === f.value}
                 onClick={() => setFilter(f.value)}
-                className={`rounded-lg px-2.5 py-1 text-sm font-bold transition ${filter === f.value ? "bg-[#071329] text-white" : "text-slate-600 hover:bg-slate-100"}`}
+                className={`rounded-lg px-3 py-1 text-sm font-bold transition ${filter === f.value ? "bg-[#0B131E] text-white" : "text-slate-600 hover:bg-slate-100"}`}
               >
                 {f.label}
               </button>
             ))}
           </div>
+          {!online ? (
+            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1.5 text-xs font-bold text-black">
+              <WifiOff className="h-4 w-4" /> Sem conexão
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2" title="Atualiza sozinho a cada 8 segundos">
           <button
             type="button"
             aria-pressed={detailed}
             onClick={() => setDetailed((v) => !v)}
             title="Alternar entre cards compactos e detalhados"
             className={cn(
-              "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-bold",
-              detailed ? "border-[#071329] bg-[#071329] text-white" : "border-slate-200 bg-white text-slate-700",
+              "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition",
+              detailed ? "border-[#0B131E] bg-[#0B131E] text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
             )}
           >
             <Rows3 className="h-4 w-4" />
-            {detailed ? "Detalhado" : "Compacto"}
+            <span className="hidden xl:inline">{detailed ? "Modo Detalhado" : "Modo Compacto"}</span>
           </button>
-          <label className="flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold">
+          <label
+            title="Aceite Automático"
+            className="flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
             <Zap className="h-4 w-4 text-brand" />
-            Aceite Automático
+            <span className="hidden xl:inline">Aceite Automático</span>
             <Switch checked={autoAccept} onCheckedChange={toggleAutoAccept} aria-label="Aceite automático" />
           </label>
-          <Button variant={soundOn ? "outline" : "secondary"} className="h-10" onClick={toggleSound}>
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-pressed={soundOn}
+            title={soundOn ? "Silenciar som" : "Ativar som"}
+            className={cn(
+              "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition",
+              soundOn ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+            )}
+          >
             {soundOn ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
-            {soundOn ? "Silenciar Som" : "Ativar Som"}
-          </Button>
-          <Button variant="outline" className="h-10" onClick={() => setHistoryOpen(true)}>
-            <History className="h-4 w-4" /> Histórico Hoje ({history.length})
-          </Button>
-          <Button variant="outline" className="h-10" onClick={() => setChatsOpen(true)}>
-            <Headset className="h-4 w-4" /> Atendimentos WhatsApp
+            <span className="hidden xl:inline">{soundOn ? "Som ligado" : "Ativar Som"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setHistoryOpen(true)}
+            title="Histórico de hoje"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <History className="h-4 w-4" />
+            <span className="hidden xl:inline">Histórico Hoje</span>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold tabular-nums text-slate-600">{history.length}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setChatsOpen(true)}
+            title="Atendimentos WhatsApp"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+          >
+            <Headset className="h-4 w-4" />
+            <span className="hidden xl:inline">WhatsApp</span>
             {handoffs > 0 ? (
               <span
-                className="ml-1 rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white"
+                className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white"
                 title="Conversas que o bot não conseguiu atender"
               >
                 {handoffs}
               </span>
             ) : null}
-          </Button>
-          <Button className="h-10 w-full sm:w-auto" onClick={() => setCreating(true)}>
+          </button>
+          <Button className="h-10 bg-[#F59E0B] text-[#0B131E] hover:bg-[#d98a09]" onClick={() => setCreating(true)}>
             <Plus className="h-4 w-4" /> Novo Pedido
           </Button>
           {headerExtra}
@@ -415,9 +451,10 @@ export function KdsBoard({
                 </p>
               ) : null}
               {columnOrders.length === 0 ? (
-                <p className="rounded-xl border-2 border-dashed border-slate-300 p-6 text-center text-sm text-muted">
-                  Nenhum pedido
-                </p>
+                <div className="flex min-h-40 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 bg-white/50 p-6 text-center">
+                  <column.icon className="h-7 w-7 text-slate-300" aria-hidden />
+                  <p className="text-sm font-medium text-slate-500">{column.emptyText}</p>
+                </div>
               ) : (
                 columnOrders.map((order) => (
                   <KdsOrderCard
@@ -443,7 +480,7 @@ export function KdsBoard({
 
       <WhatsAppChatsDrawer open={chatsOpen} onOpenChange={setChatsOpen} />
 
-      <HistoryDrawer open={historyOpen} onOpenChange={setHistoryOpen} orders={history} onPrint={setPrinting} onTimeline={setTimelineOrder} />
+      <HistoryDrawer open={historyOpen} onOpenChange={setHistoryOpen} orders={history} onPrint={(order) => { setHistoryOpen(false); setPrinting(order); }} onTimeline={setTimelineOrder} />
 
       {creating ? (
         <ManualOrderDialog
@@ -461,7 +498,7 @@ export function KdsBoard({
       {timelineOrder ? <OrderTimelineDialog order={timelineOrder} onClose={() => setTimelineOrder(null)} /> : null}
 
       {printing ? (
-        <OrderTicketDialog order={printing} storeName={storeName} onClose={() => setPrinting(null)} />
+        <OrderTicketDialog order={printing} storeName={storeName} storePhone={storePhone} etaMinutes={etaMinutes}onClose={() => setPrinting(null)} />
       ) : null}
     </>
   );

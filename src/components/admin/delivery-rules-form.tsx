@@ -1,15 +1,18 @@
 "use client";
 
-import { Loader2, MapPin, Plus, Route, Trash2 } from "lucide-react";
+import { MapPin, Plus, Route, Trash2 } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import { saveDeliveryRules } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { DeliveryRules } from "@/core/store/delivery-rules";
 
+import { FormField } from "./form-field";
 import { centsToReais, reaisToCents } from "./money";
+import { PageHeader } from "./page-header";
+import { isFormDirty, StickySaveBar } from "./sticky-save-bar";
 import { Toast, type ToastState } from "./toast";
 import { useRunAction } from "./use-run-action";
 
@@ -31,13 +34,28 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
   const [toast, setToast] = useState<ToastState>(null);
   const dismiss = useCallback(() => setToast(null), []);
 
-  const [restrictToCity, setRestrictToCity] = useState(rules.restrictToCity);
-  const [city, setCity] = useState(rules.city);
-  const [radius, setRadius] = useState(fmtKm(rules.maxRadiusKm));
-  const [baseAddress, setBaseAddress] = useState(rules.baseAddress);
-  const [bands, setBands] = useState<BandDraft[]>(
-    rules.bands.map((b) => ({ maxKm: fmtKm(b.maxKm), fee: centsToReais(b.feeCents) })),
-  );
+  const saved = {
+    restrictToCity: rules.restrictToCity,
+    city: rules.city,
+    radius: fmtKm(rules.maxRadiusKm),
+    baseAddress: rules.baseAddress,
+    bands: rules.bands.map((b) => ({ maxKm: fmtKm(b.maxKm), fee: centsToReais(b.feeCents) })),
+  };
+  const [restrictToCity, setRestrictToCity] = useState(saved.restrictToCity);
+  const [city, setCity] = useState(saved.city);
+  const [radius, setRadius] = useState(saved.radius);
+  const [baseAddress, setBaseAddress] = useState(saved.baseAddress);
+  const [bands, setBands] = useState<BandDraft[]>(saved.bands);
+  const isDirty = isFormDirty({ restrictToCity, city, radius, baseAddress, bands }, saved);
+
+  function discard() {
+    setError(null);
+    setRestrictToCity(saved.restrictToCity);
+    setCity(saved.city);
+    setRadius(saved.radius);
+    setBaseAddress(saved.baseAddress);
+    setBands(saved.bands);
+  }
 
   function updateBand(i: number, patch: Partial<BandDraft>) {
     setBands((prev) => prev.map((b, idx) => (idx === i ? { ...b, ...patch } : b)));
@@ -75,108 +93,126 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="space-y-6 pb-24">
       <Toast toast={toast} onDismiss={dismiss} />
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">Regras de entrega</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Cobertura e frete calculados pela distância a partir do endereço base da loja.
-        </p>
+      <PageHeader
+        title="Regras de entrega"
+        description="Cobertura e frete calculados pela distância a partir do endereço base da loja."
+      />
+
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-5">
+          <h2 className="flex items-center gap-2 font-bold text-slate-900">
+            <MapPin className="h-5 w-5 text-slate-400" /> Área de cobertura
+          </h2>
+
+          <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Somente {city || "o município"}</p>
+              <p className="text-xs text-slate-500">Recusa endereços fora do município, mesmo dentro do raio.</p>
+            </div>
+            <Switch aria-label="Restringir ao município" checked={restrictToCity} onCheckedChange={setRestrictToCity} />
+          </div>
+
+          <div className="grid items-start gap-4">
+            <FormField label="Município">
+              <Input className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} />
+            </FormField>
+            <FormField label="Raio máximo" suffix="km" hint="Distância máxima da loja. Ex.: 11,0">
+              <Input
+                className={inputCls}
+                value={radius}
+                onChange={(e) => setRadius(e.target.value)}
+                inputMode="decimal"
+                placeholder="11,0"
+              />
+            </FormField>
+            <FormField label="Endereço base da loja" hint="Origem usada para medir o raio e calcular o frete.">
+              <Input className={inputCls} value={baseAddress} onChange={(e) => setBaseAddress(e.target.value)} maxLength={200} />
+            </FormField>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm lg:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/80 p-5">
+            <div>
+              <h2 className="flex items-center gap-2 font-bold text-slate-900">
+                <Route className="h-5 w-5 text-slate-400" /> Faixas de frete
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">Cada faixa começa onde a anterior termina. Defina o limite (km) e o valor.</p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="border-slate-300 text-slate-700"
+              disabled={bands.length >= 10}
+              onClick={() => setBands((prev) => [...prev, { maxKm: "", fee: "" }])}
+            >
+              <Plus className="h-4 w-4" /> Adicionar faixa
+            </Button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-5 py-2.5 font-semibold">Faixa</th>
+                  <th className="px-2 py-2.5 font-semibold">Até (km)</th>
+                  <th className="px-2 py-2.5 font-semibold">Valor (R$)</th>
+                  <th className="px-5 py-2.5 text-right font-semibold">Ação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {bands.map((band, i) => (
+                  <tr key={i}>
+                    <td className="whitespace-nowrap px-5 py-3 font-semibold text-slate-700">{rangeLabel(i)}</td>
+                    <td className="px-2 py-3">
+                      <div className="relative w-32">
+                        <Input
+                          className={inputCls + " h-10 pr-10"}
+                          value={band.maxKm}
+                          onChange={(e) => updateBand(i, { maxKm: e.target.value })}
+                          inputMode="decimal"
+                          aria-label={`Até quantos km (faixa ${i + 1})`}
+                          placeholder="Até"
+                        />
+                        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm font-medium text-slate-400">km</span>
+                      </div>
+                    </td>
+                    <td className="px-2 py-3">
+                      <div className="relative w-36">
+                        <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-medium text-slate-400">R$</span>
+                        <Input
+                          className={inputCls + " h-10 pl-10"}
+                          value={band.fee}
+                          onChange={(e) => updateBand(i, { fee: e.target.value })}
+                          inputMode="decimal"
+                          aria-label={`Valor do frete (faixa ${i + 1})`}
+                          placeholder="0,00"
+                        />
+                      </div>
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-red-600"
+                        aria-label={`Remover faixa ${i + 1}`}
+                        disabled={bands.length <= 1}
+                        onClick={() => setBands((prev) => prev.filter((_, idx) => idx !== i))}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
 
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="flex items-center gap-2 font-bold text-slate-900">
-          <MapPin className="h-5 w-5 text-slate-400" /> Área de cobertura
-        </h2>
-
-        <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3">
-          <div>
-            <p className="text-sm font-semibold text-slate-900">Somente {city || "o município"}</p>
-            <p className="text-xs text-slate-500">Recusa endereços fora do município, mesmo dentro do raio.</p>
-          </div>
-          <Switch aria-label="Restringir ao município" checked={restrictToCity} onCheckedChange={setRestrictToCity} />
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Município">
-            <Input className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} />
-          </Field>
-          <Field label="Raio máximo de entrega (km)">
-            <Input
-              className={inputCls}
-              value={radius}
-              onChange={(e) => setRadius(e.target.value)}
-              inputMode="decimal"
-              placeholder="11,0"
-            />
-          </Field>
-        </div>
-        <Field label="Endereço base da loja (origem do raio)">
-          <Input className={inputCls} value={baseAddress} onChange={(e) => setBaseAddress(e.target.value)} maxLength={200} />
-        </Field>
-      </section>
-
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div>
-          <h2 className="flex items-center gap-2 font-bold text-slate-900">
-            <Route className="h-5 w-5 text-slate-400" /> Faixas de frete
-          </h2>
-          <p className="text-xs text-slate-500">Cada faixa começa onde a anterior termina. Defina o limite (km) e o valor.</p>
-        </div>
-
-        <ul className="divide-y divide-slate-100">
-          {bands.map((band, i) => (
-            <li key={i} className="grid grid-cols-[1fr_1fr_auto] items-center gap-3 py-3 md:grid-cols-[1.2fr_1fr_1fr_auto]">
-              <span className="col-span-3 text-sm font-semibold text-slate-700 md:col-span-1">{rangeLabel(i)}</span>
-              <Input
-                className={inputCls}
-                value={band.maxKm}
-                onChange={(e) => updateBand(i, { maxKm: e.target.value })}
-                inputMode="decimal"
-                aria-label={`Até quantos km (faixa ${i + 1})`}
-                placeholder="Até (km)"
-              />
-              <Input
-                className={inputCls}
-                value={band.fee}
-                onChange={(e) => updateBand(i, { fee: e.target.value })}
-                inputMode="decimal"
-                aria-label={`Valor do frete (faixa ${i + 1})`}
-                placeholder="Frete (R$)"
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                className="text-red-600"
-                aria-label={`Remover faixa ${i + 1}`}
-                disabled={bands.length <= 1}
-                onClick={() => setBands((prev) => prev.filter((_, idx) => idx !== i))}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-
-        <Button
-          variant="outline"
-          size="sm"
-          className="border-slate-300 text-slate-700"
-          disabled={bands.length >= 10}
-          onClick={() => setBands((prev) => [...prev, { maxKm: "", fee: "" }])}
-        >
-          <Plus className="h-4 w-4" /> Adicionar faixa
-        </Button>
-
-        {error ? <p className="rounded-xl bg-red-50 p-3 text-sm text-red-600">{error}</p> : null}
-
-        <div className="flex justify-end border-t border-slate-100 pt-4">
-          <Button size="lg" onClick={handleSave} disabled={isPending}>
-            {isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-            Salvar alterações
-          </Button>
-        </div>
-      </section>
+      <StickySaveBar isDirty={isDirty} isPending={isPending} error={error} onDiscard={discard} onSave={handleSave} />
     </div>
   );
 }

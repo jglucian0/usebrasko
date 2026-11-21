@@ -163,20 +163,22 @@ function NewCouponForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function CouponsManager({ coupons }: { coupons: AdminCoupon[] }) {
-  const [creating, setCreating] = useState(false);
-
+export function CouponsManager({
+  coupons,
+  creating,
+  onCreatingChange,
+}: {
+  coupons: AdminCoupon[];
+  /** O botão "+ Novo Cupom" fica no cabeçalho da tela; aqui só se exibe o formulário. */
+  creating: boolean;
+  onCreatingChange: (creating: boolean) => void;
+}) {
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="font-extrabold">Cupons promocionais</h2>
-        {!creating ? (
-          <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus className="h-4 w-4" /> Novo cupom
-          </Button>
-        ) : null}
       </div>
-      {creating ? <NewCouponForm onDone={() => setCreating(false)} /> : null}
+      {creating ? <NewCouponForm onDone={() => onCreatingChange(false)} /> : null}
       {coupons.length === 0 && !creating ? (
         <p className="py-8 text-center text-sm text-muted">Nenhum cupom criado ainda.</p>
       ) : (

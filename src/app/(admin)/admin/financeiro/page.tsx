@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { AdminShell } from "@/components/admin/admin-shell";
+import { PageHeader } from "@/components/admin/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import type { PaymentMethod } from "@/core/schemas/common";
 import { requireOwner } from "@/infra/auth/admin-guard";
@@ -78,7 +79,7 @@ function Metric({
   compareLabel: string;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
         <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", tone)}>
@@ -109,41 +110,39 @@ export default async function AdminFinancePage({
 
   return (
     <AdminShell userName={session.name} role={session.role}>
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-extrabold">Financeiro</h1>
-            <p className="text-xs text-muted">
-              Faturamento considera apenas pedidos entregues (valor total, com taxa de entrega).
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <nav className="flex rounded-xl border border-slate-200 bg-white p-1" aria-label="Período">
-              {PERIODS.map((p) => (
-                <Link
-                  key={p}
-                  href={`/admin/financeiro?periodo=${p}`}
-                  aria-current={p === period ? "page" : undefined}
-                  className={cn(
-                    "rounded-lg px-3 py-1.5 text-sm font-semibold transition",
-                    p === period ? "bg-brand text-black" : "text-muted hover:text-foreground",
-                  )}
-                >
-                  {FINANCE_PERIOD_LABELS[p]}
-                </Link>
-              ))}
-            </nav>
-            <a
-              href={`/api/admin/financeiro/export?periodo=${period}`}
-              download
-              className={buttonVariants({ variant: "outline", size: "sm", className: "bg-white" })}
-            >
-              <Download className="h-4 w-4" /> Exportar CSV
-            </a>
-          </div>
-        </div>
+      <div className="space-y-6">
+        <PageHeader
+          title="Financeiro"
+          description="Faturamento considera apenas pedidos entregues (valor total, com taxa de entrega)."
+          actions={
+            <>
+              <nav className="flex rounded-xl border border-slate-200 bg-white p-1" aria-label="Período">
+                {PERIODS.map((p) => (
+                  <Link
+                    key={p}
+                    href={`/admin/financeiro?periodo=${p}`}
+                    aria-current={p === period ? "page" : undefined}
+                    className={cn(
+                      "rounded-lg px-3 py-1.5 text-sm font-semibold transition",
+                      p === period ? "bg-[#F59E0B] text-[#0B131E]" : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    {FINANCE_PERIOD_LABELS[p]}
+                  </Link>
+                ))}
+              </nav>
+              <a
+                href={`/api/admin/financeiro/export?periodo=${period}`}
+                download
+                className={buttonVariants({ variant: "outline", size: "md", className: "border-slate-200 bg-white text-slate-700" })}
+              >
+                <Download className="h-4 w-4" /> Exportar CSV
+              </a>
+            </>
+          }
+        />
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Metric
             label="Faturamento total"
             value={formatCents(report.revenueCents)}
@@ -183,8 +182,8 @@ export default async function AdminFinancePage({
           />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <section className="flex h-full flex-col rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <h2 className="border-b border-slate-200 px-4 py-3 font-extrabold">Fechamento por forma de pagamento</h2>
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-slate-500">
@@ -218,7 +217,7 @@ export default async function AdminFinancePage({
             </table>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <section className="flex h-full flex-col rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <h2 className="border-b border-slate-200 px-4 py-3 font-extrabold">Top 5 lanches mais vendidos</h2>
             {report.topProducts.length === 0 ? (
               <p className="p-6 text-center text-sm text-muted">Sem vendas no período.</p>

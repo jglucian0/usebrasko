@@ -1,7 +1,7 @@
 "use client";
 
 import { Gift, Loader2, Plane, Plus, Target, Trash2 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ChangeEvent } from "react";
 
 import {
   deleteMilesMission,
@@ -16,7 +16,11 @@ import { Field, Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { formatCents } from "@/lib/utils";
 
+import { FormField } from "./form-field";
 import { centsToReais, reaisToCents } from "./money";
+import { PageHeader } from "./page-header";
+import { TabBar } from "./tab-bar";
+import { isFormDirty, StickySaveBar } from "./sticky-save-bar";
 import { Toast, type ToastState } from "./toast";
 import { useRunAction } from "./use-run-action";
 
@@ -60,8 +64,54 @@ type MissionDraft = {
 
 const emptyMission = (): MissionDraft => ({ id: null, name: "", period: "MONTH", target: "3", minOrder: "0,00", bonus: "", isActive: true });
 
+type SettingsSnapshot = {
+  enabled: boolean;
+  freeShip: boolean;
+  perReal: string;
+  validity: string;
+  couponDays: string;
+  welcome: string;
+  cashPerReal: string;
+  cashMin: string;
+  cashCap: string;
+  redeemMin: string;
+  rolling: string;
+  tierWindow: string;
+  execOrders: string;
+  execPct: string;
+  firstOrders: string;
+  firstPct: string;
+  benefit: string;
+  benefitMin: string;
+};
+type TextKey = Exclude<keyof SettingsSnapshot, "enabled" | "freeShip">;
+
+function settingsSnapshot(config: AdminMiles["config"]): SettingsSnapshot {
+  return {
+    enabled: config.enabled,
+    freeShip: config.firstClassFreeShipping,
+    perReal: String(config.milesPerReal),
+    validity: String(config.validityMonths),
+    couponDays: String(config.rewardCouponValidDays),
+    welcome: String(config.welcomeBonusMiles),
+    cashPerReal: String(config.cashbackMilesPerReal),
+    cashMin: String(config.cashbackMinMiles),
+    cashCap: String(config.cashbackCapPercent),
+    redeemMin: centsToReais(config.redeemMinOrderCents),
+    rolling: String(config.rollingValidityDays),
+    tierWindow: String(config.tierWindowDays),
+    execOrders: String(config.executiveMinOrders),
+    execPct: String(config.executiveMultiplierPct),
+    firstOrders: String(config.firstClassMinOrders),
+    firstPct: String(config.firstClassMultiplierPct),
+    benefit: centsToReais(config.tierBenefitCents),
+    benefitMin: centsToReais(config.tierBenefitMinOrderCents),
+  };
+}
+
 export function MilesManager({ data }: { data: AdminMiles }) {
   const { config, stats, dashboard } = data;
+  const [tab, setTab] = useState<"performance" | "rules">("performance");
   const settingsAction = useRunAction();
   const rewardAction = useRunAction();
   const missionAction = useRunAction();
@@ -97,43 +147,37 @@ export function MilesManager({ data }: { data: AdminMiles }) {
   const [toast, setToast] = useState<ToastState>(null);
   const dismiss = useCallback(() => setToast(null), []);
 
-  const [enabled, setEnabled] = useState(config.enabled);
-  const [perReal, setPerReal] = useState(String(config.milesPerReal));
-  const [validity, setValidity] = useState(String(config.validityMonths));
-  const [couponDays, setCouponDays] = useState(String(config.rewardCouponValidDays));
-  const [welcome, setWelcome] = useState(String(config.welcomeBonusMiles));
-  const [cashPerReal, setCashPerReal] = useState(String(config.cashbackMilesPerReal));
-  const [cashMin, setCashMin] = useState(String(config.cashbackMinMiles));
-  const [cashCap, setCashCap] = useState(String(config.cashbackCapPercent));
-  const [redeemMin, setRedeemMin] = useState(centsToReais(config.redeemMinOrderCents));
-  const [rolling, setRolling] = useState(String(config.rollingValidityDays));
-  const [tierWindow, setTierWindow] = useState(String(config.tierWindowDays));
-  const [execOrders, setExecOrders] = useState(String(config.executiveMinOrders));
-  const [execPct, setExecPct] = useState(String(config.executiveMultiplierPct));
-  const [firstOrders, setFirstOrders] = useState(String(config.firstClassMinOrders));
-  const [firstPct, setFirstPct] = useState(String(config.firstClassMultiplierPct));
-  const [benefit, setBenefit] = useState(centsToReais(config.tierBenefitCents));
-  const [benefitMin, setBenefitMin] = useState(centsToReais(config.tierBenefitMinOrderCents));
-  const [freeShip, setFreeShip] = useState(config.firstClassFreeShipping);
+  const saved = settingsSnapshot(config);
+  const [form, setForm] = useState<SettingsSnapshot>(saved);
+  const text = (key: TextKey) => ({
+    value: form[key],
+    onChange: (e: ChangeEvent<HTMLInputElement>) => setForm((prev) => ({ ...prev, [key]: e.target.value })),
+  });
+  const isDirty = isFormDirty(form, saved);
+
+  function discard() {
+    settingsAction.setError(null);
+    setForm(saved);
+  }
   const [draft, setDraft] = useState<RewardDraft | null>(null);
 
   function saveSettings() {
-    const milesPerReal = toInt(perReal);
-    const validityMonths = toInt(validity);
-    const rewardCouponValidDays = toInt(couponDays);
-    const welcomeBonusMiles = toInt(welcome);
-    const cashbackMilesPerReal = toInt(cashPerReal);
-    const cashbackMinMiles = toInt(cashMin);
-    const cashbackCapPercent = toInt(cashCap);
-    const redeemMinOrderCents = reaisToCents(redeemMin);
-    const rollingValidityDays = toInt(rolling);
-    const tierWindowDays = toInt(tierWindow);
-    const executiveMinOrders = toInt(execOrders);
-    const executiveMultiplierPct = toInt(execPct);
-    const firstClassMinOrders = toInt(firstOrders);
-    const firstClassMultiplierPct = toInt(firstPct);
-    const tierBenefitCents = reaisToCents(benefit);
-    const tierBenefitMinOrderCents = reaisToCents(benefitMin);
+    const milesPerReal = toInt(form.perReal);
+    const validityMonths = toInt(form.validity);
+    const rewardCouponValidDays = toInt(form.couponDays);
+    const welcomeBonusMiles = toInt(form.welcome);
+    const cashbackMilesPerReal = toInt(form.cashPerReal);
+    const cashbackMinMiles = toInt(form.cashMin);
+    const cashbackCapPercent = toInt(form.cashCap);
+    const redeemMinOrderCents = reaisToCents(form.redeemMin);
+    const rollingValidityDays = toInt(form.rolling);
+    const tierWindowDays = toInt(form.tierWindow);
+    const executiveMinOrders = toInt(form.execOrders);
+    const executiveMultiplierPct = toInt(form.execPct);
+    const firstClassMinOrders = toInt(form.firstOrders);
+    const firstClassMultiplierPct = toInt(form.firstPct);
+    const tierBenefitCents = reaisToCents(form.benefit);
+    const tierBenefitMinOrderCents = reaisToCents(form.benefitMin);
     if (
       milesPerReal === null ||
       validityMonths === null ||
@@ -158,7 +202,7 @@ export function MilesManager({ data }: { data: AdminMiles }) {
     settingsAction.run(
       () =>
         saveMilesSettings({
-          enabled,
+          enabled: form.enabled,
           milesPerReal,
           validityMonths,
           rewardCouponValidDays,
@@ -175,7 +219,7 @@ export function MilesManager({ data }: { data: AdminMiles }) {
           firstClassMultiplierPct,
           tierBenefitCents,
           tierBenefitMinOrderCents,
-          firstClassFreeShipping: freeShip,
+          firstClassFreeShipping: form.freeShip,
         }),
       () => setToast({ kind: "success", message: "Programa de milhas salvo." }),
     );
@@ -208,26 +252,36 @@ export function MilesManager({ data }: { data: AdminMiles }) {
     );
   }
 
-  const previewReal = toInt(perReal);
+  const previewReal = toInt(form.perReal);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="space-y-6 pb-24">
       <Toast toast={toast} onDismiss={dismiss} />
-      <div>
-        <h1 className="text-2xl font-extrabold text-slate-900">Programa de milhas</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          O cliente ganha milhas a cada pedido pago e troca por cupons de desconto. Ele fica desligado até você ativar.
-        </p>
-      </div>
+      <PageHeader
+        title="Programa de milhas"
+        description="O cliente ganha milhas a cada pedido pago e troca por cupons de desconto. Ele fica desligado até você ativar."
+        tabs={
+          <TabBar
+            label="Seções do programa de milhas"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              { id: "performance", label: "Desempenho & Clientes" },
+              { id: "rules", label: "Regras & Níveis" },
+            ]}
+          />
+        }
+      />
 
-      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div role="tabpanel" hidden={tab !== "performance"} className="space-y-6">
+      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Milhas emitidas" value={stats.issued30d} hint="últimos 30 dias" />
         <Stat label="Milhas resgatadas" value={stats.redeemed30d} hint="últimos 30 dias" />
         <Stat label="Resgates" value={stats.couponsRedeemed30d} hint="cupons gerados em 30 dias" />
         <Stat label="Clientes com milhas" value={stats.customersWithMiles} />
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
         <h2 className="font-bold text-slate-900">Resultados (30 dias)</h2>
         <div className="grid grid-cols-3 gap-3 text-center">
           <div className="rounded-xl bg-slate-50 p-3">
@@ -245,7 +299,7 @@ export function MilesManager({ data }: { data: AdminMiles }) {
         </div>
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Valor vendido nos últimos 7 dias</p>
-          <div className="flex h-28 items-end gap-2">
+          <div className="flex h-32 items-end gap-2">
             {dashboard.spendByDay.map((d) => (
               <div key={d.label} className="flex flex-1 flex-col items-center justify-end gap-1">
                 <div className="w-full rounded-t bg-[#F59E0B]" style={{ height: `${Math.round((d.cents / maxDay) * 100)}%`, minHeight: d.cents > 0 ? 4 : 0 }} title={formatCents(d.cents)} />
@@ -254,25 +308,42 @@ export function MilesManager({ data }: { data: AdminMiles }) {
             ))}
           </div>
         </div>
-        {dashboard.top.length > 0 ? (
-          <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Quem mais compra</p>
-            <ul className="divide-y divide-slate-100 text-sm">
-              {dashboard.top.map((c, i) => (
-                <li key={`${c.name}-${i}`} className="flex items-center justify-between py-2">
-                  <span className="font-semibold text-slate-900">{c.name}</span>
-                  <span className="text-slate-600">
-                    {c.orders} pedido(s) · {formatCents(c.spendCents)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+        <h2 className="font-bold text-slate-900">Ranking: quem mais compra</h2>
+        {dashboard.top.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">Ainda não há clientes no período.</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="w-10 py-2 pr-3">#</th>
+                  <th className="py-2 pr-3">Cliente</th>
+                  <th className="py-2 pr-3 text-right">Pedidos</th>
+                  <th className="py-2 text-right">Gasto</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {dashboard.top.map((c, i) => (
+                  <tr key={`${c.name}-${i}`}>
+                    <td className="py-2 pr-3 text-slate-400">{i + 1}</td>
+                    <td className="py-2 pr-3 font-semibold text-slate-900">{c.name}</td>
+                    <td className="py-2 pr-3 text-right">{c.orders}</td>
+                    <td className="py-2 text-right">{formatCents(c.spendCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      </div>
+
+      <div role="tabpanel" hidden={tab !== "rules"} className="space-y-6">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+        <div className="flex items-center justify-between gap-4">
           <div>
             <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
               <Plane className="h-4 w-4 text-slate-400" /> Programa ativo
@@ -281,96 +352,103 @@ export function MilesManager({ data }: { data: AdminMiles }) {
               Desligado = ninguém ganha milhas. Os pedidos feitos enquanto estava desligado não rendem milhas depois.
             </p>
           </div>
-          <Switch aria-label="Ligar programa de milhas" checked={enabled} onCheckedChange={setEnabled} />
+          <Switch
+            aria-label="Ligar programa de milhas"
+            checked={form.enabled}
+            onCheckedChange={(checked) => setForm((prev) => ({ ...prev, enabled: checked }))}
+          />
         </div>
+      </section>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Milhas por R$ 1,00 em itens">
-            <Input className={inputCls} value={perReal} onChange={(e) => setPerReal(e.target.value)} inputMode="numeric" />
-          </Field>
-          <Field label="Validade das milhas (meses, 0 = sem validade)">
-            <Input className={inputCls} value={validity} onChange={(e) => setValidity(e.target.value)} inputMode="numeric" />
-          </Field>
-          <Field label="Validade do cupom resgatado (dias)">
-            <Input className={inputCls} value={couponDays} onChange={(e) => setCouponDays(e.target.value)} inputMode="numeric" />
-          </Field>
-        </div>
-        <div className="space-y-3 rounded-xl border border-slate-100 p-4">
-          <p className="text-sm font-semibold text-slate-900">Bônus e resgate em dinheiro (cashback)</p>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Bônus de boas-vindas (milhas, 0 = sem)">
-              <Input className={inputCls} value={welcome} onChange={(e) => setWelcome(e.target.value)} inputMode="numeric" />
-            </Field>
-            <Field label="Milhas que valem R$ 1,00 de desconto">
-              <Input className={inputCls} value={cashPerReal} onChange={(e) => setCashPerReal(e.target.value)} inputMode="numeric" />
-            </Field>
-            <Field label="Mínimo de milhas para trocar por desconto">
-              <Input className={inputCls} value={cashMin} onChange={(e) => setCashMin(e.target.value)} inputMode="numeric" />
-            </Field>
-            <Field label="Teto do desconto (% dos itens, 0 = sem teto)">
-              <Input className={inputCls} value={cashCap} onChange={(e) => setCashCap(e.target.value)} inputMode="numeric" />
-            </Field>
-            <Field label="Validade renovável (dias após o último pedido, 0 = desligada)">
-              <Input className={inputCls} value={rolling} onChange={(e) => setRolling(e.target.value)} inputMode="numeric" />
-            </Field>
-            <Field label="Pedido mínimo (itens) para usar milhas (R$)">
-              <Input className={inputCls} value={redeemMin} onChange={(e) => setRedeemMin(e.target.value)} inputMode="decimal" />
-            </Field>
+      <div className="grid items-start gap-6 lg:grid-cols-2 xl:grid-cols-3">
+        <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <h2 className="font-bold text-slate-900">Acúmulo e validade</h2>
+          <div className="grid items-start gap-4">
+            <FormField label="Milhas por real" suffix="milhas" hint="Para cada R$ 1,00 em itens.">
+              <Input className={inputCls} {...text("perReal")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Validade das milhas" suffix="meses" hint="0 = sem validade.">
+              <Input className={inputCls} {...text("validity")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Validade renovável" suffix="dias" hint="Após o último pedido. 0 = desligada.">
+              <Input className={inputCls} {...text("rolling")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Bônus de boas-vindas" suffix="milhas" hint="No primeiro pedido pago. 0 = sem.">
+              <Input className={inputCls} {...text("welcome")} inputMode="numeric" />
+            </FormField>
           </div>
           <p className="text-xs text-slate-500">
-            Cada pedido pago renova a validade; sem pedido dentro do prazo as milhas vencem (o teto é a validade em meses acima). O cliente é avisado 7 dias antes. O bônus vale no primeiro pedido pago de cada cliente. O pedido mínimo vale para todos os cupons de milhas (incluindo as
-            recompensas abaixo). O cupom de cashback nunca desconta a taxa de entrega.
+            Cada pedido pago renova a validade; sem pedido dentro do prazo as milhas vencem (o teto é a validade em meses). O cliente é avisado 7 dias antes.
           </p>
-        </div>
-        <div className="space-y-3 rounded-xl border border-slate-100 p-4">
-          <p className="text-sm font-semibold text-slate-900">Níveis (Turista · Executiva · Primeira Classe)</p>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Janela (dias) para contar pedidos">
-              <Input className={inputCls} value={tierWindow} onChange={(e) => setTierWindow(e.target.value)} inputMode="numeric" />
-            </Field>
-            <Field label="Executiva: pedidos na janela (0 = níveis desligados)">
-              <Input className={inputCls} value={execOrders} onChange={(e) => setExecOrders(e.target.value)} inputMode="numeric" />
-            </Field>
-            <Field label="Executiva: multiplicador (%, 120 = 1,2x)">
-              <Input className={inputCls} value={execPct} onChange={(e) => setExecPct(e.target.value)} inputMode="numeric" />
-            </Field>
-            <Field label="Primeira Classe: pedidos na janela">
-              <Input className={inputCls} value={firstOrders} onChange={(e) => setFirstOrders(e.target.value)} inputMode="numeric" />
-            </Field>
-            <Field label="Primeira Classe: multiplicador (%)">
-              <Input className={inputCls} value={firstPct} onChange={(e) => setFirstPct(e.target.value)} inputMode="numeric" />
-            </Field>
+        </section>
+
+        <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <h2 className="font-bold text-slate-900">Cashback e resgate</h2>
+          <div className="grid items-start gap-4">
+            <FormField label="Milhas por R$ 1,00" suffix="milhas" hint="Quantas milhas valem R$ 1,00 de desconto.">
+              <Input className={inputCls} {...text("cashPerReal")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Mínimo para trocar" suffix="milhas" hint="Saldo mínimo para pedir desconto.">
+              <Input className={inputCls} {...text("cashMin")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Teto do desconto" suffix="%" hint="Dos itens do pedido. 0 = sem teto.">
+              <Input className={inputCls} {...text("cashCap")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Pedido mínimo" prefix="R$" hint="Em itens, para usar milhas (vale para todos os cupons de milhas).">
+              <Input className={inputCls} {...text("redeemMin")} inputMode="decimal" />
+            </FormField>
+            <FormField label="Validade do cupom" suffix="dias" hint="Do cupom que o cliente resgata.">
+              <Input className={inputCls} {...text("couponDays")} inputMode="numeric" />
+            </FormField>
           </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Benefício mensal (Executiva e Primeira Classe): desconto (R$, 0 = sem)">
-              <Input className={inputCls} value={benefit} onChange={(e) => setBenefit(e.target.value)} inputMode="decimal" />
-            </Field>
-            <Field label="Pedido mínimo (itens) para o benefício (R$)">
-              <Input className={inputCls} value={benefitMin} onChange={(e) => setBenefitMin(e.target.value)} inputMode="decimal" />
-            </Field>
-            <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700">
-              <Switch aria-label="Frete grátis mensal na Primeira Classe" checked={freeShip} onCheckedChange={setFreeShip} />
+          <p className="text-xs text-slate-500">O cupom de cashback nunca desconta a taxa de entrega.</p>
+        </section>
+
+        <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-2 xl:col-span-1">
+          <h2 className="font-bold text-slate-900">Níveis: Turista, Executiva e Primeira Classe</h2>
+          <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-1">
+            <FormField label="Janela de contagem" suffix="dias" hint="Período em que os pedidos pagos contam.">
+              <Input className={inputCls} {...text("tierWindow")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Executiva: pedidos" suffix="pedidos" hint="Na janela. 0 = níveis desligados.">
+              <Input className={inputCls} {...text("execOrders")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Executiva: multiplicador" suffix="%" hint="120 = 1,2x as milhas.">
+              <Input className={inputCls} {...text("execPct")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Primeira Classe: pedidos" suffix="pedidos" hint="Precisa de mais que a Executiva.">
+              <Input className={inputCls} {...text("firstOrders")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Primeira Classe: multiplicador" suffix="%">
+              <Input className={inputCls} {...text("firstPct")} inputMode="numeric" />
+            </FormField>
+            <FormField label="Benefício mensal" prefix="R$" hint="Desconto para Executiva e Primeira Classe. 0 = sem.">
+              <Input className={inputCls} {...text("benefit")} inputMode="decimal" />
+            </FormField>
+            <FormField label="Pedido mínimo do benefício" prefix="R$" hint="Em itens.">
+              <Input className={inputCls} {...text("benefitMin")} inputMode="decimal" />
+            </FormField>
+            <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2 xl:col-span-1">
+              <Switch
+                aria-label="Frete grátis mensal na Primeira Classe"
+                checked={form.freeShip}
+                onCheckedChange={(checked) => setForm((prev) => ({ ...prev, freeShip: checked }))}
+              />
               Frete grátis mensal (Primeira Classe)
             </label>
           </div>
           <p className="text-xs text-slate-500">
-            Todo mês os clientes dos níveis ganham esses cupons automaticamente, de uso único e válidos por 31 dias. O nível sai dos pedidos pagos na janela e multiplica as milhas ganhas em cada pedido. A Primeira Classe precisa de mais pedidos que a Executiva.
+            Todo mês os clientes dos níveis ganham esses cupons automaticamente, de uso único e válidos por 31 dias. O nível sai dos pedidos pagos na janela e multiplica as milhas ganhas em cada pedido.
           </p>
-        </div>
-        {previewReal && previewReal > 0 ? (
-          <p className="text-xs text-slate-500">
-            Exemplo: um pedido de R$ 50,00 em itens rende {(50 * previewReal).toLocaleString("pt-BR")} milhas. O custo para a loja é
-            definido pelo valor de desconto de cada recompensa abaixo.
-          </p>
-        ) : null}
-        {settingsAction.error ? <p className="rounded-xl bg-red-50 p-3 text-sm text-red-600">{settingsAction.error}</p> : null}
-        <div className="flex justify-end border-t border-slate-100 pt-4">
-          <Button size="lg" onClick={saveSettings} disabled={settingsAction.isPending}>
-            {settingsAction.isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-            Salvar regras
-          </Button>
-        </div>
-      </section>
+        </section>
+      </div>
+
+      {previewReal && previewReal > 0 ? (
+        <p className="text-xs text-slate-500">
+          Exemplo: um pedido de R$ 50,00 em itens rende {(50 * previewReal).toLocaleString("pt-BR")} milhas. O custo para a loja é
+          definido pelo valor de desconto de cada recompensa abaixo.
+        </p>
+      ) : null}
 
       <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <div>
@@ -637,6 +715,15 @@ export function MilesManager({ data }: { data: AdminMiles }) {
         )}
         {missionAction.error ? <p className="rounded-xl bg-red-50 p-3 text-sm text-red-600">{missionAction.error}</p> : null}
       </section>
+      </div>
+
+      <StickySaveBar
+        isDirty={isDirty}
+        isPending={settingsAction.isPending}
+        error={settingsAction.error}
+        onDiscard={discard}
+        onSave={saveSettings}
+      />
     </div>
   );
 }

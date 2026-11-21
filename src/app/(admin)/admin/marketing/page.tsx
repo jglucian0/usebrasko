@@ -2,9 +2,7 @@ import type { Metadata } from "next";
 
 import { getAdminMarketing } from "@/actions/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
-import { MarketingForm } from "@/components/admin/marketing-form";
-import { FunnelReportView } from "@/components/admin/funnel-report";
-import { MarketingReports } from "@/components/admin/marketing-reports";
+import { MarketingTabs } from "@/components/admin/marketing-tabs";
 import { requireOwner } from "@/infra/auth/admin-guard";
 import { getSalesBySource } from "@/infra/marketing/attribution";
 import { getFunnelReport } from "@/infra/marketing/funnel-report";
@@ -24,9 +22,7 @@ export default async function AdminMarketingPage() {
 
   return (
     <AdminShell userName={session.name} role={session.role}>
-      {data ? <MarketingForm data={data} /> : <p className="py-16 text-center text-sm text-slate-500">Indisponível.</p>}
-      {funnel ? <FunnelReportView report={funnel} /> : null}
-      {recovery ? <MarketingReports sales={sales} recovery={recovery} /> : null}
+      <MarketingTabs data={data} funnel={funnel} recovery={recovery} sales={sales} />
     </AdminShell>
   );
 }

@@ -1,10 +1,23 @@
 "use client";
 
-import { Bike, LogOut, Megaphone, Plane, Settings, ShoppingBag, UtensilsCrossed, Wallet } from "lucide-react";
+import {
+  Bike,
+  ExternalLink,
+  LogOut,
+  Megaphone,
+  Menu,
+  Plane,
+  Settings,
+  ShoppingBag,
+  Ticket,
+  UtensilsCrossed,
+  Wallet,
+  X,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
 
 import { logoutAdmin } from "@/actions/auth";
 import type { AdminRole } from "@/core/schemas/common";
@@ -12,15 +25,197 @@ import { cn } from "@/lib/utils";
 
 import { StoreStatusSwitch } from "./store-status-switch";
 
-const NAV: readonly { href: string; label: string; icon: typeof ShoppingBag; ownerOnly?: boolean }[] = [
-  { href: "/admin/pedidos", label: "Pedidos", icon: ShoppingBag },
-  { href: "/admin/cardapio", label: "Cardápio", icon: UtensilsCrossed },
-  { href: "/admin/financeiro", label: "Financeiro", icon: Wallet, ownerOnly: true },
-  { href: "/admin/entregas", label: "Entregas", icon: Bike, ownerOnly: true },
-  { href: "/admin/marketing", label: "Marketing", icon: Megaphone, ownerOnly: true },
-  { href: "/admin/milhas", label: "Milhas", icon: Plane, ownerOnly: true },
-  { href: "/admin/config", label: "Config", icon: Settings, ownerOnly: true },
+type NavItem = {
+  id: string;
+  href: string;
+  label: string;
+  icon: typeof ShoppingBag;
+  ownerOnly?: boolean;
+  /** Mostra o contador de pedidos novos. */
+  badge?: "newOrders";
+};
+
+const SECTIONS: readonly { title: string; items: readonly NavItem[] }[] = [
+  {
+    title: "Operação",
+    items: [
+      { id: "pedidos", href: "/admin/pedidos", label: "Pedidos", icon: ShoppingBag, badge: "newOrders" },
+      { id: "cardapio", href: "/admin/cardapio", label: "Cardápio", icon: UtensilsCrossed },
+    ],
+  },
+  {
+    title: "Crescimento",
+    items: [
+      { id: "marketing", href: "/admin/marketing", label: "Marketing", icon: Megaphone, ownerOnly: true },
+      { id: "milhas", href: "/admin/milhas", label: "Milhas", icon: Plane, ownerOnly: true },
+      { id: "cupons", href: "/admin/cardapio?tab=cupons", label: "Cupons", icon: Ticket, ownerOnly: true },
+    ],
+  },
+  {
+    title: "Gestão",
+    items: [
+      { id: "financeiro", href: "/admin/financeiro", label: "Financeiro", icon: Wallet, ownerOnly: true },
+      { id: "entregas", href: "/admin/entregas", label: "Entregas", icon: Bike, ownerOnly: true },
+      { id: "config", href: "/admin/config", label: "Configurações", icon: Settings, ownerOnly: true },
+    ],
+  },
 ];
+
+const NEW_ORDERS_POLL_MS = 20_000;
+
+/** Qual item do menu corresponde à tela atual (Cupons e Cardápio dividem a rota /admin/cardapio). */
+function activeNavId(pathname: string, tab: string | null): string | null {
+  if (pathname.startsWith("/admin/cardapio")) return tab === "cupons" ? "cupons" : "cardapio";
+  const match = SECTIONS.flatMap((s) => s.items).find((item) => pathname.startsWith(item.href.split("?")[0]));
+  return match?.id ?? null;
+}
+
+function pageTitle(pathname: string, tab: string | null): { section: string; title: string } {
+  if (pathname.startsWith("/admin/cardapio/gerenciar")) return { section: "Operação", title: "Gerenciar cardápio" };
+  const id = activeNavId(pathname, tab);
+  for (const section of SECTIONS) {
+    const item = section.items.find((i) => i.id === id);
+    if (item) return { section: section.title, title: item.label };
+  }
+  return { section: "Painel", title: "Admin" };
+}
+
+/** Contador de pedidos novos (status Recebido) para o menu; falhas ficam silenciosas. */
+function useNewOrdersCount(): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let stopped = false;
+    async function tick() {
+      if (document.hidden) return;
+      try {
+        const res = await fetch("/api/admin/orders/ping", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { newOrders?: number };
+        if (!stopped) setCount(data.newOrders ?? 0);
+      } catch {
+        /* o contador é complementar */
+      }
+    }
+    void tick();
+    const timer = window.setInterval(() => void tick(), NEW_ORDERS_POLL_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+  return count;
+}
+
+function SidebarNav({ role, onNavigate }: { role: AdminRole; onNavigate: () => void }) {
+  const pathname = usePathname();
+  const tab = useSearchParams().get("tab");
+  const active = activeNavId(pathname, tab);
+  const newOrders = useNewOrdersCount();
+
+  return (
+    <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Menu do painel">
+      {SECTIONS.map((section) => {
+        const items = section.items.filter((item) => !item.ownerOnly || role === "OWNER");
+        if (items.length === 0) return null;
+        return (
+          <div key={section.title}>
+            <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">{section.title}</p>
+            <ul className="space-y-1">
+              {items.map(({ id, href, label, icon: Icon, badge }) => {
+                const isActive = active === id;
+                const count = badge === "newOrders" ? newOrders : 0;
+                return (
+                  <li key={id}>
+                    <Link
+                      href={href}
+                      onClick={onNavigate}
+                      aria-current={isActive ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition",
+                        isActive ? "bg-[#F59E0B] text-[#0B131E]" : "text-slate-300 hover:bg-white/10 hover:text-white",
+                      )}
+                    >
+                      <Icon className="h-[18px] w-[18px] shrink-0" />
+                      <span className="flex-1">{label}</span>
+                      {count > 0 ? (
+                        <span
+                          className={cn(
+                            "min-w-5 rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold leading-none",
+                            isActive ? "bg-[#0B131E] text-[#F59E0B]" : "bg-[#F59E0B] text-[#0B131E]",
+                          )}
+                          aria-label={`${count} pedidos novos`}
+                        >
+                          {count > 99 ? "99+" : count}
+                        </span>
+                      ) : null}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+function SidebarContent({ userName, role, onNavigate }: { userName: string; role: AdminRole; onNavigate: () => void }) {
+  return (
+    <div className="admin-navy flex h-full flex-col bg-[#0B131E] text-white">
+      <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-5">
+        <Link href="/admin/pedidos" onClick={onNavigate} aria-label="Passaporte Burguer — painel">
+          <Image
+            src="/logo_passaporteburguer_nav.webp"
+            alt="Passaporte Burguer"
+            width={126}
+            height={34}
+            priority
+            className="h-8 w-auto"
+          />
+        </Link>
+      </div>
+
+      <Suspense fallback={<div className="flex-1" />}>
+        <SidebarNav role={role} onNavigate={onNavigate} />
+      </Suspense>
+
+      <div className="shrink-0 border-t border-white/10 p-3">
+        <div className="flex items-center gap-3 rounded-lg px-2 py-2">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-bold uppercase">
+            {userName.trim().charAt(0) || "A"}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold">{userName}</p>
+            <p className="text-xs text-slate-400">{role === "OWNER" ? "Proprietário" : "Cozinha"}</p>
+          </div>
+          <form action={logoutAdmin}>
+            <button
+              type="submit"
+              aria-label="Sair"
+              title="Sair"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TopbarTitle() {
+  const pathname = usePathname();
+  const tab = useSearchParams().get("tab");
+  const { section, title } = pageTitle(pathname, tab);
+  return (
+    <div className="min-w-0">
+      <p className="hidden text-xs font-semibold uppercase tracking-wider text-slate-400 sm:block">{section}</p>
+      <h1 className="truncate text-base font-bold leading-tight text-slate-900 sm:text-lg">{title}</h1>
+    </div>
+  );
+}
 
 export function AdminShell({
   userName,
@@ -35,95 +230,85 @@ export function AdminShell({
   fitViewport?: boolean;
 }) {
   const pathname = usePathname();
-  const nav = NAV.filter((item) => !item.ownerOnly || role === "OWNER");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Fecha o menu ao trocar de tela no celular.
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname]);
 
   return (
-    <div className="admin-light min-h-dvh bg-slate-100 text-slate-900">
-      <header className="admin-navy sticky top-0 z-40 border-b border-slate-800 bg-[#071329] text-white">
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
-          <div className="flex min-w-0 shrink-0 items-center gap-4">
-            <Link href="/admin/pedidos" className="flex shrink-0 items-center gap-2" aria-label="Passaporte Burguer — painel">
-              <Image
-                src="/logo_passaporteburguer_nav.webp"
-                alt="Passaporte Burguer"
-                width={126}
-                height={34}
-                priority
-                className="h-6 w-auto shrink-0 sm:h-8"
-              />
-            </Link>
-            <nav className="hidden items-center gap-1 sm:flex">
-              {nav.map(({ href, label, icon: Icon }) => {
-                const active = pathname.startsWith(href);
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition",
-                      active
-                        ? "bg-brand text-[#071329]"
-                        : "text-slate-300 hover:bg-white/10 hover:text-white",
-                    )}
-                  >
-                    <Icon className="h-4 w-4" />
-                    {label}
-                  </Link>
-                );
-              })}
-            </nav>
-          </div>
+    <div className="admin-light min-h-dvh bg-[#F8FAFC] text-slate-900">
+      {/* Sidebar fixa (desktop) */}
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 lg:block">
+        <SidebarContent userName={userName} role={role} onNavigate={() => undefined} />
+      </aside>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
-            <StoreStatusSwitch />
-            <span className="hidden text-xs text-slate-400 xl:block">
-              {userName} • {role === "OWNER" ? "Proprietário" : "Cozinha"}
-            </span>
-            <form action={logoutAdmin}>
-              <button
-                type="submit"
-                aria-label="Sair"
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-slate-300 hover:bg-white/10 hover:text-white sm:px-3"
-              >
-                <LogOut className="h-4 w-4" />
-                <span className="hidden md:inline">Sair</span>
-              </button>
-            </form>
-          </div>
-        </div>
-      </header>
-
-      <main
-        className={cn(
-          "mx-auto w-full max-w-[1600px] px-4 py-6 pb-24 sm:pb-6",
-          fitViewport && "flex flex-col lg:h-[calc(100dvh-64px)] lg:overflow-hidden lg:py-3",
-        )}
-      >
-        {children}
-      </main>
-
-      <nav
-        className="admin-navy fixed inset-x-0 bottom-0 z-40 grid border-t border-slate-800 bg-[#071329] sm:hidden"
-        style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}
-      >
-        {nav.map(({ href, label, icon: Icon }) => {
-          const active = pathname.startsWith(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              className={cn(
-                "flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-semibold",
-                active ? "text-brand" : "text-slate-400",
-              )}
+      {/* Drawer (celular/tablet) */}
+      {drawerOpen ? (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label="Fechar menu"
+            className="absolute inset-0 bg-black/50"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="absolute inset-y-0 left-0 w-64 max-w-[85vw] shadow-2xl">
+            <SidebarContent userName={userName} role={role} onNavigate={() => setDrawerOpen(false)} />
+            <button
+              type="button"
+              aria-label="Fechar menu"
+              onClick={() => setDrawerOpen(false)}
+              className="absolute right-2 top-3 inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
             >
-              <Icon className="h-5 w-5" />
-              {label}
+              <X className="h-5 w-5" />
+            </button>
+          </aside>
+        </div>
+      ) : null}
+
+      <div className="lg:pl-60">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              aria-label="Abrir menu"
+              onClick={() => setDrawerOpen(true)}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+            <Suspense fallback={<div className="h-6 w-28 animate-pulse rounded bg-slate-200" aria-hidden />}>
+              <TopbarTitle />
+            </Suspense>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <StoreStatusSwitch />
+            <Link
+              href="/cardapio"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Abrir o cardápio público em nova aba"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ExternalLink className="h-4 w-4" />
+              <span className="hidden xl:inline">Ver cardápio</span>
             </Link>
-          );
-        })}
-      </nav>
+          </div>
+        </header>
+
+        <main
+          className={cn(
+            "mx-auto w-full px-4 py-6 sm:px-6 lg:px-8",
+            fitViewport
+              ? "flex max-w-[1600px] flex-col lg:h-[calc(100dvh-4rem)] lg:overflow-hidden lg:py-3"
+              : "max-w-7xl",
+          )}
+        >
+          {children}
+        </main>
+      </div>
     </div>
   );
 }

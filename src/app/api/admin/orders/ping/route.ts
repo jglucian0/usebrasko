@@ -1,4 +1,4 @@
-import { count, eq, gt, max } from "drizzle-orm";
+import { and, count, eq, gt, max } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { getActiveAdminSession as getAdminSession } from "@/infra/auth/active-session";
@@ -19,6 +19,12 @@ export async function GET() {
     .from(orders)
     .where(eq(orders.tenantId, session.tenantId));
 
+  /* Pedidos novos (aguardando aceite na cozinha): contador do menu lateral. */
+  const [fresh] = await db
+    .select({ total: count() })
+    .from(orders)
+    .where(and(eq(orders.tenantId, session.tenantId), eq(orders.status, "RECEIVED")));
+
   /* Atendimentos humanos pedidos pelo bot do WhatsApp (bot pausado e ainda vigente). */
   const [handoffs] = await db
     .select({ total: count() })
@@ -28,6 +34,7 @@ export async function GET() {
   return NextResponse.json(
     {
       humanHandoffs: handoffs?.total ?? 0,
+      newOrders: fresh?.total ?? 0,
       lastUpdatedAt: row?.lastUpdatedAt ? row.lastUpdatedAt.toISOString() : null,
       total: row?.total ?? 0,
     },

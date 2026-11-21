@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 const REFRESH_MS = 60_000;
 
-/** Switch destacado "Loja Aberta / Loja Fechada" do cabeçalho do admin. */
+/** Controle global "Loja Aberta / Fechada" da topbar do admin, com o modo (Automático segue o horário; Manual é override). */
 export function StoreStatusSwitch() {
   const [status, setStatus] = useState<AdminStoreStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,17 +47,17 @@ export function StoreStatusSwitch() {
   }
 
   if (!status) {
-    // Nunca some do cabeçalho: carregando mostra esqueleto; falhou, mostra "tentar de novo".
+    // Nunca some da topbar: carregando mostra esqueleto; falhou, mostra "tentar de novo".
     return failed ? (
       <button
         type="button"
         onClick={() => void refresh()}
-        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-400/15 px-3 text-sm font-bold text-amber-300 hover:bg-amber-400/25"
+        className="inline-flex h-9 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 text-sm font-bold text-amber-700 hover:bg-amber-100"
       >
         <RotateCcw className="h-4 w-4" /> Status da loja
       </button>
     ) : (
-      <div className="h-9 w-44 animate-pulse rounded-full bg-white/10" aria-hidden />
+      <div className="h-9 w-44 animate-pulse rounded-full bg-slate-200" aria-hidden />
     );
   }
 
@@ -67,16 +67,16 @@ export function StoreStatusSwitch() {
     <div className="flex shrink-0 items-center gap-2">
       <div
         className={cn(
-          "flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 sm:gap-2 sm:px-3 sm:py-1.5",
-          isOpen ? "border-emerald-500/40 bg-emerald-500/15" : "border-red-500/40 bg-red-500/15",
+          "flex shrink-0 items-center gap-2 rounded-full border px-3 py-1",
+          isOpen ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50",
         )}
       >
         {isPending ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
+          <Loader2 className="h-4 w-4 animate-spin text-slate-500" />
         ) : (
-          <span className={cn("h-2.5 w-2.5 rounded-full", isOpen ? "bg-emerald-400" : "bg-red-400")} />
+          <span className={cn("h-2.5 w-2.5 rounded-full", isOpen ? "bg-emerald-500" : "bg-red-500")} />
         )}
-        <span className={cn("whitespace-nowrap text-xs font-extrabold sm:text-sm", isOpen ? "text-emerald-300" : "text-red-300")}>
+        <span className={cn("whitespace-nowrap text-sm font-extrabold", isOpen ? "text-emerald-700" : "text-red-700")}>
           {isOpen ? "Loja Aberta" : "Loja Fechada"}
         </span>
         <Switch
@@ -84,25 +84,32 @@ export function StoreStatusSwitch() {
           checked={isOpen}
           disabled={isPending}
           onCheckedChange={(checked) => apply(checked)}
-          className={cn(
-            "origin-center scale-90 sm:scale-100",
-            isOpen ? "data-[state=checked]:bg-emerald-500" : "bg-red-500/60",
-          )}
+          className={cn("origin-center", isOpen ? "data-[state=checked]:bg-emerald-500" : "bg-red-400")}
         />
       </div>
+
+      <span
+        className={cn(
+          "hidden rounded-full border px-2.5 py-1 text-xs font-semibold sm:inline-flex",
+          status.hasOverride ? "border-amber-200 bg-amber-50 text-amber-700" : "border-slate-200 bg-white text-slate-600",
+        )}
+      >
+        {status.hasOverride ? "Manual" : "Automático"}
+      </span>
+
       {status.hasOverride ? (
         <button
           type="button"
           onClick={() => apply(null)}
           disabled={isPending}
           title="Voltar a seguir o horário de funcionamento"
-          className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white"
+          className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          <span className="hidden lg:inline">Automático</span>
+          <span className="hidden lg:inline">Voltar ao automático</span>
         </button>
       ) : null}
-      {error ? <span className="text-xs text-red-400">{error}</span> : null}
+      {error ? <span className="text-xs text-red-600">{error}</span> : null}
     </div>
   );
 }

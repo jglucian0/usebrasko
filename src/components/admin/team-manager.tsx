@@ -5,9 +5,10 @@ import { useCallback, useState } from "react";
 
 import { createTeamMember, setTeamMemberActive, type AdminTeamMember } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 
+import { FormField } from "./form-field";
 import { Toast, type ToastState } from "./toast";
 import { useRunAction } from "./use-run-action";
 
@@ -90,7 +91,7 @@ export function TeamManager({ members, currentUserId }: { members: AdminTeamMemb
   }
 
   return (
-    <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="space-y-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
       <Toast toast={toast} onDismiss={dismiss} />
       <div>
         <h2 className="flex items-center gap-2 font-bold text-slate-900">
@@ -109,11 +110,11 @@ export function TeamManager({ members, currentUserId }: { members: AdminTeamMemb
 
       <form onSubmit={handleCreate} className="space-y-4 rounded-xl bg-slate-50 p-4">
         <h3 className="text-sm font-bold text-slate-900">Novo usuário</h3>
-        <fieldset disabled={isPending} className="grid gap-4 sm:grid-cols-2">
-          <Field label="Nome">
+        <fieldset disabled={isPending} className="grid items-start gap-4 sm:grid-cols-2">
+          <FormField label="Nome">
             <Input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
-          </Field>
-          <Field label="E-mail">
+          </FormField>
+          <FormField label="E-mail">
             <Input
               className={inputCls}
               type="email"
@@ -122,8 +123,8 @@ export function TeamManager({ members, currentUserId }: { members: AdminTeamMemb
               required
               autoComplete="off"
             />
-          </Field>
-          <Field label="Senha (mín. 8 caracteres)">
+          </FormField>
+          <FormField label="Senha" hint="Mínimo de 8 caracteres.">
             <Input
               className={inputCls}
               type="password"
@@ -134,8 +135,8 @@ export function TeamManager({ members, currentUserId }: { members: AdminTeamMemb
               maxLength={100}
               autoComplete="new-password"
             />
-          </Field>
-          <Field label="Perfil">
+          </FormField>
+          <FormField label="Perfil">
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as "KITCHEN" | "OWNER")}
@@ -144,7 +145,7 @@ export function TeamManager({ members, currentUserId }: { members: AdminTeamMemb
               <option value="KITCHEN">Cozinha (KITCHEN)</option>
               <option value="OWNER">Sócio (OWNER)</option>
             </select>
-          </Field>
+          </FormField>
         </fieldset>
         {error ? (
           <p className="rounded-xl bg-red-50 p-3 text-sm text-red-600" onClick={() => setError(null)}>
