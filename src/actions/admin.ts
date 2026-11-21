@@ -1044,6 +1044,8 @@ export type AdminCoupon = {
   freeShipping: boolean;
   freeProductId: string | null;
   freeProductName: string | null;
+  /** Cupom pessoal (campanha, milhas ou carrinho): de um cliente só, não serve para divulgar. */
+  personal: boolean;
 };
 
 export async function getAdminCoupons(): Promise<AdminCoupon[]> {
@@ -1068,12 +1070,17 @@ export async function getAdminCoupons(): Promise<AdminCoupon[]> {
       freeShipping: coupons.freeShipping,
       freeProductId: coupons.freeProductId,
       freeProductName: products.name,
+      customerId: coupons.customerId,
     })
     .from(coupons)
     .leftJoin(products, eq(products.id, coupons.freeProductId))
     .where(eq(coupons.tenantId, session.tenantId))
     .orderBy(desc(coupons.createdAt));
-  return rows.map((r) => ({ ...r, expiresAt: r.expiresAt ? r.expiresAt.toISOString() : null }));
+  return rows.map(({ customerId, ...r }) => ({
+    ...r,
+    expiresAt: r.expiresAt ? r.expiresAt.toISOString() : null,
+    personal: customerId !== null,
+  }));
 }
 
 export async function saveCoupon(input: unknown): Promise<ActionResult<{ id: string }>> {

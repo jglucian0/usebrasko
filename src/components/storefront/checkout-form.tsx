@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { createOrder, registerCartIntent, validateCoupon } from "@/actions/storefront";
+import { COUPON_COOKIE, sanitizeCouponCode } from "@/lib/campaign-link";
 import { trackInitiateCheckout } from "@/lib/track";
 import { Input, Textarea } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
@@ -173,6 +174,29 @@ export function CheckoutForm({
       setCouponLoading(false);
     }
   }
+  /* Cliente veio de um link de campanha com cupom (?cupom=...): preenche e tenta aplicar uma vez. */
+  const campaignCouponTried = useRef(false);
+  useEffect(() => {
+    if (campaignCouponTried.current) return;
+    campaignCouponTried.current = true;
+    let code: string | null = null;
+    try {
+      const raw = document.cookie.split("; ").find((c) => c.startsWith(`${COUPON_COOKIE}=`));
+      code = raw ? sanitizeCouponCode(decodeURIComponent(raw.slice(COUPON_COOKIE.length + 1))) : null;
+    } catch {
+      return;
+    }
+    if (!code) return;
+    setCouponInput(code);
+    if (isGuest) return; // sem login o cupom não valida: o código já fica preenchido para depois
+    void validateCoupon(code)
+      .then((result) => {
+        if (result.ok) setCoupon(result.coupon);
+        else setCouponError(result.error);
+      })
+      .catch(() => undefined);
+  }, [isGuest]);
+
   function removeCoupon() {
     setCoupon(null);
     setCouponInput("");

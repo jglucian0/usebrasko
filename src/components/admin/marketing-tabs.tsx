@@ -7,18 +7,20 @@ import type { SalesBySource } from "@/infra/marketing/attribution";
 import type { FunnelReport } from "@/infra/marketing/funnel-report";
 import type { RecoveryReport } from "@/infra/marketing/recovery-report";
 
+import { CampaignLinks, type CampaignCoupon } from "./campaign-links";
 import { FunnelCard, ProductSalesCard } from "./funnel-report";
 import { MarketingForm } from "./marketing-form";
 import { RecoveryCard, SalesBySourceCard } from "./marketing-reports";
 import { PageHeader } from "./page-header";
 import { TabBar } from "./tab-bar";
 
-type TabId = "overview" | "rescue" | "sources";
+type TabId = "overview" | "rescue" | "sources" | "links";
 
 const TABS = [
   { id: "overview", label: "Visão Geral & Funil" },
   { id: "rescue", label: "Resgate Automático" },
   { id: "sources", label: "Origem & Produtos" },
+  { id: "links", label: "Links & QR Code" },
 ] as const;
 
 function Kpi({ label, value, hint }: { label: string; value: number; hint?: string }) {
@@ -44,7 +46,10 @@ export function MarketingTabs({
   funnel,
   recovery,
   sales,
+  coupons,
 }: {
+  /** Cupons ativos para qualquer cliente, para o link de campanha. */
+  coupons: CampaignCoupon[];
   data: AdminMarketing | null;
   funnel: FunnelReport | null;
   recovery: RecoveryReport | null;
@@ -81,6 +86,10 @@ export function MarketingTabs({
       <div role="tabpanel" hidden={tab !== "sources"} className="space-y-6">
         <SalesBySourceCard sales={sales} days={recovery?.days ?? funnel?.days ?? 30} />
         {funnel ? <ProductSalesCard report={funnel} /> : <Unavailable />}
+      </div>
+
+      <div role="tabpanel" hidden={tab !== "links"}>
+        <CampaignLinks coupons={coupons} />
       </div>
     </div>
   );

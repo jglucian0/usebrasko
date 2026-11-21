@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { ATTRIBUTION_COOKIE, ATTRIBUTION_DAYS, attributionFromSearch, sanitizeAttribution } from "@/lib/attribution";
+import { COUPON_COOKIE, COUPON_COOKIE_DAYS, COUPON_PARAM, sanitizeCouponCode } from "@/lib/campaign-link";
 
 function readCookie(name: string): string | null {
   const match = document.cookie.split("; ").find((c) => c.startsWith(`${name}=`));
@@ -15,6 +16,15 @@ function readCookie(name: string): string | null {
  */
 export function AttributionCapture() {
   useEffect(() => {
+    try {
+      // Link de campanha com cupom (?cupom=CODIGO): guarda por alguns dias; o checkout aplica sozinho.
+      const coupon = sanitizeCouponCode(new URLSearchParams(window.location.search).get(COUPON_PARAM));
+      if (coupon) {
+        document.cookie = `${COUPON_COOKIE}=${encodeURIComponent(coupon)}; max-age=${COUPON_COOKIE_DAYS * 86400}; path=/; SameSite=Lax`;
+      }
+    } catch {
+      /* cookies bloqueados: o cliente digita o cupom */
+    }
     try {
       const fromUrl = attributionFromSearch(window.location.search);
       const existing = (() => {
