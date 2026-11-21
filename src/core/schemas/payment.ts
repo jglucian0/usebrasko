@@ -72,6 +72,9 @@ export const cardPayloadSchema = cardFields
     addressNumber: z.string().optional(),
     email: z.string().optional(),
     sameAsDelivery: z.boolean().optional(),
+    /** Titular = dono da conta: o servidor usa o CPF já salvo (nunca vai ao HTML em link anônimo). */
+    useAccountDocument: z.boolean().optional(),
+    holderCpfCnpj: z.string().optional(),
   })
   .strict()
   .refine((c) => expiryOk(c.expiryMonth, c.expiryYear), expiryIssue);

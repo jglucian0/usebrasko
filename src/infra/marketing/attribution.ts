@@ -159,7 +159,10 @@ export async function sendPurchaseEvent(orderId: string): Promise<void> {
       }),
       signal: AbortSignal.timeout(5000),
     });
-    if (!res.ok) console.error("[marketing] API de Conversões recusou:", res.status);
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => "")).replace(/access_token[^,}]*/g, "").slice(0, 300);
+      console.error("[marketing] API de Conversões recusou:", res.status, detail);
+    }
   } catch (error) {
     console.error("[marketing] falha na API de Conversões:", errorSummary(error));
   }

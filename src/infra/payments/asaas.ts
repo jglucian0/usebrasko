@@ -471,6 +471,8 @@ export async function createPixCharge({
       orderId: order.id,
       httpStatus: error instanceof AsaasError ? error.httpStatus : "unknown",
       codes: error instanceof AsaasError ? error.codes : undefined,
+      // Descrição devolvida pelo Asaas (sem dados do cliente): diz POR QUE o QR Code foi recusado.
+      detail: error instanceof AsaasError ? error.userMessage : undefined,
     });
     throw error;
   }

@@ -4,7 +4,6 @@ import { and, desc, eq, inArray, max } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 import { headers } from "next/headers";
 import { after } from "next/server";
-import { redirect } from "next/navigation";
 
 import { calculateCart, type CartCoupon } from "@/core/cart/calculate-cart";
 import { calculateDeliveryQuote, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
@@ -14,7 +13,7 @@ import { OTHER_ZONE_NAME } from "@/core/store/maringa-zones";
 import type { DeliveryType, OrderStatus, PaymentMethod } from "@/core/schemas/common";
 import { checkoutSchema } from "@/core/schemas/checkout";
 import { isOnlinePaymentMethod } from "@/core/schemas/common";
-import { cancelPendingCharges, createPixCharge } from "@/infra/payments/asaas";
+import { cancelPendingCharges } from "@/infra/payments/asaas";
 import { expireAbandonedOrders } from "@/infra/payments/expire-orders";
 import { getMilesAccount } from "@/infra/miles/miles";
 import { resolveOrderAttribution, sendPurchaseEvent } from "@/infra/marketing/attribution";
@@ -203,7 +202,11 @@ function afterOrderPath(order: KeyedOrder): string {
     : "/meus-pedidos";
 }
 
-export async function createOrder(input: unknown): Promise<ActionFailure> {
+/** Pedido registrado: o navegador faz a navegação (redirect() dentro da action trava a tela na Cloudflare). */
+export type OrderPlaced = { ok: true; redirectTo: string };
+const placed = (redirectTo: string): OrderPlaced => ({ ok: true, redirectTo });
+
+export async function createOrder(input: unknown): Promise<ActionFailure | OrderPlaced> {
   const limit = await checkRateLimit({
     identifier: getClientIp(await headers()),
     route: "orders",
@@ -229,7 +232,7 @@ export async function createOrder(input: unknown): Promise<ActionFailure> {
   /* Idempotência: a mesma chave (duplo clique/reenvio) devolve o pedido já criado. */
   if (data.idempotencyKey) {
     const existing = await findOrderByKey(ref.id, session.customerId, data.idempotencyKey);
-    if (existing) redirect(afterOrderPath(existing));
+    if (existing) return placed(afterOrderPath(existing));
   }
 
   // Dados frescos do banco (nunca do cache) para validar horário e pedido mínimo.
@@ -414,7 +417,7 @@ export async function createOrder(input: unknown): Promise<ActionFailure> {
       // Corrida de duplo clique: outra requisição já gravou o pedido com a mesma chave.
       if (data.idempotencyKey) {
         const existing = await findOrderByKey(tenant.id, customer.id, data.idempotencyKey);
-        if (existing) redirect(afterOrderPath(existing));
+        if (existing) return placed(afterOrderPath(existing));
       }
     }
   }
@@ -439,31 +442,11 @@ export async function createOrder(input: unknown): Promise<ActionFailure> {
   }
 
   if (isOnlinePaymentMethod(data.paymentMethod)) {
-    /* Pix: gera a cobrança já aqui para a tela abrir com o QR Code. Se o Asaas falhar, o pedido
-       segue aguardando pagamento e a tela de pagamento tenta de novo. */
-    if (data.paymentMethod === "PIX") {
-      try {
-        await createPixCharge({
-          order: { id: created.orderId, totalCents: calc.totalCents },
-          customer: {
-            id: customer.id,
-            name: customer.name,
-            phone: customer.phone,
-            email: customer.email,
-            asaasCustomerId: customer.asaasCustomerId,
-            cpfCnpj: data.documentNumber ? onlyDigits(data.documentNumber) : null,
-          },
-        });
-      } catch {
-        console.error("[checkout] cobrança Pix não criada; a tela de pagamento tentará novamente", {
-          orderId: created.orderId,
-        });
-      }
-    }
-    redirect(`/pagamento/${created.orderId}`);
+    /* Pix: a cobrança e o QR Code são gerados pela tela de pagamento (com o Asaas lento o checkout não fica travado). */
+    return placed(`/pagamento/${created.orderId}`);
   }
 
-  redirect("/meus-pedidos");
+  return placed("/meus-pedidos");
 }
 
 /* ------------------------------------------------------------------ */

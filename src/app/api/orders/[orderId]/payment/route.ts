@@ -193,7 +193,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     input.mode === "pix" || input.mode === "hosted"
       ? (input.documentNumber ?? null)
       : input.mode === "card"
-        ? input.card.holderCpfCnpj
+        ? (input.card.holderCpfCnpj || null)
         : null;
   // No cartão o CPF do titular pode ser de outra pessoa: só preenche o pedido se ele ainda não tiver CPF.
   const documentNumber =
@@ -232,10 +232,13 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   /* Cartão: cobrança "igual à entrega" vem do pedido; e-mail é opcional (cadastro ou endereço técnico). */
   let cardData: CardData | null = null;
   if (input.mode === "card") {
-    const { sameAsDelivery, ...rest } = input.card;
+    const { sameAsDelivery, useAccountDocument, ...rest } = input.card;
     const snapshot = order.addressSnapshot;
     const checked = cardDataSchema.safeParse({
       ...rest,
+      holderCpfCnpj: useAccountDocument
+        ? (order.documentNumber ?? customer.documentNumber ?? "")
+        : (rest.holderCpfCnpj ?? ""),
       postalCode: sameAsDelivery ? (snapshot?.postalCode ?? "") : (rest.postalCode ?? ""),
       addressNumber: sameAsDelivery ? (snapshot?.number ?? "") : (rest.addressNumber ?? ""),
       email: rest.email?.trim() || customer.email || "",
@@ -315,6 +318,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       mode: input.mode,
       httpStatus: error instanceof AsaasError ? error.httpStatus : "unknown",
       codes: error instanceof AsaasError ? error.codes : undefined,
+      detail: error instanceof AsaasError ? error.userMessage : undefined,
     });
     const userMessage =
       error instanceof AsaasError

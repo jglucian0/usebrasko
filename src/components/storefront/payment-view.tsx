@@ -313,7 +313,8 @@ export function PaymentView({
             expiryMonth,
             expiryYear,
             ccv: card.ccv,
-            holderCpfCnpj: card.holderCpfCnpj,
+            // CPF já salvo e não exposto ao navegador (link anônimo): o servidor usa o do cadastro.
+            ...(hideHolderCpf ? { useAccountDocument: true } : { holderCpfCnpj: card.holderCpfCnpj }),
             email,
             ...(sameAsDelivery ? { sameAsDelivery: true } : { postalCode, addressNumber }),
           },
@@ -417,6 +418,9 @@ export function PaymentView({
   const expiryCheck = validateCardExpiry(card.expiry);
   const showExpiryError =
     !expiryCheck.valid && (expiryTouched || card.expiry.replace(/\D/g, "").length === 4);
+
+  /** CPF já salvo mas não enviado ao HTML: não pede de novo (o servidor completa). */
+  const hideHolderCpf = documentKnown && !defaults.holderCpf;
 
   const field = (key: keyof typeof EMPTY_CARD, mask?: (v: string) => string) => ({
     value: card[key],
@@ -627,16 +631,18 @@ export function PaymentView({
                   {expiryCheck.message}
                 </p>
               ) : null}
-              <Input
-                className={inputClass}
-                placeholder="CPF do titular"
-                inputMode="numeric"
-                autoComplete="off"
-                aria-label="CPF do titular"
-                maxLength={18}
-                required
-                {...field("holderCpfCnpj", formatDocument)}
-              />
+              {hideHolderCpf ? null : (
+                <Input
+                  className={inputClass}
+                  placeholder="CPF do titular"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  aria-label="CPF do titular"
+                  maxLength={18}
+                  required
+                  {...field("holderCpfCnpj", formatDocument)}
+                />
+              )}
               {billingKnown ? (
                 <label className="flex items-center gap-2 text-sm text-slate-700">
                   <input

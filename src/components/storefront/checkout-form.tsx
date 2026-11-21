@@ -413,7 +413,11 @@ export function CheckoutForm({
         items,
       });
 
-      // Em sucesso o servidor redireciona; só chegamos aqui em caso de erro.
+      // Sucesso: navegação completa para o pagamento (não SPA), que carrega do zero e gera o Pix.
+      if (result?.ok) {
+        window.location.assign(result.redirectTo);
+        return;
+      }
       if (result && !result.ok) {
         setIdempotencyKey(newIdempotencyKey());
         try {
