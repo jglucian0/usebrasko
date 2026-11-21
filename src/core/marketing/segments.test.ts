@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyCustomer, pickFavorite } from "./segments";
+import { classifyCustomer, isFrequentDue, pickFavorite } from "./segments";
 
 const now = new Date("2026-11-18T12:00:00Z");
 const daysAgo = (d: number) => new Date(now.getTime() - d * 86_400_000);
@@ -47,4 +47,20 @@ describe("pickFavorite", () => {
     expect(f?.name).toBe("Cidade do México");
   });
   it("sem itens => null", () => expect(pickFavorite([])).toBeNull());
+});
+
+describe("isFrequentDue", () => {
+  const base = { segment: "ACTIVE" as const, orderCount: 5, avgIntervalDays: 6, daysSinceLastOrder: 7 };
+  it("cliente ativo que passou do intervalo habitual", () => {
+    expect(isFrequentDue(base)).toBe(true);
+  });
+  it("ainda dentro do intervalo, ou pediu há menos de 3 dias, não", () => {
+    expect(isFrequentDue({ ...base, daysSinceLastOrder: 4 })).toBe(false);
+    expect(isFrequentDue({ ...base, avgIntervalDays: 1, daysSinceLastOrder: 2 })).toBe(false);
+  });
+  it("sem histórico, novo ou em risco não entra", () => {
+    expect(isFrequentDue({ ...base, orderCount: 1, avgIntervalDays: null })).toBe(false);
+    expect(isFrequentDue({ ...base, segment: "AT_RISK" })).toBe(false);
+    expect(isFrequentDue({ ...base, segment: "NEW" })).toBe(false);
+  });
 });

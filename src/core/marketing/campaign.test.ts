@@ -4,6 +4,7 @@ import {
   couponCodeFor,
   DEFAULT_MARKETING_CONFIG,
   formatCouponDeadline,
+  frequentMessage,
   isWithinSendHours,
   pickDiscountPercent,
   winbackMessage,
@@ -62,5 +63,15 @@ describe("couponCodeFor / textos", () => {
     const text = winbackMessage({ firstName: "Ana", favoriteName: null, percent: 8, deadline: "hoje", isFan: false }, 0);
     expect(text).toContain("de um burger");
     expect(text).not.toContain("null");
+  });
+});
+
+describe("frequentMessage", () => {
+  it("cita o lanche, o desconto e a validade", () => {
+    const text = frequentMessage({ firstName: "Ana", favoriteName: "X-Bacon", percent: 5, deadline: "sexta, 21/11 às 21h", isFan: true }, 0);
+    expect(text).toContain("Ana");
+    expect(text).toContain("X-Bacon");
+    expect(text).toContain("5%");
+    expect(text).toContain("sexta, 21/11 às 21h");
   });
 });

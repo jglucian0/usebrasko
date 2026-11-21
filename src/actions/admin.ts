@@ -1166,6 +1166,8 @@ const marketingSettingsInputSchema = z
     targetAtRisk: z.boolean(),
     targetLost: z.boolean(),
     targetNew: z.boolean(),
+    targetFrequent: z.boolean(),
+    maxPerDay: z.number().int().min(0, "Limite por dia: de 0 a 500 (0 = sem limite).").max(500),
   })
   .refine((v) => v.discountMinPercent <= v.discountMaxPercent, {
     path: ["discountMaxPercent"],

@@ -80,6 +80,23 @@ export function classifyCustomer(
   return { segment, isFan, avgIntervalDays, daysSinceLastOrder };
 }
 
+/** Dias mínimos sem pedir para o lembrete de cliente fiel (evita cutucar quem acabou de pedir). */
+export const FREQUENT_MIN_DAYS = 3;
+
+/**
+ * Cliente fiel "na hora de pedir": ainda ativo (não está em risco), tem histórico de pelo menos 2 pedidos e já passou
+ * o intervalo habitual dele entre pedidos.
+ */
+export function isFrequentDue(profile: Pick<CustomerProfile, "segment" | "orderCount" | "avgIntervalDays" | "daysSinceLastOrder">): boolean {
+  return (
+    profile.segment === "ACTIVE" &&
+    profile.orderCount >= 2 &&
+    profile.avgIntervalDays !== null &&
+    profile.daysSinceLastOrder !== null &&
+    profile.daysSinceLastOrder >= Math.max(FREQUENT_MIN_DAYS, profile.avgIntervalDays)
+  );
+}
+
 /** Lanche mais pedido (soma das quantidades). Empate: o pedido mais recente. */
 export function pickFavorite(
   rows: { productId: string | null; name: string; quantity: number; lastOrderedAt: Date }[],

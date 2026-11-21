@@ -17,6 +17,10 @@ export type MarketingConfig = {
   targetLost: boolean;
   /** Cliente de um pedido só: incentivo ao segundo pedido (uma vez, a partir de NEW_CUSTOMER_MIN_DAYS dias). */
   targetNew: boolean;
+  /** Clientes fiéis: lembrete quando chega a hora do próximo pedido deles (antes de virarem "em risco"). */
+  targetFrequent: boolean;
+  /** Limite de mensagens da régua por dia (todas as campanhas somadas); 0 = sem limite. */
+  maxPerDay: number;
 };
 
 /** Dias depois do primeiro pedido para convidar ao segundo. */
@@ -35,6 +39,8 @@ export const DEFAULT_MARKETING_CONFIG: MarketingConfig = {
   targetAtRisk: true,
   targetLost: true,
   targetNew: true,
+  targetFrequent: false,
+  maxPerDay: 30,
 };
 
 /** Desconto sorteado entre o mínimo e o máximo do admin; fã ganha o bônus, sempre limitado ao máximo. */
@@ -93,6 +99,17 @@ export function secondOrderMessage(input: WinbackCopyInput, variant: number): st
   const variants = [
     `Oi, ${firstName}! Aqui é do Passaporte Burguer 🍔 Curtiu ${fav}? Separei ${percent}% de desconto nos itens do seu próximo pedido, válido até ${deadline}. É só pedir que o desconto entra sozinho!`,
     `${firstName}, tudo certo com ${fav}? 😋 Liberei ${percent}% de desconto no seu segundo pedido, válido até ${deadline}. O desconto entra sozinho, é só pedir.`,
+  ];
+  return variants[((variant % variants.length) + variants.length) % variants.length];
+}
+
+/** Cliente fiel: chegou a hora do pedido de sempre. Tom leve, sem "saudade". */
+export function frequentMessage(input: WinbackCopyInput, variant: number): string {
+  const { firstName, favoriteName, percent, deadline } = input;
+  const fav = favoriteName ?? "burger";
+  const variants = [
+    `Oi, ${firstName}! Já deu a hora do seu ${fav} de sempre? 🍔 Separei ${percent}% de desconto nos itens do seu próximo pedido, válido até ${deadline}. É só pedir que o desconto entra sozinho!`,
+    `${firstName}, a chapa tá quente aqui 🔥 Bora de ${fav} hoje? Liberei ${percent}% de desconto, válido até ${deadline}. O desconto entra sozinho, é só pedir.`,
   ];
   return variants[((variant % variants.length) + variants.length) % variants.length];
 }

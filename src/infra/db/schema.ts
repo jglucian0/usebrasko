@@ -952,6 +952,9 @@ export const marketingSettings = pgTable("marketing_settings", {
   targetAtRisk: boolean("target_at_risk").notNull().default(true),
   targetLost: boolean("target_lost").notNull().default(true),
   targetNew: boolean("target_new").notNull().default(true),
+  targetFrequent: boolean("target_frequent").notNull().default(false),
+  /** Limite diário de mensagens da régua (0 = sem limite). */
+  maxPerDay: integer("max_per_day").notNull().default(30),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

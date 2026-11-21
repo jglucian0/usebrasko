@@ -21,5 +21,7 @@ export async function loadMarketingConfig(tenantId: string): Promise<MarketingCo
     targetAtRisk: row.targetAtRisk,
     targetLost: row.targetLost,
     targetNew: row.targetNew,
+    targetFrequent: row.targetFrequent,
+    maxPerDay: row.maxPerDay,
   };
 }

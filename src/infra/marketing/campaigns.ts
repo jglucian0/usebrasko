@@ -1,8 +1,9 @@
-import { and, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import {
   couponCodeFor,
   formatCouponDeadline,
+  frequentMessage,
   isWithinSendHours,
   NEW_CUSTOMER_MIN_DAYS,
   pickDiscountPercent,
@@ -10,7 +11,7 @@ import {
   winbackMessage,
   type MarketingConfig,
 } from "@/core/marketing/campaign";
-import type { CustomerProfile } from "@/core/marketing/segments";
+import { isFrequentDue, type CustomerProfile } from "@/core/marketing/segments";
 import { getStoreStatus } from "@/core/store/opening-hours";
 import { db } from "@/infra/db";
 import { coupons, marketingSends, orders, products, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
@@ -77,8 +78,15 @@ function localHour(now: Date): number {
   return Number(hour);
 }
 
+/** Meia-noite de hoje em Brasília (UTC-3, sem horário de verão). */
+function startOfDaySaoPaulo(now: Date): Date {
+  const local = new Date(now.getTime() - 3 * 60 * 60_000);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 3, 0, 0));
+}
+
 function eligibleSegment(profile: CustomerProfile, config: MarketingConfig): boolean {
   if (profile.orderCount < 1) return false;
+  if (config.targetFrequent && isFrequentDue(profile)) return true;
   // Segundo pedido: só quem tem exatamente um pedido e já passou alguns dias dele.
   if (profile.segment === "NEW") {
     return config.targetNew && profile.orderCount === 1 && (profile.daysSinceLastOrder ?? 0) >= NEW_CUSTOMER_MIN_DAYS;
@@ -105,6 +113,23 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
   if (!store) return { ...summary, reason: "NO_STORE" };
   if (!getStoreStatus({ openingHours: store.openingHours, isOpenOverride: store.isOpenOverride, now }).isOpen) {
     return { ...summary, reason: "STORE_CLOSED" };
+  }
+
+  // Limite diário da régua (dia de Brasília): o que já saiu hoje desconta do que ainda pode sair.
+  let remainingToday = Number.POSITIVE_INFINITY;
+  if (config.maxPerDay > 0) {
+    const [today] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(marketingSends)
+      .where(
+        and(
+          eq(marketingSends.tenantId, tenantId),
+          eq(marketingSends.status, "SENT"),
+          gte(marketingSends.sentAt, startOfDaySaoPaulo(now)),
+        ),
+      );
+    remainingToday = Math.max(0, config.maxPerDay - (today?.n ?? 0));
+    if (remainingToday === 0) return { ...summary, ran: true, reason: "DAILY_LIMIT" };
   }
 
   const profiles = (await loadCustomerProfiles(tenantId, { now })).filter((p) => eligibleSegment(p, config));
@@ -149,7 +174,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
   summary.candidates = candidates.length;
 
   for (const profile of candidates) {
-    if (summary.sent >= MAX_SENDS_PER_RUN) break;
+    if (summary.sent >= MAX_SENDS_PER_RUN || summary.sent >= remainingToday) break;
     try {
       const variants = getBrazilianPhoneVariants(profile.phone);
       if (variants.length === 0) continue;
@@ -177,7 +202,9 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
         });
 
       const isNew = profile.segment === "NEW";
-      const template = isNew ? secondOrderTemplate() : winbackTemplate();
+      // Fiel "na hora de pedir" (ainda ativo): lembrete leve, só texto livre (não há template aprovado para ele).
+      const isFrequent = profile.segment === "ACTIVE";
+      const template = isFrequent ? null : isNew ? secondOrderTemplate() : winbackTemplate();
       const [lastUser] = await db
         .select({ createdAt: whatsappMessages.createdAt })
         .from(whatsappMessages)
@@ -186,6 +213,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
         .limit(1);
       const insideWindow = !!lastUser && now.getTime() - lastUser.createdAt.getTime() < SERVICE_WINDOW_MS;
 
+      if (isFrequent && !insideWindow) continue; // sem template para fiel: espera ele falar com a loja de novo
       if (!insideWindow && !template) {
         // Fora das 24 h sem template aprovado: não cria cupom nem envia; tenta de novo em 24 h.
         await record("SKIPPED", "WAITING_TEMPLATE");
@@ -194,12 +222,13 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
       }
 
       // Cupom pessoal, uso único, com validade curta.
-      const percent = pickDiscountPercent(config, profile.isFan);
+      // Fiel já pede sozinho: o incentivo é o mínimo da faixa (sem sorteio nem bônus de fã).
+      const percent = isFrequent ? Math.max(1, config.discountMinPercent) : pickDiscountPercent(config, profile.isFan);
       const expiresAt = new Date(now.getTime() + config.couponValidHours * 60 * 60_000);
       let couponId: string | null = null;
       let couponCode = "";
       for (let attempt = 0; attempt < 5 && !couponId; attempt++) {
-        couponCode = couponCodeFor(profile.isFan, Math.random, isNew ? "SEGUNDO" : undefined);
+        couponCode = couponCodeFor(profile.isFan, Math.random, isNew ? "SEGUNDO" : isFrequent ? "BORA" : undefined);
         try {
           const [row] = await db
             .insert(coupons)
@@ -244,7 +273,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
       try {
         let body: string;
         if (insideWindow) {
-          body = (isNew ? secondOrderMessage : winbackMessage)(copy, Math.floor(Math.random() * 2));
+          body = (isNew ? secondOrderMessage : isFrequent ? frequentMessage : winbackMessage)(copy, Math.floor(Math.random() * 2));
           const { url } = generateQuickMenuLink(session.phone, MENU_LINK_MINUTES);
           await deps.cta(session.phone, body, "Ver cardápio", url, photo);
         } else {

@@ -39,6 +39,8 @@ export function MarketingForm({ data }: { data: AdminMarketing }) {
     targetAtRisk: config.targetAtRisk,
     targetLost: config.targetLost,
     targetNew: config.targetNew,
+    targetFrequent: config.targetFrequent,
+    maxPerDay: String(config.maxPerDay),
   };
   const [enabled, setEnabled] = useState(saved.enabled);
   const [minPercent, setMinPercent] = useState(saved.minPercent);
@@ -52,8 +54,25 @@ export function MarketingForm({ data }: { data: AdminMarketing }) {
   const [targetAtRisk, setTargetAtRisk] = useState(saved.targetAtRisk);
   const [targetLost, setTargetLost] = useState(saved.targetLost);
   const [targetNew, setTargetNew] = useState(saved.targetNew);
+  const [targetFrequent, setTargetFrequent] = useState(saved.targetFrequent);
+  const [maxPerDay, setMaxPerDay] = useState(saved.maxPerDay);
   const isDirty = isFormDirty(
-    { enabled, minPercent, maxPercent, fanBonus, validHours, minOrder, minDays, fromHour, untilHour, targetAtRisk, targetLost, targetNew },
+    {
+      enabled,
+      minPercent,
+      maxPercent,
+      fanBonus,
+      validHours,
+      minOrder,
+      minDays,
+      fromHour,
+      untilHour,
+      targetAtRisk,
+      targetLost,
+      targetNew,
+      targetFrequent,
+      maxPerDay,
+    },
     saved,
   );
 
@@ -71,6 +90,8 @@ export function MarketingForm({ data }: { data: AdminMarketing }) {
     setTargetAtRisk(saved.targetAtRisk);
     setTargetLost(saved.targetLost);
     setTargetNew(saved.targetNew);
+    setTargetFrequent(saved.targetFrequent);
+    setMaxPerDay(saved.maxPerDay);
   }
 
   function handleSave() {
@@ -83,6 +104,7 @@ export function MarketingForm({ data }: { data: AdminMarketing }) {
       minDaysBetween: toInt(minDays),
       sendFromHour: toInt(fromHour),
       sendUntilHour: toInt(untilHour),
+      maxPerDay: toInt(maxPerDay),
     };
     if (Object.values(values).some((v) => v === null)) {
       setError("Confira os campos: use apenas números válidos.");
@@ -95,6 +117,7 @@ export function MarketingForm({ data }: { data: AdminMarketing }) {
           targetAtRisk,
           targetLost,
           targetNew,
+          targetFrequent,
           ...(values as { [K in keyof typeof values]: number }),
         }),
       () => setToast({ kind: "success", message: "Configurações de marketing salvas." }),
@@ -168,6 +191,17 @@ export function MarketingForm({ data }: { data: AdminMarketing }) {
           <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3">
             <p className="text-sm font-semibold text-slate-900">Clientes novos (um pedido só: convite ao segundo pedido, uma vez)</p>
             <Switch aria-label="Incluir clientes novos" checked={targetNew} onCheckedChange={setTargetNew} />
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3">
+            <p className="text-sm font-semibold text-slate-900">
+              Clientes fiéis (lembrete na hora do pedido de sempre, com o desconto mínimo)
+            </p>
+            <Switch aria-label="Incluir clientes fiéis" checked={targetFrequent} onCheckedChange={setTargetFrequent} />
+          </div>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <FormField label="Limite de mensagens por dia" hint="Soma de todas as campanhas acima. 0 = sem limite.">
+              <Input className={inputCls} value={maxPerDay} onChange={(e) => setMaxPerDay(e.target.value)} inputMode="numeric" />
+            </FormField>
           </div>
           <div className="grid items-start gap-4 sm:grid-cols-3">
             <FormField label="Intervalo" suffix="dias" hint="Entre mensagens.">
