@@ -1035,12 +1035,21 @@ export type AdminCoupon = {
   maxUses: number | null;
   usedCount: number;
   isActive: boolean;
+  expiresAt: string | null;
+  firstOrderOnly: boolean;
+  maxUsesPerCustomer: number | null;
+  validWeekdays: number[] | null;
+  validFromMinute: number | null;
+  validToMinute: number | null;
+  freeShipping: boolean;
+  freeProductId: string | null;
+  freeProductName: string | null;
 };
 
 export async function getAdminCoupons(): Promise<AdminCoupon[]> {
   const session = await requireSession();
   if (session.role !== "OWNER") return [];
-  return db
+  const rows = await db
     .select({
       id: coupons.id,
       code: coupons.code,
@@ -1050,10 +1059,21 @@ export async function getAdminCoupons(): Promise<AdminCoupon[]> {
       maxUses: coupons.maxUses,
       usedCount: coupons.usedCount,
       isActive: coupons.isActive,
+      expiresAt: coupons.expiresAt,
+      firstOrderOnly: coupons.firstOrderOnly,
+      maxUsesPerCustomer: coupons.maxUsesPerCustomer,
+      validWeekdays: coupons.validWeekdays,
+      validFromMinute: coupons.validFromMinute,
+      validToMinute: coupons.validToMinute,
+      freeShipping: coupons.freeShipping,
+      freeProductId: coupons.freeProductId,
+      freeProductName: products.name,
     })
     .from(coupons)
+    .leftJoin(products, eq(products.id, coupons.freeProductId))
     .where(eq(coupons.tenantId, session.tenantId))
     .orderBy(desc(coupons.createdAt));
+  return rows.map((r) => ({ ...r, expiresAt: r.expiresAt ? r.expiresAt.toISOString() : null }));
 }
 
 export async function saveCoupon(input: unknown): Promise<ActionResult<{ id: string }>> {
@@ -1061,6 +1081,15 @@ export async function saveCoupon(input: unknown): Promise<ActionResult<{ id: str
     const parsed = couponInputSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
     const { id, ...values } = parsed.data;
+
+    if (values.freeProductId) {
+      const [product] = await db
+        .select({ id: products.id })
+        .from(products)
+        .where(and(eq(products.id, values.freeProductId), eq(products.tenantId, session.tenantId)))
+        .limit(1);
+      if (!product) return failure("Produto do brinde não encontrado.");
+    }
 
     try {
       if (id) {

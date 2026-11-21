@@ -5,15 +5,38 @@ import { useState } from "react";
 
 import { deleteCoupon, saveCoupon, setCouponActive, type AdminCoupon } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
-import { Field, Input } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
+import { formatMinute, formatWeekdays, WEEKDAY_LABELS } from "@/core/coupons/rules";
 import { cn, formatCents } from "@/lib/utils";
 
+import { FormField } from "./form-field";
 import { reaisToCents } from "./money";
 import { useRunAction } from "./use-run-action";
 
+export type CouponProduct = { id: string; name: string };
+
 function discountLabel(c: AdminCoupon) {
-  return c.type === "PERCENT" ? `${c.value}% off` : `${formatCents(c.value)} off`;
+  const parts: string[] = [];
+  if (c.freeProductId) parts.push(`Brinde: ${c.freeProductName ?? "item"}`);
+  else if (c.value > 0) parts.push(c.type === "PERCENT" ? `${c.value}% off` : `${formatCents(c.value)} off`);
+  if (c.freeShipping) parts.push("Frete grátis");
+  return parts.join(" + ") || "—";
 }
+
+/** Regras do cupom em texto curto, para a linha da lista. */
+function rulesSummary(c: AdminCoupon): string[] {
+  const rules: string[] = [];
+  if (c.expiresAt) rules.push(`Até ${new Date(c.expiresAt).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}`);
+  if (c.firstOrderOnly) rules.push("Só 1º pedido");
+  if (c.maxUsesPerCustomer) rules.push(`${c.maxUsesPerCustomer}x por cliente`);
+  if (c.validWeekdays && c.validWeekdays.length > 0) rules.push(formatWeekdays(c.validWeekdays));
+  if (c.validFromMinute != null && c.validToMinute != null) {
+    rules.push(`${formatMinute(c.validFromMinute)}–${formatMinute(c.validToMinute)}`);
+  }
+  return rules;
+}
+
+const expired = (c: AdminCoupon) => !!c.expiresAt && new Date(c.expiresAt).getTime() <= Date.now();
 
 function CouponRow({ coupon }: { coupon: AdminCoupon }) {
   const { run, isPending, error } = useRunAction();
@@ -34,7 +57,17 @@ function CouponRow({ coupon }: { coupon: AdminCoupon }) {
             {coupon.usedCount}
             {coupon.maxUses !== null ? `/${coupon.maxUses}` : ""} uso(s)
             {exhausted ? " • esgotado" : ""}
+            {expired(coupon) ? " • expirado" : ""}
           </p>
+          {rulesSummary(coupon).length > 0 ? (
+            <p className="mt-1 flex flex-wrap gap-1.5">
+              {rulesSummary(coupon).map((r) => (
+                <span key={r} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                  {r}
+                </span>
+              ))}
+            </p>
+          ) : null}
         </div>
         <span
           className={cn(
@@ -71,21 +104,48 @@ function CouponRow({ coupon }: { coupon: AdminCoupon }) {
   );
 }
 
-function NewCouponForm({ onDone }: { onDone: () => void }) {
+const toMinute = (hhmm: string): number | null => {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+function NewCouponForm({ onDone, products }: { onDone: () => void; products: CouponProduct[] }) {
   const { run, isPending, error, setError } = useRunAction();
   const [code, setCode] = useState("");
   const [type, setType] = useState<"PERCENT" | "FIXED">("PERCENT");
   const [value, setValue] = useState("");
   const [minOrder, setMinOrder] = useState("");
   const [maxUses, setMaxUses] = useState("");
+  const [expiresOn, setExpiresOn] = useState("");
+  const [firstOrderOnly, setFirstOrderOnly] = useState(false);
+  const [perCustomer, setPerCustomer] = useState("");
+  const [weekdays, setWeekdays] = useState<number[]>([]);
+  const [fromTime, setFromTime] = useState("");
+  const [toTime, setToTime] = useState("");
+  const [freeShipping, setFreeShipping] = useState(false);
+  const [giftId, setGiftId] = useState("");
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    const numeric = type === "PERCENT" ? Number(value.replace(",", ".")) : reaisToCents(value);
-    if (numeric === null || !Number.isFinite(numeric) || numeric <= 0) {
-      setError("Informe um desconto válido.");
+    const noMoney = !!giftId || (freeShipping && !value.trim());
+    const numeric = noMoney ? 0 : type === "PERCENT" ? Number(value.replace(",", ".")) : reaisToCents(value);
+    if (numeric === null || !Number.isFinite(numeric) || (!noMoney && numeric <= 0)) {
+      setError("Informe um desconto válido (ou escolha frete grátis / brinde).");
       return;
     }
+    const limitPerCustomer = perCustomer.trim() ? Number(perCustomer) : null;
+    if (limitPerCustomer !== null && (!Number.isInteger(limitPerCustomer) || limitPerCustomer < 1)) {
+      setError("Limite por cliente inválido.");
+      return;
+    }
+    const from = fromTime ? toMinute(fromTime) : null;
+    const to = toTime ? toMinute(toTime) : null;
+    if ((fromTime || toTime) && (from === null || to === null)) {
+      setError("Informe o horário inicial e o final.");
+      return;
+    }
+    // Validade até o fim do dia escolhido, no horário de Brasília (UTC-3).
+    const expiresAt = expiresOn ? new Date(`${expiresOn}T23:59:59-03:00`).toISOString() : null;
     const minOrderCents = minOrder.trim() ? reaisToCents(minOrder) : 0;
     if (minOrderCents === null) {
       setError("Pedido mínimo inválido (ex: 40,00).");
@@ -105,6 +165,14 @@ function NewCouponForm({ onDone }: { onDone: () => void }) {
           minOrderCents,
           maxUses: uses,
           isActive: true,
+          expiresAt,
+          firstOrderOnly,
+          maxUsesPerCustomer: limitPerCustomer,
+          validWeekdays: weekdays,
+          validFromMinute: from,
+          validToMinute: to,
+          freeShipping,
+          freeProductId: giftId || null,
         }),
       onDone,
     );
@@ -112,8 +180,8 @@ function NewCouponForm({ onDone }: { onDone: () => void }) {
 
   return (
     <form onSubmit={submit} className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Código">
+      <div className="grid items-start gap-3 sm:grid-cols-2">
+        <FormField label="Código">
           <Input
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
@@ -121,8 +189,8 @@ function NewCouponForm({ onDone }: { onDone: () => void }) {
             maxLength={20}
             required
           />
-        </Field>
-        <Field label="Tipo de desconto">
+        </FormField>
+        <FormField label="Tipo de desconto">
           <div className="flex rounded-xl border border-slate-200 bg-white p-1">
             {(["PERCENT", "FIXED"] as const).map((t) => (
               <button
@@ -139,16 +207,88 @@ function NewCouponForm({ onDone }: { onDone: () => void }) {
               </button>
             ))}
           </div>
-        </Field>
-        <Field label={type === "PERCENT" ? "Desconto (%)" : "Desconto (R$)"}>
-          <Input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" required />
-        </Field>
-        <Field label="Pedido mínimo (R$)">
+        </FormField>
+        <FormField
+          label="Desconto"
+          suffix={type === "PERCENT" ? "%" : undefined}
+          prefix={type === "FIXED" ? "R$" : undefined}
+          hint={giftId || freeShipping ? "Opcional: deixe vazio para só dar o brinde / frete grátis." : undefined}
+        >
+          <Input
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            inputMode="decimal"
+            required={!giftId && !freeShipping}
+            disabled={!!giftId}
+          />
+        </FormField>
+        <FormField label="Pedido mínimo" prefix="R$">
           <Input value={minOrder} onChange={(e) => setMinOrder(e.target.value)} inputMode="decimal" placeholder="0,00" />
-        </Field>
-        <Field label="Limite de usos (vazio = ilimitado)">
+        </FormField>
+        <FormField label="Limite total de usos" hint="Vazio = ilimitado.">
           <Input value={maxUses} onChange={(e) => setMaxUses(e.target.value)} inputMode="numeric" placeholder="Ilimitado" />
-        </Field>
+        </FormField>
+        <FormField label="Limite por cliente" hint="Vazio = sem limite por cliente.">
+          <Input value={perCustomer} onChange={(e) => setPerCustomer(e.target.value)} inputMode="numeric" placeholder="Sem limite" />
+        </FormField>
+        <FormField label="Válido até" hint="Vazio = não expira. Vale até o fim do dia.">
+          <Input type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+        </FormField>
+        <FormField label="Brinde (item grátis)" hint="Desconta 1 unidade do produto, que precisa estar no pedido.">
+          <select
+            value={giftId}
+            onChange={(e) => setGiftId(e.target.value)}
+            className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm"
+          >
+            <option value="">Nenhum</option>
+            {products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </FormField>
+        <FormField label="Horário (opcional)" hint="Das … às …, horário de Brasília.">
+          <div className="flex items-center gap-2">
+            <Input type="time" value={fromTime} onChange={(e) => setFromTime(e.target.value)} />
+            <span className="text-sm text-slate-500">às</span>
+            <Input type="time" value={toTime} onChange={(e) => setToTime(e.target.value)} />
+          </div>
+        </FormField>
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-slate-700">Dias da semana <span className="font-normal text-slate-500">(nenhum marcado = todos)</span></p>
+        <div className="flex flex-wrap gap-1.5">
+          {WEEKDAY_LABELS.map((label, day) => {
+            const on = weekdays.includes(day);
+            return (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setWeekdays((prev) => (on ? prev.filter((d) => d !== day) : [...prev, day]))}
+                className={cn(
+                  "rounded-lg border px-3 py-1.5 text-sm font-semibold capitalize transition",
+                  on ? "border-brand bg-brand text-black" : "border-slate-200 bg-white text-slate-600",
+                )}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-x-6 gap-y-2">
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={firstOrderOnly} onChange={(e) => setFirstOrderOnly(e.target.checked)} className="h-4 w-4" />
+          Só no primeiro pedido do cliente
+        </label>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={freeShipping} onChange={(e) => setFreeShipping(e.target.checked)} className="h-4 w-4" />
+          Frete grátis
+        </label>
       </div>
       {error ? <p className="text-xs text-red-600">{error}</p> : null}
       <div className="flex justify-end gap-2">
@@ -165,10 +305,13 @@ function NewCouponForm({ onDone }: { onDone: () => void }) {
 
 export function CouponsManager({
   coupons,
+  products,
   creating,
   onCreatingChange,
 }: {
   coupons: AdminCoupon[];
+  /** Produtos do cardápio, para escolher o brinde. */
+  products: CouponProduct[];
   /** O botão "+ Novo Cupom" fica no cabeçalho da tela; aqui só se exibe o formulário. */
   creating: boolean;
   onCreatingChange: (creating: boolean) => void;
@@ -178,7 +321,7 @@ export function CouponsManager({
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="font-extrabold">Cupons promocionais</h2>
       </div>
-      {creating ? <NewCouponForm onDone={() => onCreatingChange(false)} /> : null}
+      {creating ? <NewCouponForm products={products} onDone={() => onCreatingChange(false)} /> : null}
       {coupons.length === 0 && !creating ? (
         <p className="py-8 text-center text-sm text-muted">Nenhum cupom criado ainda.</p>
       ) : (

@@ -1,6 +1,7 @@
-import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 
 import type { CartCoupon } from "@/core/cart/calculate-cart";
+import { couponScheduleError } from "@/core/coupons/rules";
 import { db } from "@/infra/db";
 import { coupons, orders, products } from "@/infra/db/schema";
 
@@ -37,6 +38,37 @@ export async function lookupCoupon(tenantId: string, rawCode: string, customerId
   if (!row.isActive) return { ok: false, error: "Este cupom não está mais disponível." };
   if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) return { ok: false, error: "Este cupom expirou." };
   if (row.maxUses != null && row.usedCount >= row.maxUses) return { ok: false, error: "Este cupom já foi utilizado." };
+
+  const scheduleError = couponScheduleError({
+    weekdays: row.validWeekdays,
+    fromMinute: row.validFromMinute,
+    toMinute: row.validToMinute,
+  });
+  if (scheduleError) return { ok: false, error: scheduleError };
+
+  if (row.firstOrderOnly) {
+    // Pedido "de verdade": pagamento pendente ou cancelado não conta como já ter pedido.
+    const [previous] = await db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.tenantId, tenantId),
+          eq(orders.customerId, customerId),
+          notInArray(orders.status, ["AWAITING_PAYMENT", "CANCELED"]),
+        ),
+      )
+      .limit(1);
+    if (previous) return { ok: false, error: "Este cupom vale só para o primeiro pedido." };
+  }
+
+  if (row.maxUsesPerCustomer != null) {
+    const [used] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(orders)
+      .where(and(eq(orders.couponId, row.id), eq(orders.customerId, customerId), sql`${orders.couponConsumedAt} is not null`));
+    if ((used?.n ?? 0) >= row.maxUsesPerCustomer) return { ok: false, error: "Você já usou este cupom o máximo de vezes." };
+  }
 
   const names = await freeProductNames([row.freeProductId]);
   return {

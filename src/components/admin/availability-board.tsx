@@ -348,7 +348,12 @@ export function AvailabilityBoard({
       />
 
       {tab === "coupons" && role === "OWNER" ? (
-        <CouponsManager coupons={coupons} creating={creatingCoupon} onCreatingChange={setCreatingCoupon} />
+        <CouponsManager
+          coupons={coupons}
+          products={categories.flatMap((c) => c.products.map((p) => ({ id: p.id, name: p.name })))}
+          creating={creatingCoupon}
+          onCreatingChange={setCreatingCoupon}
+        />
       ) : null}
 
       {tab === "menu" ? (

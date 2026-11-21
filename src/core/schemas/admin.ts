@@ -168,14 +168,46 @@ export const couponInputSchema = z
       .toUpperCase()
       .regex(/^[A-Z0-9_-]{3,20}$/, "Código: 3–20 letras, números, - ou _."),
     type: z.enum(["PERCENT", "FIXED"]),
-    value: z.number().int().min(1, "Informe o desconto."),
+    /** 0 só é aceito em cupom de frete grátis ou de brinde (sem desconto no valor). */
+    value: z.number().int().min(0),
     minOrderCents: centsSchema.default(0),
     maxUses: z.number().int().min(1).max(1_000_000).nullable().default(null),
     isActive: z.boolean().default(true),
+    /** Fim da validade (ISO); null = não expira. */
+    expiresAt: z
+      .string()
+      .datetime({ offset: true })
+      .nullable()
+      .default(null)
+      .transform((v) => (v ? new Date(v) : null)),
+    firstOrderOnly: z.boolean().default(false),
+    maxUsesPerCustomer: z.number().int().min(1).max(100).nullable().default(null),
+    validWeekdays: z
+      .array(z.number().int().min(0).max(6))
+      .max(7)
+      .nullable()
+      .default(null)
+      .transform((v) => (v && v.length > 0 && v.length < 7 ? [...new Set(v)].sort((a, b) => a - b) : null)),
+    validFromMinute: z.number().int().min(0).max(1439).nullable().default(null),
+    validToMinute: z.number().int().min(0).max(1439).nullable().default(null),
+    freeShipping: z.boolean().default(false),
+    freeProductId: uuidSchema.nullable().default(null),
   })
   .refine((c) => c.type !== "PERCENT" || c.value <= 100, {
     path: ["value"],
     message: "O desconto percentual não pode passar de 100%.",
+  })
+  .refine((c) => c.value >= 1 || c.freeShipping || !!c.freeProductId, {
+    path: ["value"],
+    message: "Informe o desconto (ou escolha frete grátis / brinde).",
+  })
+  .refine((c) => (c.validFromMinute == null) === (c.validToMinute == null), {
+    path: ["validToMinute"],
+    message: "Informe o horário inicial e o final.",
+  })
+  .refine((c) => c.validFromMinute == null || c.validFromMinute !== c.validToMinute, {
+    path: ["validToMinute"],
+    message: "O horário final precisa ser diferente do inicial.",
   });
 
 export const setCouponActiveSchema = z.object({ id: uuidSchema, isActive: z.boolean() });

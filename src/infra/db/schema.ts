@@ -670,6 +670,15 @@ export const coupons = pgTable(
     freeProductId: uuid("free_product_id").references(() => products.id, { onDelete: "set null" }),
     /** Cupom de frete grátis (benefício de nível): zera a taxa de entrega. */
     freeShipping: boolean("free_shipping").notNull().default(false),
+    /** Só vale no primeiro pedido do cliente nesta loja. */
+    firstOrderOnly: boolean("first_order_only").notNull().default(false),
+    /** Quantas vezes um MESMO cliente pode usar (pedidos pagos). null = sem limite por cliente. */
+    maxUsesPerCustomer: integer("max_uses_per_customer"),
+    /** Dias da semana em que vale (0 = domingo … 6 = sábado). null = todos. */
+    validWeekdays: integer("valid_weekdays").array(),
+    /** Janela de horário (minutos desde 00:00, Brasília). Ambos nulos = o dia todo. */
+    validFromMinute: integer("valid_from_minute"),
+    validToMinute: integer("valid_to_minute"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("coupons_tenant_code_uq").on(t.tenantId, t.code)],
