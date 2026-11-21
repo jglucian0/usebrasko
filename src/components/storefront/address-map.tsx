@@ -73,6 +73,8 @@ export default function AddressMap({
             url={TILE_URL}
             attribution={TILE_ATTRIBUTION}
             maxZoom={19}
+            /* O OSM bloqueia (403) tiles sem Referer; páginas com <meta referrer="no-referrer"> (cardápio rápido) o removem. */
+            referrerPolicy="strict-origin-when-cross-origin"
           />
           <CenterWatcher onCenter={(la, lo) => setCenter({ lat: la, lon: lo })} />
         </MapContainer>
