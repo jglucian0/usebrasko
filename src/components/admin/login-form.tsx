@@ -2,7 +2,7 @@
 
 import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import Image from "next/image";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 
 import { loginAdmin } from "@/actions/auth";
 
@@ -10,7 +10,13 @@ const inputClass =
   "h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#071329] focus:outline-none focus:ring-2 focus:ring-brand/60 disabled:opacity-60";
 
 export function LoginForm() {
-  const [state, formAction, isPending] = useActionState(loginAdmin, null);
+  const [result, formAction, isPending] = useActionState(loginAdmin, null);
+  const state = result && "redirectTo" in result ? null : result;
+  const redirectTo = result && "redirectTo" in result ? result.redirectTo : null;
+  // Navegação completa (não SPA): a sessão acabou de ser criada e o painel carrega do zero.
+  useEffect(() => {
+    if (redirectTo) window.location.assign(redirectTo);
+  }, [redirectTo]);
   const [showPassword, setShowPassword] = useState(false);
 
   const emailError = state?.fieldErrors?.email?.[0];

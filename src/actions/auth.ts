@@ -19,11 +19,16 @@ const DUMMY_HASH = bcrypt.hashSync("passaporteburguer-dummy", 10);
 
 const INVALID_CREDENTIALS = "E-mail ou senha inválidos.";
 
-/** Compatível com `useActionState`: (estadoAnterior, formData). Em sucesso, redireciona para /admin. */
+export type LoginSuccess = { redirectTo: string };
+
+/**
+ * Compatível com `useActionState`: (estadoAnterior, formData). Em sucesso devolve o destino e o navegador faz a
+ * navegação completa (redirect() dentro da action quebrava a tela logo após o login na Cloudflare).
+ */
 export async function loginAdmin(
-  _prevState: ActionFailure | null,
+  _prevState: ActionFailure | LoginSuccess | null,
   formData: FormData,
-): Promise<ActionFailure | null> {
+): Promise<ActionFailure | LoginSuccess | null> {
   const parsed = loginSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
@@ -62,7 +67,7 @@ export async function loginAdmin(
     role: user.role,
   });
 
-  redirect("/admin");
+  return { redirectTo: "/admin" };
 }
 
 export async function logoutAdmin(): Promise<void> {

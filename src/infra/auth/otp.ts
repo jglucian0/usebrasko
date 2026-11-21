@@ -63,9 +63,8 @@ export function buildOtpRequestUrl(): string | null {
 
 /** Texto enviado pelo bot com o código (modo "window"). */
 export function otpReplyText(code: string): string {
-  return `🔐 Seu código de acesso do Passaporte Burguer é *${code}*.
-
-Digite-o no site para continuar. Vale por ${OTP_TTL_MS / 60000} minutos. Não compartilhe com ninguém.`;
+  return `Seu código de verificação é *${code}*.
+Para sua segurança, não o compartilhe.`;
 }
 
 /**
