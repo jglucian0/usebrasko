@@ -894,7 +894,7 @@ export const whatsappInboxBuffer = pgTable(
 /* whatsapp_followups (retorno automático ao cliente)                  */
 /* ------------------------------------------------------------------ */
 
-export type WhatsAppFollowupKind = "REOPEN" | "ABANDONED_CHAT";
+export type WhatsAppFollowupKind = "REOPEN" | "ABANDONED_CHAT" | "ABANDONED_CART";
 export type WhatsAppFollowupStatus = "PENDING" | "SENT" | "CANCELLED" | "SKIPPED";
 
 /** Fila de mensagens ativas. Uma pendente por telefone; o cron envia quando a loja abre. */

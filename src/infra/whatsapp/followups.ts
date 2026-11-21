@@ -1,9 +1,10 @@
 import { and, asc, desc, eq, gt, inArray, lte, or } from "drizzle-orm";
 
-import { randomDelayMs, renderBotText } from "@/core/store/bot-messages";
+import { couponCodeFor, formatCouponDeadline } from "@/core/marketing/campaign";
+import { DEFAULT_CART_COUPON_TEXT, DEFAULT_CART_TEXT, randomDelayMs, renderBotText } from "@/core/store/bot-messages";
 import { getStoreStatus, nextOpeningAt } from "@/core/store/opening-hours";
 import { db } from "@/infra/db";
-import { customers, orders, whatsappFollowups, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
+import { coupons, customers, orders, whatsappFollowups, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 
 import { sendCtaUrlButton, sendTemplateMessage, sendTextMessage } from "./client";
@@ -166,6 +167,84 @@ export async function enqueueAbandonedChatFollowup(phone: string, now: Date = ne
   }
 }
 
+/** Depois deste tempo sem enviar, o lembrete de carrinho perde o sentido e é descartado. */
+const CART_STALE_MS = 2 * 60 * 60_000;
+
+/**
+ * Cliente identificado chegou ao checkout com itens: agenda UM lembrete para `cartDelayMin` min depois (texto livre, dentro
+ * das 24 h da última mensagem dele; sem template). No máximo um por telefone a cada 24 h. Cancelado se ele pedir ou voltar a falar.
+ */
+export async function enqueueAbandonedCartFollowup(customerPhone: string, now: Date = new Date()): Promise<"queued" | "skipped"> {
+  const tenantId = await getTenantId();
+  if (!tenantId) return "skipped";
+  const settings = await loadStoreSettings(tenantId);
+  if (!settings || !settings.botMessages.cartEnabled) return "skipped";
+  if (!getStoreStatus({ openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride, now }).isOpen) return "skipped";
+
+  const candidates = customerPhoneVariants(customerPhone);
+  if (candidates.length === 0) return "skipped";
+  const [session] = await db.select().from(whatsappSessions).where(inArray(whatsappSessions.phone, candidates)).limit(1);
+  // Sem conversa prévia no WhatsApp não há como falar (texto livre só dentro das 24 h).
+  if (!session || session.marketingOptOutAt) return "skipped";
+  if (session.botPausedUntil && session.botPausedUntil.getTime() > now.getTime()) return "skipped";
+  if (now.getTime() - session.lastInteractionAt.getTime() >= SERVICE_WINDOW_MS) return "skipped";
+
+  const [recent] = await db
+    .select({ id: whatsappFollowups.id })
+    .from(whatsappFollowups)
+    .where(
+      and(
+        eq(whatsappFollowups.phone, session.phone),
+        eq(whatsappFollowups.kind, "ABANDONED_CART"),
+        eq(whatsappFollowups.status, "SENT"),
+        gt(whatsappFollowups.sentAt, new Date(now.getTime() - SERVICE_WINDOW_MS)),
+      ),
+    )
+    .limit(1);
+  if (recent) return "skipped";
+
+  try {
+    await db.insert(whatsappFollowups).values({
+      phone: session.phone,
+      kind: "ABANDONED_CART",
+      scheduledFor: new Date(now.getTime() + settings.botMessages.cartDelayMin * 60_000),
+      lastCustomerMessageAt: session.lastInteractionAt,
+    });
+    return "queued";
+  } catch (error) {
+    const code = (error as { code?: string; cause?: { code?: string } })?.code ?? (error as { cause?: { code?: string } })?.cause?.code;
+    if (code === "23505") return "skipped"; // já há algo pendente para este telefone
+    throw error;
+  }
+}
+
+/** Cupom pessoal (uso único) para o lembrete de carrinho; null se não foi possível criar. */
+async function createCartCoupon(tenantId: string, phone: string, percent: number, validHours: number, now: Date) {
+  const variants = customerPhoneVariants(phone);
+  if (variants.length === 0) return null;
+  const [customer] = await db
+    .select({ id: customers.id })
+    .from(customers)
+    .where(and(eq(customers.tenantId, tenantId), inArray(customers.phone, variants)))
+    .limit(1);
+  if (!customer) return null;
+  const expiresAt = new Date(now.getTime() + validHours * 60 * 60_000);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = couponCodeFor(false, Math.random, "CARRINHO");
+    try {
+      const [row] = await db
+        .insert(coupons)
+        .values({ tenantId, code, type: "PERCENT", value: percent, maxUses: 1, isActive: true, expiresAt, customerId: customer.id })
+        .returning({ id: coupons.id });
+      return { id: row.id, code, deadline: formatCouponDeadline(expiresAt) };
+    } catch (error) {
+      const pg = (error as { code?: string; cause?: { code?: string } })?.code ?? (error as { cause?: { code?: string } })?.cause?.code;
+      if (pg !== "23505") throw error;
+    }
+  }
+  return null;
+}
+
 /* ------------------------------------------------------------------ */
 /* Disparo (cron)                                                      */
 /* ------------------------------------------------------------------ */
@@ -268,14 +347,16 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
         summary.cancelled++;
         continue;
       }
-      if (await orderedSince(item.phone, item.lastCustomerMessageAt)) {
+      const isCart = item.kind === "ABANDONED_CART";
+      // Carrinho: qualquer pedido depois que ele entrou na fila já resolve; os demais contam desde a última mensagem.
+      if (await orderedSince(item.phone, isCart ? item.createdAt : item.lastCustomerMessageAt)) {
         await finish(item.id, "CANCELLED", "ORDERED");
         summary.cancelled++;
         continue;
       }
 
       const isAbandoned = item.kind === "ABANDONED_CHAT";
-      if (!isAbandoned && !bm.reopenEnabled) {
+      if (!isAbandoned && !isCart && !bm.reopenEnabled) {
         await finish(item.id, "CANCELLED", "DISABLED");
         summary.cancelled++;
         continue;
@@ -285,7 +366,12 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
         summary.cancelled++;
         continue;
       }
-      if (!isAbandoned && item.scheduledFor.getTime() > earlyOpenThreshold.getTime()) {
+      if (isCart && !bm.cartEnabled) {
+        await finish(item.id, "CANCELLED", "DISABLED");
+        summary.cancelled++;
+        continue;
+      }
+      if (!isAbandoned && !isCart && item.scheduledFor.getTime() > earlyOpenThreshold.getTime()) {
         // Abriu antes do previsto: o atraso configurado passa a contar a partir de agora.
         const next = new Date(now.getTime() + randomDelayMs(bm.reopenDelayMinMin, bm.reopenDelayMaxMin));
         await db
@@ -299,8 +385,13 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
         summary.skipped++;
         continue;
       }
+      if (isCart && now.getTime() - item.scheduledFor.getTime() > CART_STALE_MS) {
+        await finish(item.id, "SKIPPED", "STALE");
+        summary.skipped++;
+        continue;
+      }
       const insideWindow = now.getTime() - item.lastCustomerMessageAt.getTime() < SERVICE_WINDOW_MS;
-      const template = isAbandoned ? null : reopenTemplate();
+      const template = isAbandoned || isCart ? null : reopenTemplate();
       if (!insideWindow && !template) {
         // Sem template aprovado não dá para falar fora das 24 h: descarta sem enviar.
         await finish(item.id, "SKIPPED", "WINDOW_EXPIRED_NO_TEMPLATE");
@@ -319,8 +410,27 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
       const customer = await getCustomerContext(item.phone).catch(() => null);
       const firstName = customer && customer.isRegistered ? customer.firstName : null;
 
+      let couponId: string | null = null;
       try {
-        if (insideWindow) {
+        if (isCart) {
+          const coupon =
+            bm.cartCouponPercent > 0
+              ? await createCartCoupon(tenantId, item.phone, bm.cartCouponPercent, bm.cartCouponValidHours, now)
+              : null;
+          couponId = coupon?.id ?? null;
+          const raw = bm.cartText.trim() || (coupon ? DEFAULT_CART_COUPON_TEXT : DEFAULT_CART_TEXT);
+          const body = renderBotText(raw, {
+            nome: firstName,
+            cupom: coupon?.code ?? null,
+            desconto: coupon ? `${bm.cartCouponPercent}%` : null,
+          });
+          const { url } = generateQuickMenuLink(item.phone, MENU_LINK_MINUTES);
+          await send.cta(item.phone, coupon ? `${body}\nVálido até ${coupon.deadline}.` : body, "Finalizar pedido", url);
+          await db
+            .insert(whatsappMessages)
+            .values({ phone: item.phone, role: "assistant", content: body, mediaType: "text" })
+            .catch(() => undefined);
+        } else if (insideWindow) {
           const variant = Math.floor(Math.random() * 3);
           const custom = (isAbandoned ? bm.abandonedText : bm.reopenText).trim();
           const body = custom
@@ -345,6 +455,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
       } catch (error) {
         // Sem nova tentativa (evita spam): o motivo fica registrado.
         console.error("[whatsapp-followups] falha no envio:", errorSummary(error));
+        if (couponId) await db.update(coupons).set({ isActive: false }).where(eq(coupons.id, couponId)).catch(() => undefined);
         await db
           .update(whatsappFollowups)
           .set({ status: "CANCELLED", outcome: "SEND_FAILED" })

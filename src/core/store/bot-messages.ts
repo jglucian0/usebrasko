@@ -21,6 +21,14 @@ export type BotMessages = {
   abandonedText: string;
   abandonedDelayMinMin: number;
   abandonedDelayMaxMin: number;
+  /** Carrinho abandonado: o cliente chegou ao checkout, não pediu e recebe um lembrete. */
+  cartEnabled: boolean;
+  cartText: string;
+  /** Espera (min) depois de abrir o checkout antes de lembrar. */
+  cartDelayMin: number;
+  /** Desconto (%) do cupom pessoal enviado junto; 0 = lembrete sem cupom. */
+  cartCouponPercent: number;
+  cartCouponValidHours: number;
 };
 
 export const DEFAULT_BOT_MESSAGES: BotMessages = {
@@ -34,11 +42,21 @@ export const DEFAULT_BOT_MESSAGES: BotMessages = {
   abandonedText: "",
   abandonedDelayMinMin: 40,
   abandonedDelayMaxMin: 60,
+  cartEnabled: true,
+  cartText: "",
+  cartDelayMin: 10,
+  cartCouponPercent: 0,
+  cartCouponValidHours: 24,
 };
 
 /** Texto padrão do aviso de loja fechada (usado como exemplo no painel). */
 export const DEFAULT_CLOSED_TEXT = "Oi! No momento estamos fechados 😴 {abertura} Assim que abrirmos, te chamo por aqui!";
 export const DEFAULT_REOPEN_TEXT = "Oi {nome}! Já abrimos aqui no Passaporte Burguer 🍔 A chapa já está quente. Bora escolher o lanche de hoje?";
+
+/** Lembrete de carrinho abandonado: sem cupom / com cupom (usado quando o desconto está ligado e o texto está em branco). */
+export const DEFAULT_CART_TEXT = "Oi {nome}! Seu pedido ficou esperando por aqui 🍔 Quer finalizar? É só tocar no botão abaixo.";
+export const DEFAULT_CART_COUPON_TEXT =
+  "Oi {nome}! Seu pedido ficou esperando por aqui 🍔 Separei o cupom {cupom} com {desconto} de desconto pra você finalizar. É só tocar no botão abaixo.";
 
 const text = z.string().trim().max(600);
 const minutes = (max: number) => z.number().int().min(0).max(max);
@@ -55,6 +73,11 @@ export const botMessagesSchema = z
     abandonedText: text,
     abandonedDelayMinMin: minutes(240),
     abandonedDelayMaxMin: minutes(240),
+    cartEnabled: z.boolean(),
+    cartText: text,
+    cartDelayMin: minutes(240),
+    cartCouponPercent: z.number().int().min(0).max(50),
+    cartCouponValidHours: z.number().int().min(1).max(168),
   })
   .refine((v) => v.reopenDelayMinMin <= v.reopenDelayMaxMin, {
     message: "No aviso de abertura, o tempo mínimo não pode ser maior que o máximo.",
@@ -80,10 +103,15 @@ export function randomDelayMs(minMin: number, maxMin: number, random: () => numb
 }
 
 /** Troca {nome} e {abertura}; sem nome some junto com o espaço antes dele ("Oi {nome}!" -> "Oi!"). */
-export function renderBotText(template: string, vars: { nome?: string | null; abertura?: string | null }): string {
+export function renderBotText(
+  template: string,
+  vars: { nome?: string | null; abertura?: string | null; cupom?: string | null; desconto?: string | null },
+): string {
   return template
     .replace(/\s*\{nome\}/gi, vars.nome ? ` ${vars.nome}` : "")
     .replace(/\{abertura\}/gi, vars.abertura ?? "")
+    .replace(/\{cupom\}/gi, vars.cupom ?? "")
+    .replace(/\{desconto\}/gi, vars.desconto ?? "")
     .replace(/[ \t]{2,}/g, " ")
     .replace(/ +([!?.,])/g, "$1")
     .trim();

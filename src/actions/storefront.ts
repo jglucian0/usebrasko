@@ -722,3 +722,20 @@ export async function validateCoupon(
   const found = await lookupCoupon(session.tenantId, code, session.customerId);
   return found.ok ? { ok: true, coupon: found.coupon } : found;
 }
+
+/**
+ * Cliente logado chegou ao checkout com itens: agenda o lembrete de carrinho abandonado no WhatsApp (se ele já
+ * conversou com a loja e a recuperação está ligada). Silencioso: nunca atrapalha o checkout.
+ */
+export async function registerCartIntent(): Promise<void> {
+  try {
+    const session = await getAuthSession();
+    if (!session) return;
+    const limit = await checkRateLimit({ identifier: session.customerId, route: "cart-intent", limit: 10, windowSeconds: 3600 });
+    if (!limit.allowed) return;
+    const { enqueueAbandonedCartFollowup } = await import("@/infra/whatsapp/followups");
+    await enqueueAbandonedCartFollowup(session.phone);
+  } catch {
+    /* lembrete é um extra */
+  }
+}

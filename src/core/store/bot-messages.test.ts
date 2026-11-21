@@ -38,3 +38,17 @@ describe("randomDelayMs", () => {
     expect(randomDelayMs(2, 4, () => 1)).toBe(240_000);
   });
 });
+
+describe("carrinho abandonado", () => {
+  it("troca {cupom} e {desconto}", () => {
+    expect(renderBotText("Oi {nome}! Use {cupom} e ganhe {desconto}.", { nome: "Ana", cupom: "CARRINHO-AB12C", desconto: "10%" })).toBe(
+      "Oi Ana! Use CARRINHO-AB12C e ganhe 10%.",
+    );
+  });
+  it("padrões: ligado, 10 min, sem cupom", () => {
+    expect(DEFAULT_BOT_MESSAGES).toMatchObject({ cartEnabled: true, cartDelayMin: 10, cartCouponPercent: 0 });
+  });
+  it("rejeita desconto acima de 50% e volta aos padrões", () => {
+    expect(resolveBotMessages({ cartCouponPercent: 90 })).toEqual(DEFAULT_BOT_MESSAGES);
+  });
+});

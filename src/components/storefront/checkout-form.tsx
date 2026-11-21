@@ -15,7 +15,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
-import { createOrder, validateCoupon } from "@/actions/storefront";
+import { createOrder, registerCartIntent, validateCoupon } from "@/actions/storefront";
 import { trackInitiateCheckout } from "@/lib/track";
 import { Input, Textarea } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
@@ -243,7 +243,9 @@ export function CheckoutForm({
     if (checkoutTracked.current || lines.length === 0) return;
     checkoutTracked.current = true;
     trackInitiateCheckout(subtotal, lines.length);
-  }, [lines.length, subtotal]);
+    // Cliente identificado: agenda o lembrete de carrinho abandonado (cancelado sozinho se ele pedir).
+    if (!isGuest) void registerCartIntent();
+  }, [lines.length, subtotal, isGuest]);
 
   /* Pedido mínimo: só entrega, sobre o subtotal dos produtos (sem a taxa). */
   const missingMinCents = deliveryType === "DELIVERY" ? Math.max(0, minOrderCents - subtotal) : 0;

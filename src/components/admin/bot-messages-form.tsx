@@ -7,7 +7,7 @@ import { saveBotMessages } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { DEFAULT_CLOSED_TEXT, DEFAULT_REOPEN_TEXT, type BotMessages } from "@/core/store/bot-messages";
+import { DEFAULT_CART_COUPON_TEXT, DEFAULT_CART_TEXT, DEFAULT_CLOSED_TEXT, DEFAULT_REOPEN_TEXT, type BotMessages } from "@/core/store/bot-messages";
 
 import { FormField } from "./form-field";
 import { Toast, type ToastState } from "./toast";
@@ -28,6 +28,11 @@ type Draft = {
   abandonedText: string;
   abandonedDelayMinMin: string;
   abandonedDelayMaxMin: string;
+  cartEnabled: boolean;
+  cartText: string;
+  cartDelayMin: string;
+  cartCouponPercent: string;
+  cartCouponValidHours: string;
 };
 
 const toDraft = (m: BotMessages): Draft => ({
@@ -36,6 +41,9 @@ const toDraft = (m: BotMessages): Draft => ({
   reopenDelayMaxMin: String(m.reopenDelayMaxMin),
   abandonedDelayMinMin: String(m.abandonedDelayMinMin),
   abandonedDelayMaxMin: String(m.abandonedDelayMaxMin),
+  cartDelayMin: String(m.cartDelayMin),
+  cartCouponPercent: String(m.cartCouponPercent),
+  cartCouponValidHours: String(m.cartCouponValidHours),
 });
 
 const digits = (value: string) => value.replace(/\D/g, "").slice(0, 3);
@@ -86,8 +94,21 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
       reopenDelayMaxMin: num(draft.reopenDelayMaxMin),
       abandonedDelayMinMin: num(draft.abandonedDelayMinMin),
       abandonedDelayMaxMin: num(draft.abandonedDelayMaxMin),
+      cartDelayMin: num(draft.cartDelayMin),
+      cartCouponPercent: num(draft.cartCouponPercent),
+      cartCouponValidHours: num(draft.cartCouponValidHours),
     };
-    if ([payload.reopenDelayMinMin, payload.reopenDelayMaxMin, payload.abandonedDelayMinMin, payload.abandonedDelayMaxMin].some(Number.isNaN)) {
+    if (
+      [
+        payload.reopenDelayMinMin,
+        payload.reopenDelayMaxMin,
+        payload.abandonedDelayMinMin,
+        payload.abandonedDelayMaxMin,
+        payload.cartDelayMin,
+        payload.cartCouponPercent,
+        payload.cartCouponValidHours,
+      ].some(Number.isNaN)
+    ) {
       setError("Informe os tempos de espera em minutos (0 envia no próximo ciclo, em até 5 min).");
       return;
     }
@@ -121,7 +142,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
         </p>
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-4">
         <Block
           title="Aviso de loja fechada"
           description="Resposta quando o cliente chama com a loja fechada."
@@ -177,11 +198,52 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
           </FormField>
           {delayFields("abandonedDelayMinMin", "abandonedDelayMaxMin")}
         </Block>
+        <Block
+          title="Carrinho abandonado"
+          description="Para quem abriu o checkout, não finalizou o pedido e já conversou com a loja no WhatsApp."
+          enabled={draft.cartEnabled}
+          onEnabled={(v) => set("cartEnabled", v)}
+        >
+          <FormField
+            label="Texto"
+            hint={"{cupom} e {desconto} só valem quando o cupom está ligado (desconto maior que 0)."}
+          >
+            <textarea
+              className={textareaCls}
+              value={draft.cartText}
+              onChange={(e) => set("cartText", e.target.value)}
+              maxLength={600}
+              placeholder={`${DEFAULT_CART_TEXT} (com cupom: ${DEFAULT_CART_COUPON_TEXT})`}
+            />
+          </FormField>
+          <FormField label="Espera após abrir o checkout" suffix="min">
+            <Input className={inputCls} inputMode="numeric" value={draft.cartDelayMin} onChange={(e) => set("cartDelayMin", digits(e.target.value))} />
+          </FormField>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <FormField label="Cupom de desconto" suffix="%" hint="0 = lembrete sem cupom. Máximo 50%.">
+              <Input
+                className={inputCls}
+                inputMode="numeric"
+                value={draft.cartCouponPercent}
+                onChange={(e) => set("cartCouponPercent", digits(e.target.value))}
+              />
+            </FormField>
+            <FormField label="Validade do cupom" suffix="h">
+              <Input
+                className={inputCls}
+                inputMode="numeric"
+                value={draft.cartCouponValidHours}
+                onChange={(e) => set("cartCouponValidHours", digits(e.target.value))}
+              />
+            </FormField>
+          </div>
+        </Block>
       </div>
 
       <p className="text-xs text-slate-500">
         Os envios são conferidos a cada 5 minutos, então a espera real pode passar até 5 min do valor escolhido. O aviso de
-        abertura só sai com a loja aberta, e é cancelado se o cliente voltar a falar, pedir ou pedir para parar.
+        abertura só sai com a loja aberta, e é cancelado se o cliente voltar a falar, pedir ou pedir para parar. O lembrete de
+        carrinho sai no máximo uma vez a cada 24 h por cliente, só com a loja aberta e dentro de 24 h da última mensagem dele.
       </p>
 
       <div className="flex flex-wrap items-center justify-end gap-3">
