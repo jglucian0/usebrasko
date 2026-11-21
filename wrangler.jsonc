@@ -15,6 +15,10 @@
 	"observability": {
 		"enabled": true
 	},
+	// Roda o Worker perto do banco (Neon us-east-2): cada consulta deixa de atravessar o oceano.
+	"placement": {
+		"region": "aws:us-east-2"
+	},
 	"r2_buckets": [
 		// Bucket só para o cache do Next (crie com: npx wrangler r2 bucket create passaportburguer-cache)
 		{
@@ -27,12 +31,13 @@
 		}
 	],
 	"vars": {
-		"APP_URL": "https://passaportburguer.SEU-USUARIO.workers.dev"
+		"APP_URL": "https://passaporteburguer.com.br"
 	},
 	// Substitui os crons da Vercel (worker.ts chama /api/cron/* com CRON_SECRET; defina APP_URL como var)
 	"triggers": {
 		"crons": [
 			"*/5 * * * *",
+			"*/4 * * * *",
 			"0 8 * * *"
 		]
 	}

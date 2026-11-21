@@ -10,6 +10,8 @@ type Env = { CRON_SECRET?: string; APP_URL?: string; [key: string]: unknown };
 const JOBS: Record<string, string[]> = {
   "*/5 * * * *": ["/api/cron/whatsapp-followups"],
   "0 8 * * *": ["/api/cron/expire-orders"],
+  // Mantém o Neon acordado (a rota só acessa o banco em produção, 17:00–00:59 BRT; fora disso responde "skipped").
+  "*/4 * * * *": ["/api/health"],
 };
 
 export default {
