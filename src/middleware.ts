@@ -55,7 +55,8 @@ export async function middleware(request: NextRequest) {
     .toLowerCase();
   headers.set("x-tenant-host", host);
   headers.set("x-tenant-slug", process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
-  headers.delete("x-tenant-id");
+  /* Headers internos nunca vêm do cliente: só este middleware os define, abaixo, a partir da sessão verificada. */
+  for (const name of ["x-tenant-id", "x-admin-user-id", "x-admin-role"]) headers.delete(name);
 
   const needsAuth =
     (isAdminPage(pathname) && pathname !== ADMIN_LOGIN_PATH) || isProtectedApi(pathname);

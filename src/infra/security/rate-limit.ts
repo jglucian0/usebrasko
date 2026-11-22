@@ -6,10 +6,19 @@ import { rateLimits } from "@/infra/db/schema";
 
 type HeaderReader = { get(name: string): string | null };
 
-/** IP real do cliente na Vercel (primeiro item do x-forwarded-for). */
+/**
+ * IP real do cliente na Cloudflare. `cf-connecting-ip` é sobrescrito pela Cloudflare (o cliente não controla).
+ * O primeiro item do `x-forwarded-for` NÃO serve: a Cloudflare acrescenta o IP real ao FINAL de um XFF que o
+ * cliente já mandou, então o primeiro item é forjável e burlaria qualquer limite por IP.
+ */
 export function getClientIp(headers: HeaderReader): string {
+  const forwarded = headers
+    .get("x-forwarded-for")
+    ?.split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
   return (
-    headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "unknown"
+    headers.get("cf-connecting-ip")?.trim() || forwarded?.[forwarded.length - 1] || headers.get("x-real-ip") || "unknown"
   );
 }
 
