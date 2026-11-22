@@ -1,3 +1,4 @@
+import { getStoreStatus } from "@/core/store/opening-hours";
 import { getCachedOperatingSchedule } from "@/lib/cache/store-cache";
 import { getTenantRef } from "@/infra/tenant/resolve";
 
@@ -19,4 +20,20 @@ export async function isJobWithinOperatingWindow(job: JobName, now: Date = new D
     /* sem cache/banco agora: janela fixa */
   }
   return isWithinBrtWindow(now, CRON_WINDOWS[job]);
+}
+
+/**
+ * A loja está aberta AGORA? Lê só o horário em cache (nunca o Neon). null = não deu para saber (sem cache/tenant):
+ * quem chama NÃO deve bloquear por isso, só seguir para a checagem normal.
+ */
+export async function isStoreOpenNow(now: Date = new Date()): Promise<boolean | null> {
+  try {
+    const ref = await getTenantRef();
+    if (!ref) return null;
+    const schedule = await getCachedOperatingSchedule(ref.id);
+    if (!schedule) return null;
+    return getStoreStatus({ openingHours: schedule.openingHours, isOpenOverride: schedule.isOpenOverride, now }).isOpen;
+  } catch {
+    return null;
+  }
 }

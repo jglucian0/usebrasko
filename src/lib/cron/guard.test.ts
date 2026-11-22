@@ -47,3 +47,31 @@ describe("isJobWithinOperatingWindow", () => {
     expect(await isJobWithinOperatingWindow("whatsappFollowups", at(24, 23))).toBe(false);
   });
 });
+
+import { isStoreOpenNow } from "./guard";
+
+describe("isStoreOpenNow (cache, sem Neon)", () => {
+  it("aberta/fechada conforme o horário cadastrado", async () => {
+    expect(await isStoreOpenNow(at(25, 19))).toBe(true); // quarta 19:30
+    expect(await isStoreOpenNow(at(25, 10))).toBe(false); // quarta 10:30
+    expect(await isStoreOpenNow(at(24, 19))).toBe(false); // terça fechada
+  });
+
+  it("fechada à força (override) vale mesmo no horário de funcionamento", async () => {
+    m.getCachedOperatingSchedule.mockResolvedValue({ openingHours: hours, isOpenOverride: false });
+    expect(await isStoreOpenNow(at(25, 19))).toBe(false);
+  });
+
+  it("sem horário legível devolve null (quem chama decide; nunca bloqueia por engano)", async () => {
+    m.getCachedOperatingSchedule.mockRejectedValue(new Error("sem cache"));
+    expect(await isStoreOpenNow(at(25, 10))).toBeNull();
+  });
+});
+
+describe("acompanhamento de pedidos (orderTracking)", () => {
+  it("segue por até 2 h depois de fechar e depois para", async () => {
+    expect(await isJobWithinOperatingWindow("orderTracking", at(25, 23))).toBe(true); // 23:30, 30 min após fechar
+    expect(await isJobWithinOperatingWindow("orderTracking", at(26, 0))).toBe(true); // 00:30
+    expect(await isJobWithinOperatingWindow("orderTracking", at(26, 2))).toBe(false); // 02:30
+  });
+});

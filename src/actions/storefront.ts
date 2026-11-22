@@ -17,6 +17,7 @@ import { expireAbandonedOrders } from "@/infra/payments/expire-orders";
 import { getMilesAccount } from "@/infra/miles/miles";
 import { resolveOrderAttribution, sendPurchaseEvent } from "@/infra/marketing/attribution";
 import { consumeOrderCoupon, isCouponClaimWithinLimit, lookupCoupon } from "@/infra/coupons";
+import { isStoreOpenNow } from "@/lib/cron/guard";
 import { openOfflineOrdersLimitError } from "@/infra/orders/open-offline-limit";
 import type { CatalogDeliveryZone } from "@/core/schemas/product";
 import { getStoreStatus, type OpeningHours, type StoreStatus } from "@/core/store/opening-hours";
@@ -183,6 +184,9 @@ export type OrderPlaced = { ok: true; redirectTo: string };
 const placed = (redirectTo: string): OrderPlaced => ({ ok: true, redirectTo });
 
 export async function createOrder(input: unknown): Promise<ActionFailure | OrderPlaced> {
+  /* Primeira coisa: loja fechada (horário em cache) não acorda o Neon para criar pedido. */
+  if ((await isStoreOpenNow()) === false) return failure("Estamos fora do horário de funcionamento.");
+
   const limit = await checkRateLimit({
     identifier: getClientIp(await headers()),
     route: "orders",

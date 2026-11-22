@@ -19,6 +19,8 @@ export const WINDOW_PROFILES = {
   whatsappFollowups: { beforeMin: 0, afterMin: 90 },
   /** Funil do cardápio: só vale a pena registrar visitas de quem está perto do expediente. */
   track: { beforeMin: 60, afterMin: 30 },
+  /** Acompanhamento do pedido pelo cliente: segue 2 h depois de fechar (a entrega do último pedido ainda está rolando). */
+  orderTracking: { beforeMin: 0, afterMin: 120 },
 } as const satisfies Record<string, WindowProfile>;
 
 export type JobName = keyof typeof WINDOW_PROFILES;

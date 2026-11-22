@@ -14,6 +14,8 @@ export const CRON_WINDOWS = {
   whatsappFollowups: { startHour: 10, endHourExclusive: 22 },
   /** 16:00–01:59 BRT. */
   track: { startHour: 16, endHourExclusive: 2 },
+  /** 17:00–02:59 BRT. */
+  orderTracking: { startHour: 17, endHourExclusive: 3 },
 } as const satisfies Record<string, BrtWindow>;
 
 const hourFormatter = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" });

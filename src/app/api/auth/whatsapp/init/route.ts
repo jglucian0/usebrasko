@@ -18,7 +18,8 @@ import {
 import { guardOtpSend } from "@/infra/auth/otp-guard";
 import { db } from "@/infra/db";
 import { whatsappOtps } from "@/infra/db/schema";
-import { enforceRateLimit, getClientIp } from "@/infra/security/rate-limit";
+import { createMemoryLimiter } from "@/infra/security/memory-limit";
+import { enforceRateLimit, getClientIp, tooManyRequests } from "@/infra/security/rate-limit";
 import { verifyTurnstile } from "@/infra/security/turnstile";
 import { getTenantRef } from "@/infra/tenant/resolve";
 import { sendAuthTemplate } from "@/infra/whatsapp/client";
@@ -85,15 +86,31 @@ async function insertOtp(phone: string, delivery: OtpDelivery, now: Date): Promi
   return null;
 }
 
-export async function POST(request: Request) {
-  const limited = await enforceRateLimit(request, "auth:whatsapp-init", 5, 300);
-  if (limited) return limited;
+/**
+ * Barreiras SEM banco, as primeiras a rodar (bots fora do expediente não acordam o Neon nem gastam a Meta).
+ * Em memória do isolate (melhor esforço): 3 tentativas por telefone a cada 10 min. Por IP o teto é maior (10),
+ * porque muitos clientes de operadora móvel dividem o mesmo IP (CGNAT); o limite por IP rígido segue no guardOtpSend.
+ */
+const OTP_WINDOW_MS = 10 * 60_000;
+const phoneGate = createMemoryLimiter({ limit: 3, windowMs: OTP_WINDOW_MS });
+const ipGate = createMemoryLimiter({ limit: 10, windowMs: OTP_WINDOW_MS });
 
+export async function POST(request: Request) {
   const body = await parseBody(request, whatsappInitBody);
   if (body.error) return body.error;
   const local = body.data.phone;
   const phone = `55${local}`;
   const ip = getClientIp(request.headers);
+
+  const gate = [phoneGate.hit(phone), ipGate.hit(ip)].find((r) => !r.allowed);
+  if (gate) return tooManyRequests(gate.retryAfterSeconds);
+
+  /* Turnstile ANTES de qualquer consulta ao banco ou chamada à Meta (o token vale uma verificação só). */
+  const human = await verifyTurnstile(body.data.turnstileToken, ip);
+  if (!human.ok) return blocked(human.error, 403);
+
+  const limited = await enforceRateLimit(request, "auth:whatsapp-init", 5, 300);
+  if (limited) return limited;
 
   const delivery = getOtpDelivery();
   const templateName = process.env.WHATSAPP_OTP_TEMPLATE?.trim();
@@ -121,10 +138,7 @@ export async function POST(request: Request) {
     return NextResponse.json(payload(delivery, active, now), { headers: NO_STORE });
   }
 
-  /* A partir daqui haverá um código novo (e, em "template", uma mensagem paga): barreiras anti-abuso, na ordem. */
-  const human = await verifyTurnstile(body.data.turnstileToken, ip);
-  if (!human.ok) return blocked(human.error, 403);
-
+  /* A partir daqui haverá um código novo (e, em "template", uma mensagem paga): limites por telefone/IP/dia. */
   /* Em todos os modos: cooldown e teto por telefone/IP também travam a adivinhação de códigos em rodadas. */
   const guard = await guardOtpSend({ phone, ip, paid: delivery === "template" });
   if (!guard.ok) return blocked(guard.message, 429, guard.retryAfterSeconds);
