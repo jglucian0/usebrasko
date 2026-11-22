@@ -20,7 +20,10 @@ export async function verifyTurnstile(
   fetchImpl: FetchLike = fetch,
 ): Promise<TurnstileResult> {
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
-  if (!secret) return { ok: true };
+  if (!secret) {
+    /* Produção sem a chave: falha fechada (desafio desligado = envio pago exposto a bots). Só dev/local dispensa. */
+    return process.env.NODE_ENV === "production" ? FAILED : { ok: true };
+  }
   if (!token) return FAILED;
 
   const body = new URLSearchParams({ secret, response: token });

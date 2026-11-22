@@ -29,7 +29,16 @@ async function exceeded(l: Limit): Promise<number | null> {
  * Decide se um novo código pode ser ENVIADO (cada envio custa dinheiro). Ordem: do mais barato/específico
  * ao mais geral, parando no primeiro bloqueio para não consumir os contadores seguintes.
  */
-export async function guardOtpSend({ phone, ip }: { phone: string; ip: string }): Promise<OtpGuardResult> {
+export async function guardOtpSend({
+  phone,
+  ip,
+  paid = true,
+}: {
+  phone: string;
+  ip: string;
+  /** false nos modos sem custo por envio (inbound/window): não consome o teto global de custo. */
+  paid?: boolean;
+}): Promise<OtpGuardResult> {
   const checks: Array<{ limit: Limit; reason: "cooldown" | "hourly" | "ip" | "daily"; message: string }> = [
     {
       reason: "cooldown",
@@ -54,8 +63,26 @@ export async function guardOtpSend({ phone, ip }: { phone: string; ip: string })
   ];
 
   for (const c of checks) {
+    if (!paid && c.reason === "daily") continue;
     const retryAfterSeconds = await exceeded(c.limit);
     if (retryAfterSeconds !== null) return { ok: false, reason: c.reason, retryAfterSeconds, message: c.message };
   }
   return { ok: true };
+}
+
+const MAX_WRONG_PER_PHONE_HOUR = 10;
+
+/**
+ * Erros de código somados POR TELEFONE (não por código): sem isso, pedir um código novo zerava o contador
+ * e permitia adivinhar os 6 dígitos em rodadas. Falha fechada.
+ */
+export async function registerWrongCode(phone: string): Promise<{ locked: boolean }> {
+  const r = await checkRateLimit({
+    route: "otp-wrong-phone",
+    identifier: phone,
+    limit: MAX_WRONG_PER_PHONE_HOUR,
+    windowSeconds: HOUR,
+    failClosed: true,
+  });
+  return { locked: !r.allowed };
 }

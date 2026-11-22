@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { whatsappCheckBody } from "@/core/schemas/auth";
 import { fail, findCustomerByPhone, isProfileComplete, parseBody } from "@/infra/auth/account";
 import { createCustomerSession } from "@/infra/auth/customer-session";
+import { registerWrongCode } from "@/infra/auth/otp-guard";
 import {
   getOtpDelivery,
   getWhatsappAuthMode,
@@ -64,7 +65,8 @@ export async function POST(request: Request) {
         failClosed: true,
       });
       const wrongCount = attempt.allowed ? OTP_MAX_WRONG_ATTEMPTS - attempt.remaining : OTP_MAX_WRONG_ATTEMPTS + 1;
-      if (isLockedAfterWrong(wrongCount)) {
+      const phoneLock = await registerWrongCode(phone);
+      if (isLockedAfterWrong(wrongCount) || phoneLock.locked) {
         await db.delete(whatsappOtps).where(eq(whatsappOtps.id, otp.id));
         return fail("Muitas tentativas incorretas. Peça um novo código.", 429);
       }

@@ -50,3 +50,14 @@ describe("Cloudflare Turnstile", () => {
     expect(await verifyTurnstile("tok", "1.1.1.1", reply({}, false))).toMatchObject({ ok: false });
   });
 });
+
+describe("verifyTurnstile sem chave em produção", () => {
+  it("falha fechada em production e dispensa fora dela", async () => {
+    delete process.env.TURNSTILE_SECRET_KEY;
+    vi.stubEnv("NODE_ENV", "production");
+    expect((await verifyTurnstile("tok", "1.2.3.4", vi.fn() as never)).ok).toBe(false);
+    vi.stubEnv("NODE_ENV", "development");
+    expect((await verifyTurnstile(null, "1.2.3.4", vi.fn() as never)).ok).toBe(true);
+    vi.unstubAllEnvs();
+  });
+});

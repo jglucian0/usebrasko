@@ -11,7 +11,7 @@ vi.mock("@/infra/security/rate-limit", () => ({
   },
 }));
 
-import { guardOtpSend } from "./otp-guard";
+import { guardOtpSend, registerWrongCode } from "./otp-guard";
 
 const who = { phone: "5544999998888", ip: "1.2.3.4" };
 
@@ -54,5 +54,24 @@ describe("guardOtpSend (anti OTP pumping)", () => {
     expect(rl.calls.find((c) => c.route === "otp-global-day")?.limit).toBe(50);
     rl.deny.add("otp-global-day");
     expect(await guardOtpSend(who)).toMatchObject({ ok: false, reason: "daily" });
+  });
+});
+
+describe("envio sem custo (modos inbound/window)", () => {
+  it("aplica cooldown, limite por hora e por IP, mas não consome o teto global de custo", async () => {
+    expect((await guardOtpSend({ ...who, paid: false })).ok).toBe(true);
+    expect(rl.calls.map((c) => c.route)).toEqual(["otp-cooldown", "otp-hourly", "otp-ip-hourly"]);
+  });
+});
+
+describe("registerWrongCode (erros somados por telefone, entre códigos)", () => {
+  it("conta por telefone, falhando fechado, numa janela de 1 hora", async () => {
+    expect(await registerWrongCode(who.phone)).toEqual({ locked: false });
+    expect(rl.calls[0]).toMatchObject({ route: "otp-wrong-phone", identifier: who.phone, windowSeconds: 3600, failClosed: true });
+  });
+
+  it("trava quando o limite do telefone estoura", async () => {
+    rl.deny.add("otp-wrong-phone");
+    expect(await registerWrongCode(who.phone)).toEqual({ locked: true });
   });
 });

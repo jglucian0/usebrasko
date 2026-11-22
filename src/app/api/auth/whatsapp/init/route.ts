@@ -125,10 +125,9 @@ export async function POST(request: Request) {
   const human = await verifyTurnstile(body.data.turnstileToken, ip);
   if (!human.ok) return blocked(human.error, 403);
 
-  if (delivery === "template") {
-    const guard = await guardOtpSend({ phone, ip });
-    if (!guard.ok) return blocked(guard.message, 429, guard.retryAfterSeconds);
-  }
+  /* Em todos os modos: cooldown e teto por telefone/IP também travam a adivinhação de códigos em rodadas. */
+  const guard = await guardOtpSend({ phone, ip, paid: delivery === "template" });
+  if (!guard.ok) return blocked(guard.message, 429, guard.retryAfterSeconds);
 
   /* Reenvio invalida o código anterior; sem código ativo, limpa resíduos (ex.: verificados não consumidos). */
   await db.delete(whatsappOtps).where(inArray(whatsappOtps.phone, phones));
