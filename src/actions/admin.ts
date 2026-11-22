@@ -42,6 +42,7 @@ import { loadCustomerProfiles } from "@/infra/marketing/profile";
 import type { MilesConfig } from "@/core/miles/ledger";
 import { creditOrderMiles, loadMilesConfig, reverseOrderMiles } from "@/infra/miles/miles";
 import { loadMarketingConfig } from "@/infra/marketing/settings";
+import { cancelBlockedReason } from "@/core/orders/cancel-policy";
 import { cancelPendingCharges } from "@/infra/payments/asaas";
 import { calculateCart } from "@/core/cart/calculate-cart";
 import { canCancel, getNextStatus } from "@/core/orders/state-machine";
@@ -73,6 +74,7 @@ import {
   orderTimelineEvents,
   orders,
   paymentEvents,
+  payments,
   products,
   storeSettings,
   tenants,
@@ -298,6 +300,14 @@ export async function cancelOrder(input: unknown): Promise<ActionResult<{ status
       return failure("Este pedido não pode mais ser cancelado.");
     }
 
+    const [paid] = await db
+      .select({ id: payments.id })
+      .from(payments)
+      .where(and(eq(payments.orderId, order.id), inArray(payments.status, ["CONFIRMED", "RECEIVED"])))
+      .limit(1);
+    const blocked = cancelBlockedReason(session.role, !!paid);
+    if (blocked) return failure(blocked);
+
     const updated = await db
       .update(orders)
       .set({ status: "CANCELED", cancelReason: parsed.data.reason, updatedAt: new Date() })
@@ -311,6 +321,16 @@ export async function cancelOrder(input: unknown): Promise<ActionResult<{ status
       .returning({ id: orders.id });
 
     if (updated.length === 0) return failure("O pedido foi alterado por outra pessoa. Atualize a tela.");
+
+    if (paid) {
+      await recordTimelineEvent({
+        orderId: order.id,
+        type: "ORDER_CANCELED",
+        title: "Cancelado após pagamento: estornar no Asaas",
+        description: `Cancelado por ${session.name}. O pagamento online já estava confirmado e precisa ser estornado manualmente.`,
+        metadata: { canceledByUserId: session.userId, refundRequired: true },
+      });
+    }
 
     // Pedido cancelado não pode mais ser pago: remove a cobrança pendente no Asaas.
     after(() => cancelPendingCharges(order.id).catch(() => undefined));

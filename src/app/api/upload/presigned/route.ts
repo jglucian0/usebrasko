@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { presignedUploadRequestSchema } from "@/core/schemas/admin";
 import { getActiveAdminSession as getAdminSession } from "@/infra/auth/active-session";
 import { createPresignedUpload } from "@/infra/storage/r2";
+import { errorSummary } from "@/infra/whatsapp/log";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -37,7 +38,7 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json(upload, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
-    console.error("Falha ao gerar presigned URL", error);
+    console.error("Falha ao gerar presigned URL:", errorSummary(error));
     return NextResponse.json({ error: "Não foi possível gerar a URL de upload." }, { status: 500 });
   }
 }
