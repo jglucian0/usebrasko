@@ -25,7 +25,6 @@ import { isProfileComplete } from "@/infra/auth/account";
 import { getAuthSession } from "@/infra/auth/customer-session";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
 import { sendOrderToSaipos } from "@/lib/saipos";
-import { applyLocalImages } from "@/lib/local-images";
 import { db } from "@/infra/db";
 import {
   loadCatalog,
@@ -164,7 +163,7 @@ export async function getStorefrontData(): Promise<StorefrontData | null> {
       openingHours: settings.openingHours,
       estimatedDeliveryMinutes: settings.estimatedDeliveryMinutes,
     },
-    categories: applyLocalImages(cached.categories),
+    categories: cached.categories,
     store,
   };
 }

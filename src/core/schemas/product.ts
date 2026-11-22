@@ -17,7 +17,7 @@ export const productInputSchema = z.object({
   name: z.string().trim().min(2, "Nome muito curto.").max(80),
   description: z.string().trim().max(400).nullish(),
   priceCents: centsSchema,
-  /* URL absoluta (upload) ou caminho local em /public (ex: /combos/x.webp, vindo de applyLocalImages). */
+  /* URL absoluta do upload (image_url do banco). */
   imageUrl: z
     .string()
     .max(2048)
