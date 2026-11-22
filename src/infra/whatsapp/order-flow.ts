@@ -26,6 +26,7 @@ import {
 import { loadStoreSettings } from "@/infra/db/store-settings";
 import { recordTimelineEvent } from "@/infra/db/timeline";
 import { consumeOrderCoupon, findPersonalCoupons, isCouponClaimWithinLimit } from "@/infra/coupons";
+import { openOfflineOrdersLimitError } from "@/infra/orders/open-offline-limit";
 import { resolveOrderAttribution, sendPurchaseEvent } from "@/infra/marketing/attribution";
 import { sendOrderToSaipos } from "@/lib/saipos";
 import { formatCents } from "@/lib/utils";
@@ -239,6 +240,11 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
     .where(and(eq(customers.id, session.customerId), eq(customers.tenantId, tenantId)))
     .limit(1);
   if (!customer) return { ok: false, error: "Cliente não encontrado." };
+
+  if (!online) {
+    const limitError = await openOfflineOrdersLimitError(tenantId, customer.id);
+    if (limitError) return { ok: false, error: limitError };
+  }
 
   /* CPF informado agora (válido) ou já salvo no cadastro; senão a página de pagamento o coleta. */
   const providedValid = providedDocument && !documentError(providedDocument) ? providedDocument : null;

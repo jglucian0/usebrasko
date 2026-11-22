@@ -17,6 +17,7 @@ import { expireAbandonedOrders } from "@/infra/payments/expire-orders";
 import { getMilesAccount } from "@/infra/miles/miles";
 import { resolveOrderAttribution, sendPurchaseEvent } from "@/infra/marketing/attribution";
 import { consumeOrderCoupon, isCouponClaimWithinLimit, lookupCoupon } from "@/infra/coupons";
+import { openOfflineOrdersLimitError } from "@/infra/orders/open-offline-limit";
 import type { CatalogDeliveryZone } from "@/core/schemas/product";
 import { getStoreStatus, type OpeningHours, type StoreStatus } from "@/core/store/opening-hours";
 import { nameInput } from "@/core/schemas/auth";
@@ -272,6 +273,12 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
     .limit(1);
   if (!customer || customer.phoneVerifiedAt === null || customer.name.trim().length < 2) {
     return failure("Valide seu WhatsApp e conclua seu cadastro (nome e CPF) antes de pedir.");
+  }
+
+  /* Pagar na entrega não tem barreira de pagamento: teto de pedidos abertos por cliente. */
+  if (!isOnlinePaymentMethod(data.paymentMethod)) {
+    const limitError = await openOfflineOrdersLimitError(tenant.id, customer.id);
+    if (limitError) return failure(limitError);
   }
 
   /* CPF/CNPJ informado no pedido vira dado do cadastro (uma vez só): não é pedido de novo depois. */

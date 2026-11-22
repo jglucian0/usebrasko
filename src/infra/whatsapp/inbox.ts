@@ -7,6 +7,7 @@ import {
   whatsappSessions,
 } from "@/infra/db/schema";
 
+import { allowBotTurn } from "./bot-guard";
 import { markMessageAsRead } from "./client";
 import { errorSummary } from "./log";
 import { parseRatingReplyId, parseRatingText } from "@/core/store/ratings";
@@ -310,6 +311,12 @@ async function handleBatch(phone: string, batch: InboundMessage[]): Promise<bool
 
   // Transbordo humano: só registra, não aciona a IA (concluído).
   if (session?.botPausedUntil && session.botPausedUntil.getTime() > Date.now()) return true;
+
+  /* Teto de custo (Gemini): acima dele a mensagem fica só no histórico, sem resposta da IA (visível no painel). */
+  if (!(await allowBotTurn(phone))) {
+    console.warn("[whatsapp-bot] teto de turnos da IA atingido; mensagem registrada sem resposta.");
+    return true;
+  }
 
   const { runBotTurn } = await import("./agent");
   return runBotTurn(phone, batch);
