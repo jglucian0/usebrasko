@@ -23,10 +23,46 @@ export async function loadCatalog(
     : and(eq(categories.tenantId, tenantId), eq(categories.isActive, true));
 
   const [cats, prods, groups, adds] = await Promise.all([
-    db.select().from(categories).where(categoryFilter).orderBy(asc(categories.sortOrder), asc(categories.name)),
-    db.select().from(products).where(eq(products.tenantId, tenantId)).orderBy(asc(products.sortOrder), asc(products.name)),
-    db.select().from(addonGroups).where(eq(addonGroups.tenantId, tenantId)).orderBy(asc(addonGroups.sortOrder)),
-    db.select().from(addons).where(eq(addons.tenantId, tenantId)).orderBy(asc(addons.name)),
+    db
+      .select({ id: categories.id, name: categories.name, sortOrder: categories.sortOrder, isActive: categories.isActive })
+      .from(categories)
+      .where(categoryFilter).orderBy(asc(categories.sortOrder), asc(categories.name)),
+    db
+      .select({
+        id: products.id,
+        categoryId: products.categoryId,
+        name: products.name,
+        description: products.description,
+        priceCents: products.priceCents,
+        imageUrl: products.imageUrl,
+        isAvailable: products.isAvailable,
+        isFeatured: products.isFeatured,
+        sortOrder: products.sortOrder,
+      })
+      .from(products)
+      .where(eq(products.tenantId, tenantId)).orderBy(asc(products.sortOrder), asc(products.name)),
+    db
+      .select({
+        id: addonGroups.id,
+        productId: addonGroups.productId,
+        name: addonGroups.name,
+        minSelections: addonGroups.minSelections,
+        maxSelections: addonGroups.maxSelections,
+        sortOrder: addonGroups.sortOrder,
+      })
+      .from(addonGroups)
+      .where(eq(addonGroups.tenantId, tenantId)).orderBy(asc(addonGroups.sortOrder)),
+    db
+      .select({
+        id: addons.id,
+        addonGroupId: addons.addonGroupId,
+        name: addons.name,
+        priceCents: addons.priceCents,
+        maxQuantity: addons.maxQuantity,
+        isAvailable: addons.isAvailable,
+      })
+      .from(addons)
+      .where(eq(addons.tenantId, tenantId)).orderBy(asc(addons.name)),
   ]);
 
   const groupsByProduct = new Map<string, CatalogAddonGroup[]>();
@@ -92,7 +128,16 @@ export async function loadDeliveryZones(
     ? eq(deliveryZones.tenantId, tenantId)
     : and(eq(deliveryZones.tenantId, tenantId), eq(deliveryZones.isActive, true));
 
-  const rows = await db.select().from(deliveryZones).where(filter).orderBy(asc(deliveryZones.neighborhood));
+  const rows = await db
+    .select({
+      id: deliveryZones.id,
+      neighborhood: deliveryZones.neighborhood,
+      feeCents: deliveryZones.feeCents,
+      estimatedMinutes: deliveryZones.estimatedMinutes,
+      isActive: deliveryZones.isActive,
+    })
+    .from(deliveryZones)
+    .where(filter).orderBy(asc(deliveryZones.neighborhood));
 
   return rows.map((z) => ({
     id: z.id,

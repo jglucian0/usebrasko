@@ -4,7 +4,9 @@ import { knowledgeSchema, type KnowledgeEntry } from "@/core/store/bot-knowledge
 import { botMessagesSchema, type BotMessages } from "@/core/store/bot-messages";
 import bcrypt from "bcryptjs";
 import { and, asc, desc, eq, gte, inArray, isNotNull, max, notInArray } from "drizzle-orm";
-import { revalidateTag } from "next/cache";
+
+import { invalidateAdminActiveCache } from "@/infra/auth/active-session";
+import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
 import { after } from "next/server";
 import { z } from "zod";
 
@@ -107,10 +109,6 @@ async function requireSession(): Promise<AdminSession> {
   const session = await getAdminSession();
   if (!session) throw new Error("UNAUTHORIZED");
   return session;
-}
-
-function revalidateMenu() {
-  revalidateTag("menu");
 }
 
 /* ------------------------------------------------------------------ */
@@ -509,7 +507,7 @@ export async function saveCategory(input: unknown): Promise<ActionResult<{ id: s
         .where(and(eq(categories.id, id), eq(categories.tenantId, session.tenantId)))
         .returning({ id: categories.id });
       if (updated.length === 0) return failure("Categoria não encontrada.");
-      revalidateMenu();
+      revalidateStoreCache(CACHE_TAGS.menu);
       return success({ id });
     }
 
@@ -517,7 +515,7 @@ export async function saveCategory(input: unknown): Promise<ActionResult<{ id: s
       .insert(categories)
       .values({ tenantId: session.tenantId, ...values })
       .returning({ id: categories.id });
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success({ id: row.id });
   });
 }
@@ -532,7 +530,7 @@ export async function deleteCategory(input: unknown): Promise<ActionResult> {
       .where(and(eq(categories.id, parsed.data.id), eq(categories.tenantId, session.tenantId)))
       .returning({ id: categories.id });
     if (deleted.length === 0) return failure("Categoria não encontrada.");
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success(null);
   });
 }
@@ -561,7 +559,7 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
         .where(and(eq(products.id, id), eq(products.tenantId, session.tenantId)))
         .returning({ id: products.id });
       if (updated.length === 0) return failure("Produto não encontrado.");
-      revalidateMenu();
+      revalidateStoreCache(CACHE_TAGS.menu);
       return success({ id });
     }
 
@@ -569,7 +567,7 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
       .insert(products)
       .values({ tenantId: session.tenantId, ...values })
       .returning({ id: products.id });
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success({ id: row.id });
   });
 }
@@ -584,7 +582,7 @@ export async function deleteProduct(input: unknown): Promise<ActionResult> {
       .where(and(eq(products.id, parsed.data.id), eq(products.tenantId, session.tenantId)))
       .returning({ id: products.id });
     if (deleted.length === 0) return failure("Produto não encontrado.");
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success(null);
   });
 }
@@ -601,7 +599,7 @@ export async function toggleProductAvailability(input: unknown): Promise<ActionR
       .where(and(eq(products.id, parsed.data.id), eq(products.tenantId, session.tenantId)))
       .returning({ id: products.id });
     if (updated.length === 0) return failure("Produto não encontrado.");
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success(null);
   });
 }
@@ -618,7 +616,7 @@ export async function quickEditProduct(input: unknown): Promise<ActionResult> {
       .where(and(eq(products.id, parsed.data.id), eq(products.tenantId, session.tenantId)))
       .returning({ id: products.id });
     if (updated.length === 0) return failure("Produto não encontrado.");
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success(null);
   });
 }
@@ -640,7 +638,7 @@ export async function toggleAddonGroupAvailability(input: unknown): Promise<Acti
       .update(addons)
       .set({ isAvailable: parsed.data.isAvailable })
       .where(and(eq(addons.addonGroupId, group.id), eq(addons.tenantId, session.tenantId)));
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success(null);
   });
 }
@@ -669,7 +667,7 @@ export async function saveAddonGroup(input: unknown): Promise<ActionResult<{ id:
         .where(and(eq(addonGroups.id, id), eq(addonGroups.tenantId, session.tenantId)))
         .returning({ id: addonGroups.id });
       if (updated.length === 0) return failure("Grupo não encontrado.");
-      revalidateMenu();
+      revalidateStoreCache(CACHE_TAGS.menu);
       return success({ id });
     }
 
@@ -677,7 +675,7 @@ export async function saveAddonGroup(input: unknown): Promise<ActionResult<{ id:
       .insert(addonGroups)
       .values({ tenantId: session.tenantId, ...values })
       .returning({ id: addonGroups.id });
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success({ id: row.id });
   });
 }
@@ -692,7 +690,7 @@ export async function deleteAddonGroup(input: unknown): Promise<ActionResult> {
       .where(and(eq(addonGroups.id, parsed.data.id), eq(addonGroups.tenantId, session.tenantId)))
       .returning({ id: addonGroups.id });
     if (deleted.length === 0) return failure("Grupo não encontrado.");
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success(null);
   });
 }
@@ -717,7 +715,7 @@ export async function saveAddon(input: unknown): Promise<ActionResult<{ id: stri
         .where(and(eq(addons.id, id), eq(addons.tenantId, session.tenantId)))
         .returning({ id: addons.id });
       if (updated.length === 0) return failure("Adicional não encontrado.");
-      revalidateMenu();
+      revalidateStoreCache(CACHE_TAGS.menu);
       return success({ id });
     }
 
@@ -725,7 +723,7 @@ export async function saveAddon(input: unknown): Promise<ActionResult<{ id: stri
       .insert(addons)
       .values({ tenantId: session.tenantId, ...values })
       .returning({ id: addons.id });
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success({ id: row.id });
   });
 }
@@ -740,7 +738,7 @@ export async function deleteAddon(input: unknown): Promise<ActionResult> {
       .where(and(eq(addons.id, parsed.data.id), eq(addons.tenantId, session.tenantId)))
       .returning({ id: addons.id });
     if (deleted.length === 0) return failure("Adicional não encontrado.");
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success(null);
   });
 }
@@ -757,7 +755,7 @@ export async function toggleAddonAvailability(input: unknown): Promise<ActionRes
       .where(and(eq(addons.id, parsed.data.id), eq(addons.tenantId, session.tenantId)))
       .returning({ id: addons.id });
     if (updated.length === 0) return failure("Adicional não encontrado.");
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.menu);
     return success(null);
   });
 }
@@ -779,7 +777,7 @@ export async function saveDeliveryZone(input: unknown): Promise<ActionResult<{ i
         .where(and(eq(deliveryZones.id, id), eq(deliveryZones.tenantId, session.tenantId)))
         .returning({ id: deliveryZones.id });
       if (updated.length === 0) return failure("Bairro não encontrado.");
-      revalidateMenu();
+      revalidateStoreCache(CACHE_TAGS.deliveryRules);
       return success({ id });
     }
 
@@ -787,7 +785,7 @@ export async function saveDeliveryZone(input: unknown): Promise<ActionResult<{ i
       .insert(deliveryZones)
       .values({ tenantId: session.tenantId, ...values })
       .returning({ id: deliveryZones.id });
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.deliveryRules);
     return success({ id: row.id });
   });
 }
@@ -802,7 +800,7 @@ export async function deleteDeliveryZone(input: unknown): Promise<ActionResult> 
       .where(and(eq(deliveryZones.id, parsed.data.id), eq(deliveryZones.tenantId, session.tenantId)))
       .returning({ id: deliveryZones.id });
     if (deleted.length === 0) return failure("Bairro não encontrado.");
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.deliveryRules);
     return success(null);
   });
 }
@@ -849,7 +847,7 @@ export async function saveStoreSettings(input: unknown): Promise<ActionResult> {
         .where(eq(storeSettings.tenantId, session.tenantId)),
     ]);
 
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.storeConfig);
     return success(null);
   });
 }
@@ -866,7 +864,7 @@ export async function setStoreOpenOverride(input: unknown): Promise<ActionResult
       .set({ isOpenOverride: parsed.data.isOpenOverride })
       .where(eq(storeSettings.tenantId, session.tenantId));
 
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.storeConfig);
     return success(null);
   });
 }
@@ -892,7 +890,7 @@ export async function saveDeliveryRules(input: unknown): Promise<ActionResult> {
       .set({ deliveryRules: parsed.data })
       .where(eq(storeSettings.tenantId, session.tenantId));
 
-    revalidateMenu();
+    revalidateStoreCache(CACHE_TAGS.deliveryRules);
     return success(null);
   });
 }
@@ -1040,6 +1038,7 @@ export async function setTeamMemberActive(input: unknown): Promise<ActionResult>
       .where(and(eq(adminUsers.id, id), eq(adminUsers.tenantId, session.tenantId)))
       .returning({ id: adminUsers.id });
     if (updated.length === 0) return failure("Usuário não encontrado.");
+    invalidateAdminActiveCache(session.tenantId, id);
     return success(null);
   });
 }

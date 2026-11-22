@@ -1,4 +1,4 @@
-import { and, count, eq, gt, max } from "drizzle-orm";
+import { count, eq, gt, max, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { getActiveAdminSession as getAdminSession } from "@/infra/auth/active-session";
@@ -14,16 +14,15 @@ export async function GET() {
     return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   }
 
+  /* Uma só consulta: total, último update e pedidos novos (aguardando aceite na cozinha: contador do menu). */
   const [row] = await db
-    .select({ lastUpdatedAt: max(orders.updatedAt), total: count() })
+    .select({
+      lastUpdatedAt: max(orders.updatedAt),
+      total: count(),
+      newOrders: sql<number>`count(*) filter (where ${orders.status} = 'RECEIVED')`.mapWith(Number),
+    })
     .from(orders)
     .where(eq(orders.tenantId, session.tenantId));
-
-  /* Pedidos novos (aguardando aceite na cozinha): contador do menu lateral. */
-  const [fresh] = await db
-    .select({ total: count() })
-    .from(orders)
-    .where(and(eq(orders.tenantId, session.tenantId), eq(orders.status, "RECEIVED")));
 
   /* Atendimentos humanos pedidos pelo bot do WhatsApp (bot pausado e ainda vigente). */
   const [handoffs] = await db
@@ -34,7 +33,7 @@ export async function GET() {
   return NextResponse.json(
     {
       humanHandoffs: handoffs?.total ?? 0,
-      newOrders: fresh?.total ?? 0,
+      newOrders: row?.newOrders ?? 0,
       lastUpdatedAt: row?.lastUpdatedAt ? row.lastUpdatedAt.toISOString() : null,
       total: row?.total ?? 0,
     },

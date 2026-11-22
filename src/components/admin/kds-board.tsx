@@ -53,7 +53,7 @@ const COLUMNS: Column[] = [
   { id: "dispatch", title: "Em Rota / Pronto", statuses: ["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"], accent: "border-t-violet-500", badge: "bg-violet-100 text-violet-800", icon: Bike, emptyText: "Nenhum pedido em rota ou pronto" },
 ];
 
-type OrdersResponse = { orders: AdminOrderView[]; serverTime: string };
+type OrdersResponse = { orders: AdminOrderView[]; serverTime: string; humanHandoffs?: number };
 
 export function KdsBoard({
   initialOrders,
@@ -142,7 +142,7 @@ export function KdsBoard({
 
   const refresh = useCallback(async () => {
     try {
-      const response = await fetch("/api/admin/orders", { cache: "no-store" });
+      const response = await fetch("/api/admin/orders/poll", { cache: "no-store" });
       if (response.status === 401 || response.status === 403) {
         window.location.href = "/admin/login";
         return;
@@ -165,17 +165,10 @@ export function KdsBoard({
       if (fresh.length > 0 && soundOnRef.current) beep();
 
       // Aviso de atendimento humano pendente (bot escalou): contador no botão e o mesmo sininho quando aumenta.
-      try {
-        const ping = await fetch("/api/admin/orders/ping", { cache: "no-store" });
-        if (ping.ok) {
-          const { humanHandoffs = 0 } = (await ping.json()) as { humanHandoffs?: number };
-          if (humanHandoffs > handoffsRef.current && soundOnRef.current) beep();
-          handoffsRef.current = humanHandoffs;
-          setHandoffs(humanHandoffs);
-        }
-      } catch {
-        /* o aviso é complementar: falha aqui não derruba o painel */
-      }
+      const humanHandoffs = data.humanHandoffs ?? 0;
+      if (humanHandoffs > handoffsRef.current && soundOnRef.current) beep();
+      handoffsRef.current = humanHandoffs;
+      setHandoffs(humanHandoffs);
     } catch {
       setOnline(false);
     }

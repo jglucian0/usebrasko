@@ -6,7 +6,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { loginSchema } from "@/core/schemas/admin";
-import { clearAdminSessionCookie, setAdminSessionCookie } from "@/infra/auth/session";
+import { invalidateAdminActiveCache } from "@/infra/auth/active-session";
+import { clearAdminSessionCookie, getAdminSession, setAdminSessionCookie } from "@/infra/auth/session";
 import { db } from "@/infra/db";
 import { adminUsers } from "@/infra/db/schema";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
@@ -51,7 +52,14 @@ export async function loginAdmin(
   if (!ref) return failure("Loja não encontrada.");
 
   const [user] = await db
-    .select()
+    .select({
+      id: adminUsers.id,
+      tenantId: adminUsers.tenantId,
+      name: adminUsers.name,
+      role: adminUsers.role,
+      isActive: adminUsers.isActive,
+      passwordHash: adminUsers.passwordHash,
+    })
     .from(adminUsers)
     .where(and(eq(adminUsers.tenantId, ref.id), eq(adminUsers.email, parsed.data.email)))
     .limit(1);
@@ -71,6 +79,8 @@ export async function loginAdmin(
 }
 
 export async function logoutAdmin(): Promise<void> {
+  const session = await getAdminSession();
+  if (session) invalidateAdminActiveCache(session.tenantId, session.userId);
   await clearAdminSessionCookie();
   redirect("/admin/login");
 }

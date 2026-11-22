@@ -1,0 +1,88 @@
+import { eq } from "drizzle-orm";
+import { unstable_cache } from "next/cache";
+
+import type { CatalogDeliveryZone } from "@/core/schemas/product";
+import type { OpeningHours } from "@/core/store/opening-hours";
+import { db } from "@/infra/db";
+import { loadCatalog, loadDeliveryZones, type CatalogCategoryWithStatus } from "@/infra/db/queries";
+import { tenants } from "@/infra/db/schema";
+import { loadStoreSettings } from "@/infra/db/store-settings";
+
+import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
+
+/**
+ * Leituras públicas de alta leitura e baixa escrita. Cada uma tem sua tag: o painel admin chama
+ * `revalidateStoreCache(...)` ao alterar o dado, e o TTL é só a rede de segurança.
+ * Pedidos (checkout) NÃO usam estas leituras: validam horário, preço e frete direto no banco.
+ */
+
+export type CachedTenant = {
+  id: string;
+  name: string;
+  slug: string;
+  phoneWhatsapp: string | null;
+  logoUrl: string | null;
+  primaryColor: string;
+  minOrderCents: number;
+};
+
+export type CachedStoreConfig = {
+  tenant: CachedTenant;
+  settings: {
+    openingHours: OpeningHours;
+    isOpenOverride: boolean | null;
+    estimatedDeliveryMinutes: number;
+  };
+};
+
+/** Categorias, produtos, preços, disponibilidade e grupos de adicionais. */
+export function getCachedMenu(tenantId: string): Promise<CatalogCategoryWithStatus[]> {
+  return unstable_cache(() => loadCatalog(tenantId), ["store-menu", tenantId], {
+    tags: [CACHE_TAGS.menu],
+    revalidate: CACHE_TTL_SECONDS.menu,
+  })();
+}
+
+/** Dados da loja + horários, override aberto/fechado e tempo médio (o status é calculado a cada visita). */
+export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfig | null> {
+  return unstable_cache(
+    async (): Promise<CachedStoreConfig | null> => {
+      const [tenant] = await db
+        .select({
+          id: tenants.id,
+          name: tenants.name,
+          slug: tenants.slug,
+          phoneWhatsapp: tenants.phoneWhatsapp,
+          logoUrl: tenants.logoUrl,
+          primaryColor: tenants.primaryColor,
+          minOrderCents: tenants.minOrderCents,
+        })
+        .from(tenants)
+        .where(eq(tenants.id, tenantId))
+        .limit(1);
+      if (!tenant) return null;
+
+      const settings = await loadStoreSettings(tenantId);
+      if (!settings) return null;
+
+      return {
+        tenant,
+        settings: {
+          openingHours: settings.openingHours,
+          isOpenOverride: settings.isOpenOverride,
+          estimatedDeliveryMinutes: settings.estimatedDeliveryMinutes,
+        },
+      };
+    },
+    ["store-config", tenantId],
+    { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.storeConfig },
+  )();
+}
+
+/** Zonas de entrega (área de cobertura). */
+export function getCachedDeliveryZones(tenantId: string): Promise<CatalogDeliveryZone[]> {
+  return unstable_cache(() => loadDeliveryZones(tenantId), ["delivery-zones", tenantId], {
+    tags: [CACHE_TAGS.deliveryRules],
+    revalidate: CACHE_TTL_SECONDS.deliveryRules,
+  })();
+}

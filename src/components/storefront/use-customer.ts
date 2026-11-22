@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { CUSTOMER_PREFILL_KEY } from "./cart-storage";
+import { customerNameClient } from "./customer-name-client";
 
 export const CUSTOMER_CHANGE_EVENT = "pb:customer-change";
 
@@ -24,6 +25,8 @@ export function saveCustomer(patch: Stored): void {
   } catch {
     /* armazenamento indisponível: a sessão segue só pelo cookie */
   }
+  /* Login/cadastro/logout mudam a sessão: o próximo /api/auth/me deve ignorar o cache HTTP. */
+  customerNameClient.invalidate();
   window.dispatchEvent(new Event(CUSTOMER_CHANGE_EVENT));
 }
 
@@ -77,12 +80,12 @@ export function useCustomerFirstName(): string | null {
     sync();
     /* O nome guardado no navegador pode ter sobrado de uma sessão que expirou/foi encerrada: o servidor é quem manda. */
     let alive = true;
-    fetch("/api/auth/me", { cache: "no-store" })
-      .then((res) => (res.ok ? (res.json() as Promise<{ name: string | null }>) : null))
-      .then((data) => {
-        if (!alive || !data) return;
-        if (data.name) {
-          if (!read().name) saveCustomer({ name: data.name });
+    customerNameClient
+      .get()
+      .then((serverName) => {
+        if (!alive || serverName === undefined) return;
+        if (serverName) {
+          if (!read().name) saveCustomer({ name: serverName });
         } else if (read().name || read().phone) {
           try {
             window.localStorage.removeItem(CUSTOMER_PREFILL_KEY);
@@ -91,8 +94,7 @@ export function useCustomerFirstName(): string | null {
           }
           sync();
         }
-      })
-      .catch(() => undefined);
+      });
     window.addEventListener(CUSTOMER_CHANGE_EVENT, sync);
     window.addEventListener("storage", sync);
     return () => {

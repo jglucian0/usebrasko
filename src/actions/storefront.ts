@@ -1,7 +1,6 @@
 "use server";
 
 import { and, desc, eq, inArray, max } from "drizzle-orm";
-import { unstable_cache } from "next/cache";
 import { headers } from "next/headers";
 import { after } from "next/server";
 
@@ -43,6 +42,7 @@ import {
 import { loadStoreSettings } from "@/infra/db/store-settings";
 import { recordTimelineEvent } from "@/infra/db/timeline";
 import { getTenantRef } from "@/infra/tenant/resolve";
+import { getCachedDeliveryZones, getCachedMenu, getCachedStoreConfig } from "@/lib/cache/store-cache";
 
 import { failure, fromZod, success, type ActionFailure, type ActionResult } from "./result";
 
@@ -112,58 +112,34 @@ export type CustomerOrdersData = {
 };
 
 /* ------------------------------------------------------------------ */
-/* Leitura cacheada do cardápio (revalidateTag('menu'))                */
+/* Leitura pública cacheada (menu / store-config / delivery-rules)     */
 /* ------------------------------------------------------------------ */
-
-async function loadStorefront(tenantId: string) {
-  const [tenant] = await db
-    .select({
-      id: tenants.id,
-      name: tenants.name,
-      slug: tenants.slug,
-      phoneWhatsapp: tenants.phoneWhatsapp,
-      logoUrl: tenants.logoUrl,
-      primaryColor: tenants.primaryColor,
-      minOrderCents: tenants.minOrderCents,
-    })
-    .from(tenants)
-    .where(eq(tenants.id, tenantId))
-    .limit(1);
-
-  if (!tenant) return null;
-
-  const [categories, zones] = await Promise.all([loadCatalog(tenantId), loadDeliveryZones(tenantId)]);
-
-  return { tenant, categories, zones };
-}
 
 export async function getStorefrontData(): Promise<StorefrontData | null> {
   const ref = await getTenantRef();
   if (!ref) return null;
 
-  const cached = await unstable_cache(() => loadStorefront(ref.id), ["storefront", ref.id], {
-    tags: ["menu"],
-  })();
+  const [categories, config, zones] = await Promise.all([
+    getCachedMenu(ref.id),
+    getCachedStoreConfig(ref.id),
+    getCachedDeliveryZones(ref.id),
+  ]);
+  if (!config) return null;
 
-  if (!cached) return null;
-
-  // Configurações da loja são lidas frescas (1 linha): o switch do admin reflete na hora.
-  const settings = await loadStoreSettings(ref.id);
-  if (!settings) return null;
-
+  // O status aberto/fechado depende da hora atual: só os insumos são cacheados, o cálculo é a cada visita.
   const store = getStoreStatus({
-    openingHours: settings.openingHours,
-    isOpenOverride: settings.isOpenOverride,
+    openingHours: config.settings.openingHours,
+    isOpenOverride: config.settings.isOpenOverride,
   });
 
   return {
-    ...cached,
     tenant: {
-      ...cached.tenant,
-      openingHours: settings.openingHours,
-      estimatedDeliveryMinutes: settings.estimatedDeliveryMinutes,
+      ...config.tenant,
+      openingHours: config.settings.openingHours,
+      estimatedDeliveryMinutes: config.settings.estimatedDeliveryMinutes,
     },
-    categories: cached.categories,
+    categories,
+    zones,
     store,
   };
 }
@@ -454,7 +430,19 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
 
 async function loadCustomerOrders(tenantId: string, customerId: string): Promise<CustomerOrderView[]> {
   const orderRows = await db
-    .select()
+    .select({
+      id: orders.id,
+      orderNumber: orders.orderNumber,
+      status: orders.status,
+      deliveryType: orders.deliveryType,
+      paymentMethod: orders.paymentMethod,
+      subtotalCents: orders.subtotalCents,
+      deliveryFeeCents: orders.deliveryFeeCents,
+      totalCents: orders.totalCents,
+      cancelReason: orders.cancelReason,
+      createdAt: orders.createdAt,
+      addressSnapshot: orders.addressSnapshot,
+    })
     .from(orders)
     .where(and(eq(orders.tenantId, tenantId), eq(orders.customerId, customerId)))
     .orderBy(desc(orders.createdAt))
@@ -463,7 +451,15 @@ async function loadCustomerOrders(tenantId: string, customerId: string): Promise
   if (orderRows.length === 0) return [];
 
   const itemRows = await db
-    .select()
+    .select({
+      orderId: orderItems.orderId,
+      productId: orderItems.productId,
+      productNameSnapshot: orderItems.productNameSnapshot,
+      quantity: orderItems.quantity,
+      unitPriceCentsSnapshot: orderItems.unitPriceCentsSnapshot,
+      totalItemCents: orderItems.totalItemCents,
+      addonsSnapshot: orderItems.addonsSnapshot,
+    })
     .from(orderItems)
     .where(
       and(

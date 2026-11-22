@@ -105,6 +105,6 @@ export async function POST(request: Request) {
 
   return NextResponse.json(
     { status: "verified", needsRegistration: !isProfileComplete(customer), name: customer.name, phone: customer.phone },
-    { headers: { "Cache-Control": "no-store" } },
+    { headers: { "Cache-Control": "no-store", "Clear-Site-Data": '"cache"' } },
   );
 }

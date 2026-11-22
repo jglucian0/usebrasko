@@ -64,15 +64,41 @@ export function startOfStoreDay(now: Date = new Date()): Date {
 }
 
 /** Pedidos em andamento + concluídos/cancelados hoje (para o KDS e o endpoint de polling). */
-export async function loadAdminOrders(tenantId: string): Promise<AdminOrderView[]> {
+export async function loadAdminOrders(
+  tenantId: string,
+  options: { sweep?: boolean } = {},
+): Promise<AdminOrderView[]> {
   const since = startOfStoreDay();
 
-  /* Limpeza oportunista: pedidos online sem pagamento há mais de 30 min são cancelados. */
-  await expireAbandonedOrders({ tenantId }).catch(() => undefined);
+  /* Limpeza oportunista: pedidos online sem pagamento há mais de 30 min são cancelados.
+     O polling do KDS desliga (a varredura dele já é limitada a 1 a cada 2 min). */
+  if (options.sweep !== false) await expireAbandonedOrders({ tenantId }).catch(() => undefined);
 
   const rows = await db
     .select({
-      order: orders,
+      order: {
+        id: orders.id,
+        customerId: orders.customerId,
+        orderNumber: orders.orderNumber,
+        status: orders.status,
+        deliveryType: orders.deliveryType,
+        paymentMethod: orders.paymentMethod,
+        changeForCents: orders.changeForCents,
+        subtotalCents: orders.subtotalCents,
+        discountCents: orders.discountCents,
+        deliveryFeeCents: orders.deliveryFeeCents,
+        totalCents: orders.totalCents,
+        notes: orders.notes,
+        documentNumber: orders.documentNumber,
+        cancelReason: orders.cancelReason,
+        financialAlertType: orders.financialAlertType,
+        saiposCancelStatus: orders.saiposCancelStatus,
+        reconciledAt: orders.reconciledAt,
+        reconciledBy: orders.reconciledBy,
+        addressSnapshot: orders.addressSnapshot,
+        createdAt: orders.createdAt,
+        updatedAt: orders.updatedAt,
+      },
       customerName: customers.name,
       customerPhone: customers.phone,
     })
@@ -95,7 +121,14 @@ export async function loadAdminOrders(tenantId: string): Promise<AdminOrderView[
   if (rows.length === 0) return [];
 
   const itemRows = await db
-    .select()
+    .select({
+      orderId: orderItems.orderId,
+      productId: orderItems.productId,
+      productNameSnapshot: orderItems.productNameSnapshot,
+      quantity: orderItems.quantity,
+      totalItemCents: orderItems.totalItemCents,
+      addonsSnapshot: orderItems.addonsSnapshot,
+    })
     .from(orderItems)
     .where(
       and(
@@ -131,8 +164,14 @@ export async function loadAdminOrders(tenantId: string): Promise<AdminOrderView[
         notInArray(orders.status, ["CANCELED"]),
       ),
     );
+  const historyByCustomer = new Map<string, number[]>();
+  for (const h of history) {
+    const times = historyByCustomer.get(h.customerId) ?? [];
+    times.push(h.createdAt.getTime());
+    historyByCustomer.set(h.customerId, times);
+  }
   const orderNumberOf = (customerId: string, createdAt: Date) =>
-    Math.max(1, history.filter((h) => h.customerId === customerId && h.createdAt <= createdAt).length);
+    Math.max(1, (historyByCustomer.get(customerId) ?? []).filter((t) => t <= createdAt.getTime()).length);
 
   return rows.map(({ order: o, customerName, customerPhone }) => ({
     customerOrderNumber: orderNumberOf(o.customerId, o.createdAt),

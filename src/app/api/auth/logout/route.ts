@@ -7,5 +7,5 @@ export const dynamic = "force-dynamic";
 /** Revoga a sessão no banco e apaga o cookie. */
 export async function POST() {
   await revokeCurrentSession();
-  return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store", "Clear-Site-Data": '"cache"' } });
 }

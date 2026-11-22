@@ -16,10 +16,11 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { cancelCustomerOrder, updateCustomerName, type CustomerOrdersData, type CustomerOrderView } from "@/actions/storefront";
 import { isTerminalStatus } from "@/core/orders/state-machine";
+import { applyLiveStatuses, hasLiveChange, type LiveOrderStatus } from "./live-orders";
 import type { OrderStatus } from "@/core/schemas/common";
 import type { CatalogCategory, CatalogDeliveryZone } from "@/core/schemas/product";
 import { cn, formatCents, formatDateTime, formatPhone, whatsappLink } from "@/lib/utils";
@@ -653,7 +654,7 @@ export function OrdersView({
   tenantId,
   customerName,
   customerPhone,
-  orders,
+  orders: serverOrders,
   categories,
   zones,
   whatsapp,
@@ -676,6 +677,15 @@ export function OrdersView({
   const [reorderedId, setReorderedId] = useState<string | null>(null);
   const [loggingOut, startLogout] = useTransition();
   const [savedAddress, setSavedAddress] = useState<SavedAddress | null>(null);
+
+  /* Status ao vivo (polling JSON leve) sobrepostos aos pedidos que vieram do servidor. */
+  const [live, setLive] = useState<LiveOrderStatus[]>([]);
+  const orders = useMemo(() => applyLiveStatuses(serverOrders, live), [serverOrders, live]);
+  const serverOrdersRef = useRef(serverOrders);
+  useEffect(() => {
+    serverOrdersRef.current = serverOrders;
+    setLive((prev) => (prev.length ? [] : prev));
+  }, [serverOrders]);
 
   const catalog = useMemo(() => categories.flatMap((c) => c.products), [categories]);
   const active = orders.filter((o) => !isTerminalStatus(o.status));
@@ -765,17 +775,31 @@ export function OrdersView({
     }
   }, [tenantId]);
 
-  // Acompanhamento ao vivo: atualiza a cada 15s apenas com a aba visível.
+  // Acompanhamento ao vivo: consulta o endpoint leve a cada 15s, apenas com a aba visível.
   useEffect(() => {
     if (!hasActive) return;
 
-    const refreshIfVisible = () => {
-      if (document.visibilityState === "visible") router.refresh();
+    let alive = true;
+    const refreshIfVisible = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/api/orders/live", { cache: "no-store" });
+        if (res.status === 401) return router.refresh(); // sessão acabou: o servidor decide a tela
+        if (!res.ok) return;
+        const data = (await res.json()) as { orders: LiveOrderStatus[] };
+        if (!alive) return;
+        setLive(data.orders);
+        /* Mudou o status: busca o resto (milhas, ETA etc.) uma vez, só quando algo mudou. */
+        if (hasLiveChange(serverOrdersRef.current, data.orders)) router.refresh();
+      } catch {
+        /* sem rede: tenta de novo no próximo ciclo */
+      }
     };
 
     const interval = window.setInterval(refreshIfVisible, POLL_INTERVAL_MS);
     document.addEventListener("visibilitychange", refreshIfVisible);
     return () => {
+      alive = false;
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", refreshIfVisible);
     };
