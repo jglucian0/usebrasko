@@ -10,7 +10,7 @@ beforeEach(() => revalidateTag.mockClear());
 describe("cache-tags", () => {
   it("expõe as tags e TTLs combinados", () => {
     expect(CACHE_TAGS).toEqual({ menu: "menu", storeConfig: "store-config", deliveryRules: "delivery-rules" });
-    expect(CACHE_TTL_SECONDS).toEqual({ menu: 300, storeConfig: 120, deliveryRules: 3600 });
+    expect(CACHE_TTL_SECONDS).toEqual({ menu: 14_400, storeConfig: 14_400, deliveryRules: 43_200, operatingSchedule: 86_400 });
   });
 
   it("revalida cada tag informada uma única vez", () => {

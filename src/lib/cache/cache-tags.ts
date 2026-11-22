@@ -9,11 +9,17 @@ export const CACHE_TAGS = {
 
 export type CacheTag = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS];
 
-/** Rede de segurança: mesmo sem invalidação, o dado expira neste prazo. */
+/**
+ * Rede de segurança: mesmo sem invalidação, o dado expira neste prazo. Com a invalidação por tag funcionando, o
+ * prazo só decide quantas vezes por dia um acesso reabre o Neon (cada reabertura fora do expediente custa ~5 min
+ * de compute), por isso é longo.
+ */
 export const CACHE_TTL_SECONDS = {
-  menu: 300,
-  storeConfig: 120,
-  deliveryRules: 3600,
+  menu: 14_400,
+  storeConfig: 14_400,
+  deliveryRules: 43_200,
+  /** Horário de funcionamento lido pelos crons/health: 1 consulta por dia no máximo. */
+  operatingSchedule: 86_400,
 } as const;
 
 /** Invalida as tags (sem repetir). Nunca lança: a mutação já foi gravada e o TTL cobre uma falha. */

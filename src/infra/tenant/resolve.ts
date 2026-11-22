@@ -37,7 +37,7 @@ export async function getTenantRef(): Promise<TenantRef | null> {
       return bySlug ?? null;
     },
     ["tenant-ref", host, slug],
-    { tags: ["tenant"], revalidate: 3600 },
+    { tags: ["tenant"], revalidate: 86_400 },
   );
 
   return load();

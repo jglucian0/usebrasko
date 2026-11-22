@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/infra/db";
 import { funnelEvents, type FunnelEventType } from "@/infra/db/schema";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
-import { getTenantId } from "@/infra/whatsapp/shared";
+import { getTenantRef } from "@/infra/tenant/resolve";
+import { isJobWithinOperatingWindow } from "@/lib/cron/guard";
 import { ATTRIBUTION_COOKIE, sanitizeAttribution } from "@/lib/attribution";
 
 export const dynamic = "force-dynamic";
@@ -25,10 +26,13 @@ export async function POST(request: Request) {
     if (!event || !visitorId) return done();
     const productId = typeof body?.productId === "string" && UUID.test(body.productId) ? body.productId : null;
 
+    /* Fora do expediente não vale acordar o Neon só para contar visita. */
+    if (!(await isJobWithinOperatingWindow("track"))) return done();
+
     const limit = await checkRateLimit({ identifier: getClientIp(request.headers), route: "track", limit: 240, windowSeconds: 600 });
     if (!limit.allowed) return done();
 
-    const tenantId = await getTenantId();
+    const tenantId = (await getTenantRef())?.id; // cacheado: não consulta o banco
     if (!tenantId) return done();
 
     let source: string | null = null;

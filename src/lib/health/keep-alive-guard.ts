@@ -14,7 +14,7 @@ const CLOSING_HOUR_EXCLUSIVE = 1;
 
 const hourFormatter = new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, hour: "numeric", hourCycle: "h23" });
 
-function isProduction(env: Readonly<Record<string, string | undefined>>): boolean {
+export function isProduction(env: Readonly<Record<string, string | undefined>>): boolean {
   return env.VERCEL_ENV === "production" || env.NODE_ENV === "production";
 }
 

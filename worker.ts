@@ -2,24 +2,18 @@
 // @ts-expect-error: gerado por `opennextjs-cloudflare build`
 import openNext from "./.open-next/worker.js";
 
+import { CRON_JOBS } from "./src/lib/cron/jobs";
+
 // @ts-expect-error: gerado por `opennextjs-cloudflare build`
 export { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from "./.open-next/worker.js";
 
 type Env = { CRON_SECRET?: string; APP_URL?: string; [key: string]: unknown };
 
-const JOBS: Record<string, string[]> = {
-  "*/5 * * * *": ["/api/cron/whatsapp-followups"],
-  "* * * * *": ["/api/cron/saipos-retry"],
-  "0 8 * * *": ["/api/cron/expire-orders"],
-  // Mantém o Neon acordado (a rota só acessa o banco em produção, 17:00–00:59 BRT; fora disso responde "skipped").
-  "*/4 * * * *": ["/api/health"],
-};
-
 export default {
   fetch: (request: Request, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) => openNext.fetch(request, env, ctx),
 
   async scheduled(controller: { cron: string }, env: Env, ctx: { waitUntil(p: Promise<unknown>): void }) {
-    const paths = JOBS[controller.cron] ?? [];
+    const paths = CRON_JOBS[controller.cron] ?? [];
     const base = env.APP_URL;
     if (!base || !env.CRON_SECRET) {
       console.error("[cron] APP_URL ou CRON_SECRET ausente");
@@ -28,7 +22,10 @@ export default {
     for (const path of paths) {
       ctx.waitUntil(
         fetch(new URL(path, base), { headers: { authorization: `Bearer ${env.CRON_SECRET}` } })
-          .then((res) => console.log(`[cron] ${path} -> ${res.status}`))
+          // Só loga falha: execução normal não gera log (poupa ingestão na Cloudflare).
+          .then((res) => {
+            if (!res.ok) console.error(`[cron] ${path} -> ${res.status}`);
+          })
           .catch((error) => console.error(`[cron] ${path} falhou`, String(error))),
       );
     }

@@ -55,10 +55,10 @@
 	// Substitui os crons da Vercel (worker.ts chama /api/cron/* com CRON_SECRET; defina APP_URL como var)
 	"triggers": {
 		"crons": [
-			"* * * * *",
-			"*/5 * * * *",
-			"*/4 * * * *",
-			"0 8 * * *"
+			"*/2 18-23,0-6 * * *",
+			"*/5 13-23,0-6 * * *",
+			"*/4 18-23,0-6 * * *",
+			"0 2 * * *"
 		]
 	}
 }

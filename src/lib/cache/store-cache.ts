@@ -8,6 +8,8 @@ import { loadCatalog, loadDeliveryZones, type CatalogCategoryWithStatus } from "
 import { tenants } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 
+import type { OperatingSchedule } from "@/lib/cron/operating-window";
+
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
 
 /**
@@ -76,6 +78,18 @@ export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfi
     },
     ["store-config", tenantId],
     { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.storeConfig },
+  )();
+}
+
+/** Horário de funcionamento + override, para os crons/health decidirem se o Neon precisa ficar acordado. */
+export function getCachedOperatingSchedule(tenantId: string): Promise<OperatingSchedule | null> {
+  return unstable_cache(
+    async (): Promise<OperatingSchedule | null> => {
+      const settings = await loadStoreSettings(tenantId);
+      return settings ? { openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride } : null;
+    },
+    ["operating-schedule", tenantId],
+    { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.operatingSchedule },
   )();
 }
 

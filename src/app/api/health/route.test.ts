@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const query = vi.hoisted(() => vi.fn());
 vi.mock("@neondatabase/serverless", () => ({ neon: () => query }));
+vi.mock("@/infra/tenant/resolve", () => ({ getTenantRef: async () => null })); // sem tenant: vale a janela fixa
+vi.mock("@/lib/cache/store-cache", () => ({ getCachedOperatingSchedule: async () => null }));
 
 import { GET } from "./route";
 

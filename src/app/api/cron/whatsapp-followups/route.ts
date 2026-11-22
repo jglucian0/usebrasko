@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { OUTSIDE_HOURS_BODY } from "@/lib/cron/business-hours";
+import { isJobWithinOperatingWindow } from "@/lib/cron/guard";
 import { runPaymentRecovery } from "@/infra/marketing/payment-recovery";
 import { runWinbackCampaign } from "@/infra/marketing/campaigns";
 import { dispatchDueFollowups } from "@/infra/whatsapp/followups";
@@ -20,7 +22,7 @@ function authorized(header: string | null, secret: string): boolean {
 }
 
 /**
- * Envia os retornos agendados (cliente que falou com a loja fechada) e roda a campanha de resgate. Chamar a cada ~5 min com
+ * Envia os retornos agendados (cliente que falou com a loja fechada) e roda a campanha de resgate. Só roda no horário de funcionamento da loja (+1h30). Chamar a cada ~5 min com
  * `Authorization: Bearer ${CRON_SECRET}`. Sem CRON_SECRET a rota fica desligada.
  */
 export async function GET(request: NextRequest) {
@@ -28,6 +30,7 @@ export async function GET(request: NextRequest) {
   if (!secret || !authorized(request.headers.get("authorization"), secret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  if (!(await isJobWithinOperatingWindow("whatsappFollowups"))) return NextResponse.json(OUTSIDE_HOURS_BODY);
   // Primeiro, atendimentos que ficaram sem resposta por falha momentânea (reenvio silencioso).
   const retried = await retryStalledInbox().catch(() => 0);
   const summary = await dispatchDueFollowups();
