@@ -13,6 +13,8 @@ export type AdminSession = {
   tenantId: string;
   name: string;
   role: AdminRole;
+  /** Versão da sessão (admin_users.token_version) no momento do login; ausente em token antigo = 0. */
+  tokenVersion?: number;
 };
 
 /** Papéis operacionais autorizados a entrar em /admin e /api/admin. */
@@ -61,7 +63,7 @@ export function signAdminToken(session: AdminSession): Promise<string> {
   return sign(
     "admin",
     session.userId,
-    { tenantId: session.tenantId, name: session.name, role: session.role },
+    { tenantId: session.tenantId, name: session.name, role: session.role, tv: session.tokenVersion ?? 0 },
     ADMIN_TTL_SECONDS,
   );
 }
@@ -81,6 +83,7 @@ export async function verifyAdminToken(token: string | undefined): Promise<Admin
     tenantId: payload.tenantId,
     name: payload.name,
     role: payload.role,
+    tokenVersion: typeof payload.tv === "number" ? payload.tv : 0,
   };
 }
 

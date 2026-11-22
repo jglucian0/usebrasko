@@ -34,6 +34,7 @@ const MIGRATIONS = [
   "order-ratings",
   "marketing-ruler",
   "bot-knowledge",
+  "admin-session",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

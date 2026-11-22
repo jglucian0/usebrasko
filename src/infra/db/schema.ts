@@ -170,6 +170,8 @@ export const adminUsers = pgTable(
     role: adminRoleEnum("role").notNull().default("KITCHEN"),
     /** Acesso desativado = não entra nem opera (sessões existentes caem). */
     isActive: boolean("is_active").notNull().default(true),
+    /** Versão da sessão: o JWT carrega este número; incrementar revoga todos os tokens emitidos antes. */
+    tokenVersion: integer("token_version").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

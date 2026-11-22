@@ -6,7 +6,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { loginSchema } from "@/core/schemas/admin";
-import { invalidateAdminActiveCache } from "@/infra/auth/active-session";
+import { invalidateAdminActiveCache, revokeAdminSessions } from "@/infra/auth/active-session";
 import { clearAdminSessionCookie, getAdminSession, setAdminSessionCookie } from "@/infra/auth/session";
 import { db } from "@/infra/db";
 import { adminUsers } from "@/infra/db/schema";
@@ -59,6 +59,7 @@ export async function loginAdmin(
       role: adminUsers.role,
       isActive: adminUsers.isActive,
       passwordHash: adminUsers.passwordHash,
+      tokenVersion: adminUsers.tokenVersion,
     })
     .from(adminUsers)
     .where(and(eq(adminUsers.tenantId, ref.id), eq(adminUsers.email, parsed.data.email)))
@@ -73,6 +74,7 @@ export async function loginAdmin(
     tenantId: user.tenantId,
     name: user.name,
     role: user.role,
+    tokenVersion: user.tokenVersion,
   });
 
   return { redirectTo: "/admin" };
@@ -80,7 +82,7 @@ export async function loginAdmin(
 
 export async function logoutAdmin(): Promise<void> {
   const session = await getAdminSession();
-  if (session) invalidateAdminActiveCache(session.tenantId, session.userId);
+  if (session) await revokeAdminSessions(session.tenantId, session.userId).catch(() => invalidateAdminActiveCache(session.tenantId, session.userId));
   await clearAdminSessionCookie();
   redirect("/admin/login");
 }

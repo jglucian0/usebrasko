@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { db } from "@/infra/db";
 import { adminUsers } from "@/infra/db/schema";
@@ -8,7 +8,8 @@ import { getAdminSession, type AdminSession } from "./session";
 
 /** Quanto tempo (no máximo) um operador desativado ainda passa pela checagem no isolate. */
 const ACTIVE_TTL_MS = 30_000;
-const activeCache = createTtlCache<boolean>({ ttlMs: ACTIVE_TTL_MS });
+/** Versão da sessão do usuário; null = inativo/inexistente. */
+const activeCache = createTtlCache<number | null>({ ttlMs: ACTIVE_TTL_MS });
 
 const cacheKey = (tenantId: string, userId: string) => `${tenantId}:${userId}`;
 
@@ -29,10 +30,10 @@ export async function getActiveAdminSession(): Promise<AdminSession | null> {
   if (!session) return null;
 
   const key = cacheKey(session.tenantId, session.userId);
-  let active = activeCache.get(key);
-  if (active === undefined) {
+  let version = activeCache.get(key);
+  if (version === undefined) {
     const [user] = await db
-      .select({ id: adminUsers.id })
+      .select({ id: adminUsers.id, tokenVersion: adminUsers.tokenVersion })
       .from(adminUsers)
       .where(
         and(
@@ -42,8 +43,18 @@ export async function getActiveAdminSession(): Promise<AdminSession | null> {
         ),
       )
       .limit(1);
-    active = !!user;
-    activeCache.set(key, active);
+    version = user ? user.tokenVersion : null;
+    activeCache.set(key, version);
   }
-  return active ? session : null;
+  /* Token de versão antiga (logout/revogação) não vale mais, mesmo dentro dos 12h/8h de validade. */
+  return version !== null && (session.tokenVersion ?? 0) === version ? session : null;
+}
+
+/** Revoga TODAS as sessões do operador (incrementa a versão). Usada no logout. */
+export async function revokeAdminSessions(tenantId: string, userId: string): Promise<void> {
+  await db
+    .update(adminUsers)
+    .set({ tokenVersion: sql`${adminUsers.tokenVersion} + 1` })
+    .where(and(eq(adminUsers.id, userId), eq(adminUsers.tenantId, tenantId)));
+  invalidateAdminActiveCache(tenantId, userId);
 }
