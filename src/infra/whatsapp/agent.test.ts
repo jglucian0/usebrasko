@@ -62,8 +62,11 @@ vi.mock("@/infra/db/store-settings", () => ({
     openingHours: {},
     address: null,
     deliveryRules: {},
+    botMessages: { reopenEnabled: false },
+    botKnowledge: [],
   }),
 }));
+vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: () => undefined }));
 vi.mock("@/infra/db/timeline", () => ({ recordTimelineEvent: async () => undefined }));
 vi.mock("@/lib/saipos", () => ({ sendOrderToSaipos: vi.fn().mockResolvedValue(undefined) }));
 const pix = vi.hoisted(() => ({ fn: vi.fn() }));
@@ -90,6 +93,7 @@ import type { GeminiContent, GeminiRequest } from "./gemini";
 import type { ToolContext } from "./shared";
 import { executeTool, getAvailableMenu, getCustomerContext, resetMenuCache, TOOL_DECLARATIONS } from "./tools";
 import { checkoutUrl } from "./shared";
+import { MENU_BUTTON_BODY } from "./start-flow";
 import type { InboundMessage } from "./webhook";
 
 const PHONE = "5543999999999";
@@ -310,7 +314,7 @@ describe("setDeliveryAndPayment (estado explícito na sessão)", () => {
     ]);
     h.rows.set(whatsappSessions, [cartRow()]);
     const out = await executeTool(ctx(), "setDeliveryAndPayment", { deliveryType: "DELIVERY", addressConfirmed: true });
-    expect(out).toMatchObject({ ok: true, nextStep: "PAYMENT" });
+    expect(out).toMatchObject({ ok: true, nextStep: "CHECKOUT" });
     expect((savedWrite()?.values as { deliveryAddress: { street: string; number: string } }).deliveryAddress).toMatchObject({
       street: "Rua Salva",
       number: "77",
@@ -351,11 +355,12 @@ describe("setDeliveryAndPayment (estado explícito na sessão)", () => {
 });
 
 describe("finalizeOrderAndCheckout (disparado só pelo backend)", () => {
-  it("o fechamento NÃO é tool do modelo", () => {
+  it("o fechamento NÃO é tool do modelo (chat só envia o Cardápio Rápido; carrinho/endereço/pagamento saem do chat)", () => {
     const names = TOOL_DECLARATIONS.map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(["updateCart", "setDeliveryAndPayment", "sendQuickMenu"]));
-    expect(names).not.toContain("finalizeOrderAndCheckout");
-    expect(names).not.toContain("saveDraftOrder");
+    expect(names).toEqual(expect.arrayContaining(["getDraftCart", "sendQuickMenu"]));
+    for (const gone of ["finalizeOrderAndCheckout", "saveDraftOrder", "updateCart", "setDeliveryAndPayment"]) {
+      expect(names).not.toContain(gone);
+    }
   });
 
   const sessionWithDraft = (over: Record<string, unknown> = {}) => {
@@ -373,53 +378,57 @@ describe("finalizeOrderAndCheckout (disparado só pelo backend)", () => {
     h.rows.set(customers, [{ id: "cu1", name: "Maria", phone: "43999999999", email: null, asaasCustomerId: null }]);
   };
 
-  it("Pix: SEM botão e SEM link de pagamento; só o código Pix, sozinho, na 2ª mensagem", async () => {
+  it("fechamento: um único botão 'Ir para pagamento' (página de pagamento), sem código Pix no chat", async () => {
     sessionWithDraft();
-    pix.fn.mockResolvedValue({ pixPayload: "00020126PIXCODE" });
     const c = ctx();
-    const out = await finalizeOrderAndCheckout(c, { paymentMethod: "PIX", documentNumber: "52998224725" });
+    const out = await finalizeOrderAndCheckout(c, { paymentMethod: "PIX" });
     expect(out).toMatchObject({ ok: true, paymentMethod: "PIX", deliveryType: "PICKUP" });
-    expect(JSON.stringify(out)).not.toMatch(/https?:|pagamento/);
-    expect(c.cta).toBeNull(); // nenhum botão ("Abrir pagamento"/"Abrir link de pagamento") nem URL
-    expect(c.afterReply).toHaveLength(1);
-    await c.afterReply[0]();
-    expect(wa.text).toHaveBeenCalledWith(PHONE, "00020126PIXCODE");
+    expect(c.cta?.buttonText).toBe("Ir para pagamento");
+    expect(c.cta?.bodyText).toMatch(/Pedido #\d+ anotado!.*Total/);
+    expect(c.cta?.url).toBe((out as { checkoutUrl: string }).checkoutUrl);
+    expect(c.afterReply).toHaveLength(0);
+    expect(pix.fn).not.toHaveBeenCalled(); // a cobrança é criada na página, não aqui
   });
 
   it("ao finalizar, isola a sessão: sessionStartedAt novo, carrinho vazio, endereço/pagamento limpos, IDLE", async () => {
     sessionWithDraft();
-    pix.fn.mockResolvedValue({ pixPayload: "PIX" });
     const before = Date.now();
-    await finalizeOrderAndCheckout(ctx(), { paymentMethod: "PIX", documentNumber: "52998224725" });
+    await finalizeOrderAndCheckout(ctx(), { paymentMethod: "PIX" });
     const claim = h.writes.find((w) => w.op === "update" && w.table === whatsappSessions && "draftCart" in (w.set as object));
     expect(claim?.set).toMatchObject({ draftCart: [], addressConfirmed: false, paymentMethod: null, state: "IDLE" });
     expect((claim?.set as { sessionStartedAt: Date }).sessionStartedAt.getTime()).toBeGreaterThanOrEqual(before);
   });
 
-  it("usa o paymentMethod gravado na sessão quando não vem argumento", async () => {
+  it("pagamento offline (dinheiro/maquininha) só quando permitido; sem allowOffline cai no online (Pix)", async () => {
     sessionWithDraft({ paymentMethod: "CASH" });
-    const out = await finalizeOrderAndCheckout(ctx(), {});
-    expect(out).toMatchObject({ ok: true, paymentMethod: "CASH" });
+    expect(await finalizeOrderAndCheckout(ctx(), {})).toMatchObject({ ok: true, paymentMethod: "PIX" });
+    sessionWithDraft({ paymentMethod: "CASH" });
+    expect(await finalizeOrderAndCheckout(ctx(), { allowOffline: true })).toMatchObject({
+      ok: true,
+      paymentMethod: "CASH",
+      offline: true,
+    });
   });
 
-  it("sem forma de pagamento não cria pedido", async () => {
+  it("sem forma de pagamento: Pix é o padrão inicial e o cliente troca na página de pagamento", async () => {
     sessionWithDraft();
-    expect(await finalizeOrderAndCheckout(ctx(), {})).toMatchObject({ ok: false });
+    expect(await finalizeOrderAndCheckout(ctx(), {})).toMatchObject({ ok: true, paymentMethod: "PIX" });
   });
 
-  it("Pix sem CPF (cliente sem Asaas) pede o documento e não cria pedido", async () => {
+  it("sem CPF: o documento é pedido na página de pagamento, então o pedido já é criado", async () => {
     sessionWithDraft();
     const out = await finalizeOrderAndCheckout(ctx(), { paymentMethod: "PIX" });
-    expect(out).toMatchObject({ ok: false, needsDocument: true });
+    expect(out).toMatchObject({ ok: true });
+    expect(out).not.toHaveProperty("needsDocument");
     expect(pix.fn).not.toHaveBeenCalled();
   });
 
-  it("Cartão: botão 'Pagar com Cartão' para /pedido/{id}/pagamento?token=... (token ORDER_PAYMENT de 2 h)", async () => {
+  it("Cartão: mesmo botão 'Ir para pagamento' para /pedido/{id}/pagamento?token=... (token ORDER_PAYMENT de 2 h)", async () => {
     sessionWithDraft();
     const c = ctx();
-    const out = await finalizeOrderAndCheckout(c, { paymentMethod: "CREDIT_CARD", documentNumber: "52998224725" });
-    expect(out).toMatchObject({ ok: true });
-    expect(c.cta?.buttonText).toBe("Pagar com Cartão");
+    const out = await finalizeOrderAndCheckout(c, { paymentMethod: "CREDIT_CARD" });
+    expect(out).toMatchObject({ ok: true, paymentMethod: "CREDIT_CARD" });
+    expect(c.cta?.buttonText).toBe("Ir para pagamento");
     const m = c.cta?.url.match(/^https:\/\/app\.test\/pedido\/([0-9a-f-]{36})\/pagamento\?token=([^&]+)$/);
     expect(m).not.toBeNull();
     expect(verifyWhatsAppToken(decodeURIComponent(m![2]))).toEqual({ phone: PHONE, purpose: "ORDER_PAYMENT", orderId: m![1] });
@@ -436,17 +445,6 @@ describe("finalizeOrderAndCheckout (disparado só pelo backend)", () => {
     process.env.NEXT_PUBLIC_APP_URL = "www.passaporteburguer.com.br";
     expect(checkoutUrl(id, PHONE).startsWith(want)).toBe(true);
     expect(checkoutUrl(id, PHONE)).not.toContain("undefined");
-  });
-
-  it("cliente já cadastrado com CPF: Pix usa o CPF salvo, sem pedir documento", async () => {
-    sessionWithDraft();
-    h.rows.set(customers, [
-      { id: "cu1", name: "Maria", phone: "43996098333", email: null, asaasCustomerId: null, documentNumber: "52998224725" },
-    ]);
-    pix.fn.mockResolvedValue({ pixPayload: "PIX" });
-    const out = await finalizeOrderAndCheckout(ctx(), { paymentMethod: "PIX" });
-    expect(out).toMatchObject({ ok: true });
-    expect(pix.fn.mock.calls[0][0].customer.cpfCnpj).toBe("52998224725");
   });
 
   it("sem rascunho não cria pedido", async () => {
@@ -672,7 +670,7 @@ describe("runBotTurn (Gemini mockado)", () => {
     expect(sent).toContain("mais um refri");
   });
 
-  it("system prompt: identidade natural, proibições, sem link e fechamento determinístico", async () => {
+  it("system prompt: identidade natural, proibições, sem link e pedido só pelo Cardápio Rápido", async () => {
     const { d, requests } = deps([modelText("Opa, bem-vindo!")]);
     await runBotTurn(PHONE, [msg()], d);
     const sys = requests[0].systemInstruction;
@@ -680,13 +678,14 @@ describe("runBotTurn (Gemini mockado)", () => {
     expect(sys).not.toContain("https://app.test"); // a IA não conhece nenhuma URL
     expect(sys).toMatch(/1 a 2 frases/i);
     expect(sys).toMatch(/1 emoji/i);
-    expect(sys).toMatch(/NUNCA peça/i);
+    // O chat não monta pedido: itens, endereço, CPF e pagamento ficam no Cardápio Rápido.
+    expect(sys).toMatch(/NÃO anota itens, NÃO pede endereço[^\n]*forma de pagamento pelo chat/);
     expect(sys).toMatch(/NUNCA escreva URL/i);
-    expect(sys).toMatch(/PROIBIDO:[^\n]*Bora pra mais um[^\n]*Bora embarcar nessa[^\n]*Com certeza[^\n]*Fique à vontade/);
-    expect(sys).toMatch(/PROIBIDO mencionar falha técnica[^\n]*deu tilt[^\n]*deu erro/);
-    expect(sys).toMatch(/PROIBIDO adicionar itens, combos/);
+    expect(sys).toMatch(/PROIBIDO:[^\n]*Fique à vontade[^\n]*Bora embarcar nessa/);
+    expect(sys).toMatch(/PROIBIDO mencionar falha técnica[^\n]*deu erro/);
+    expect(sys).toMatch(/NÃO adicione itens, combos/);
     expect(sys).toContain("greetingMode");
-    expect(sys).toContain("addressConfirmed");
+    expect(sys).toContain("PEDIDO SÓ PELO CARDÁPIO RÁPIDO");
   });
 
   it("system prompt: persona humana e regras do Cardápio Rápido (só quando pedem; saudação é só conversa)", async () => {
@@ -697,16 +696,13 @@ describe("runBotTurn (Gemini mockado)", () => {
     expect(sys).toContain("DADOS OPERACIONAIS AGORA");
     expect(sys).toMatch(/Status da loja: /);
     // Saudação / pergunta aberta: nada de botão.
-    expect(sys).toMatch(/Oi[^\n]*Bom dia[^\n]*Tudo bem\?[^\n]*Estão abertos\?/);
-    expect(sys).toMatch(/NÃO chame sendQuickMenu/);
+    expect(sys).toMatch(/Saudação pura[^\n]*NÃO aciona sendQuickMenu/);
     // Quando chamar.
-    expect(sys).toMatch(/manda o cardápio[^\n]*quais lanches tem\?[^\n]*quero escolher[^\n]*me vê as opções/);
+    expect(sys).toMatch(/Cliente quer FAZER o pedido[^\n]*chame sendQuickMenu e, em messageText/);
     expect(sys).toMatch(/messageText/);
-    // Cliente cadastrado e novo.
     // Tom: sem robô, sem bullets em pergunta simples, sem empurrar link.
-    expect(sys).toMatch(/Como posso ajudar\?[^\n]*Para prosseguir[^\n]*Selecione uma opção/);
+    expect(sys).toMatch(/PROIBIDO: "Como posso ajudar\?", "Para prosseguir[^\n]*Selecione uma opção/);
     expect(sys).toMatch(/bullet/i);
-    expect(sys).toMatch(/Bom dia, tudo bem\?[^\n]*tudo ótimo/i);
     expect(sys).not.toContain("Escolhe teu lanche por aqui");
   });
 
@@ -788,46 +784,15 @@ describe("runBotTurn (Gemini mockado)", () => {
       h.rows.set(whatsappSessions, [{ ...base, deliveryAddress: savedAddress, addressConfirmed: true, paymentMethod: "PIX" }]);
     const orderWrites = () => h.writes.filter((w) => w.table === orders);
 
-    it('"Sim no mesmo endereço" + "E vou pagar no Pix" no mesmo turno: o backend fecha o pedido sem nova confirmação', async () => {
-      arrange();
-      pix.fn.mockResolvedValue({ pixPayload: "PIXCOPIAECOLA" });
-      const order: string[] = [];
-      const { d, ctas, sent, requests } = deps([
-        modelCall("setDeliveryAndPayment", { deliveryType: "DELIVERY", addressConfirmed: true, paymentMethod: "PIX" }),
-        modelText("Fechado, só confirmo o pedido aqui, ok?"), // texto da IA é descartado: o fechamento é do backend
-      ]);
-      d.runTool = async (c, name, args) => {
-        const out = await executeTool(c, name, args);
-        ready(); // a sessão agora tem carrinho + endereço confirmado + Pix
-        return out;
-      };
-      d.sendCta = async (_t, body, button, url) => {
-        order.push("cta");
-        ctas.push({ body, button, url });
-      };
-      d.sendText = async (_t, text) => {
-        order.push(`text:${text}`);
-        sent.push(text);
-      };
-      wa.text.mockImplementation(async (_t: string, text: string) => {
-        order.push(`text:${text}`);
-      });
-      const ok = await runBotTurn(PHONE, [msg({ content: "Sim no mesmo endereço" }), msg({ wamid: "w2", content: "E vou pagar no Pix" })], d);
-      expect(ok).toBe(true);
-      expect(requests).toHaveLength(2); // sem 3ª rodada pedindo confirmação
-      expect(pix.fn).toHaveBeenCalledTimes(1);
-      // Pix = EXATAMENTE 2 mensagens de texto: confirmação (sem URL, sem botão) e o código sozinho.
+    it("o chat não fecha pedido: mesmo com carrinho + endereço + Pix na sessão, a IA só responde (o fechamento é pelo Cardápio Rápido)", async () => {
+      ready();
+      const { d, sent, ctas, requests } = deps([modelText("Pra fechar é pelo link do cardápio, tá?")]);
+      expect(await runBotTurn(PHONE, [msg({ content: "Sim no mesmo endereço" }), msg({ wamid: "w2", content: "E vou pagar no Pix" })], d)).toBe(true);
+      expect(requests).toHaveLength(1);
+      expect(orderWrites()).toHaveLength(0);
+      expect(pix.fn).not.toHaveBeenCalled();
       expect(ctas).toHaveLength(0);
-      expect(order).toHaveLength(2);
-      expect(order[1]).toBe("text:PIXCOPIAECOLA");
-      expect(sent[0]).toMatch(/^Pedido #\d+ confirmado! Total R\$\s?41,99\./); // 35,00 + frete
-      expect(sent[0]).not.toContain("só confirmo");
-      expect(sent[0]).not.toMatch(/https?:|\/pedido\/|token=|Abrir/i);
-      expect(sent[0]).not.toContain("PIXCOPIAECOLA");
-      expect(JSON.stringify({ order, ctas })).not.toMatch(/Abrir link de pagamento|Abrir pagamento/);
-      // Sessão isolada para o próximo pedido.
-      const claim = h.writes.find((w) => w.op === "update" && w.table === whatsappSessions && "draftCart" in (w.set as object));
-      expect(claim?.set).toMatchObject({ draftCart: [], addressConfirmed: false, paymentMethod: null, state: "IDLE" });
+      expect(sent).toEqual(["Pra fechar é pelo link do cardápio, tá?"]);
     });
 
     it("faltando o pagamento, nada é fechado", async () => {
@@ -839,25 +804,10 @@ describe("runBotTurn (Gemini mockado)", () => {
       expect(sent).toEqual(["Como vai pagar: Pix, cartão ou na entrega?"]);
     });
 
-    it("fechamento recusado (falta CPF): a IA recebe o motivo e explica, sem criar pedido", async () => {
-      ready();
-      h.rows.set(customers, [{ id: "cu1", name: "João", phone: "43999999999", email: null, asaasCustomerId: null }]);
-      const { d, sent, requests } = deps([modelText("Fechado!"), modelText("Pra gerar o Pix preciso do seu CPF.")]);
-      await runBotTurn(PHONE, [msg({ content: "pix" })], d);
-      expect(requests).toHaveLength(2);
-      expect(JSON.stringify(requests[1].contents.at(-1))).toMatch(/\[SISTEMA\][^]*CPF/);
-      expect(orderWrites()).toHaveLength(0);
-      expect(sent).toEqual(["Pra gerar o Pix preciso do seu CPF."]);
-    });
 
-    it("pagamento na entrega: mensagem determinística sem botão nem código", async () => {
-      h.rows.set(customers, [{ id: "cu1", name: "João", phone: "43999999999", email: null, asaasCustomerId: null }]);
-      h.rows.set(whatsappSessions, [{ ...base, deliveryAddress: null, addressConfirmed: true, paymentMethod: "CASH" }]);
-      const { d, sent, ctas } = deps([modelText("ok")]);
-      await runBotTurn(PHONE, [msg({ content: "dinheiro" })], d);
-      expect(ctas).toHaveLength(0);
-      expect(sent[0]).toMatch(/Pedido #\d+ confirmado!.*Já foi pra chapa! Você paga na retirada\./);
-    });
+
+
+
   });
 
   describe("encerramento do papo", () => {
@@ -881,7 +831,7 @@ describe("runBotTurn (Gemini mockado)", () => {
     });
   });
 
-  it("botão (Cardápio Rápido): o messageText da IA é o corpo do botão, sem mensagem de texto duplicada", async () => {
+  it("botão (Cardápio Rápido): o corpo é sempre o texto padrão da casa; o texto da IA não vira mensagem", async () => {
     const { d, sent, ctas } = deps([
       modelCall("sendQuickMenu", { messageText: "Claro, João! Abre aqui pra escolher seus lanches e adicionais 👇" }),
       modelText("Aqui está o cardápio! Escolha o que quiser."), // 2ª mensagem redundante: NÃO pode sair
@@ -889,7 +839,7 @@ describe("runBotTurn (Gemini mockado)", () => {
     expect(await runBotTurn(PHONE, [msg({ content: "manda o cardápio" })], d)).toBe(true);
     expect(sent).toEqual([]);
     expect(ctas).toHaveLength(1);
-    expect(ctas[0].body).toBe("Claro, João! Abre aqui pra escolher seus lanches e adicionais 👇");
+    expect(ctas[0].body).toBe(MENU_BUTTON_BODY);
     expect(ctas[0].button).toBe("Cardápio Rápido");
     expect(ctas[0].url).toMatch(/^https:\/\/app\.test\/cardapio-rapido\?token=/);
     // O que o cliente recebeu é o que fica no histórico.
@@ -904,7 +854,7 @@ describe("runBotTurn (Gemini mockado)", () => {
     ]);
     expect(await runBotTurn(PHONE, [msg({ content: "quais lanches tem?" })], d)).toBe(true);
     expect(sent).toEqual([]);
-    expect(ctas.map((c) => c.body)).toEqual(["Te mando as opções aqui 👇"]);
+    expect(ctas.map((c) => c.body)).toEqual([MENU_BUTTON_BODY]);
   });
 
   it("botão: messageText com link/Markdown nunca chega ao cliente", async () => {
@@ -913,7 +863,8 @@ describe("runBotTurn (Gemini mockado)", () => {
       modelText("ok"),
     ]);
     await runBotTurn(PHONE, [msg({ content: "me vê as opções" })], d);
-    expect(ctas[0].body).toBe("Abre o cardápio 👇");
+    expect(ctas[0].body).toBe(MENU_BUTTON_BODY);
+    expect(ctas[0].body).not.toMatch(/https?:|\]\(/);
   });
 
   it("botão sem messageText válido: nada de texto fixo; a IA recebe o erro e responde em texto", async () => {
@@ -933,7 +884,7 @@ describe("runBotTurn (Gemini mockado)", () => {
       throw new Error("meta recusou");
     };
     expect(await runBotTurn(PHONE, [msg({ content: "quero escolher" })], d)).toBe(true);
-    expect(sent[0]).toContain("Escolhe aqui 👇");
+    expect(sent[0]).toContain(MENU_BUTTON_BODY);
     expect(sent[0]).toMatch(/cardapio-rapido/);
   });
 

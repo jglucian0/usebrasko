@@ -47,18 +47,18 @@ describe("selectSessionMessages (isolamento por sessionStartedAt)", () => {
 
 describe("máquina de estado: isCheckoutReady / nextStep", () => {
   const cart = [{ productId: "p1", quantity: 1 }];
-  it("só fecha com carrinho + endereço confirmado + pagamento", () => {
+  it("fecha com carrinho + entrega/retirada resolvida: a forma de pagamento é escolhida na página, não no chat", () => {
     expect(isCheckoutReady({ draftCart: cart, addressConfirmed: true, paymentMethod: "PIX" })).toBe(true);
+    expect(isCheckoutReady({ draftCart: cart, addressConfirmed: true, paymentMethod: null })).toBe(true);
     expect(isCheckoutReady({ draftCart: [], addressConfirmed: true, paymentMethod: "PIX" })).toBe(false);
     expect(isCheckoutReady({ draftCart: null, addressConfirmed: true, paymentMethod: "PIX" })).toBe(false);
     expect(isCheckoutReady({ draftCart: cart, addressConfirmed: false, paymentMethod: "PIX" })).toBe(false);
-    expect(isCheckoutReady({ draftCart: cart, addressConfirmed: true, paymentMethod: null })).toBe(false);
   });
 
-  it("nextStep aponta o que falta, na ordem carrinho → entrega → pagamento → checkout", () => {
+  it("nextStep aponta o que falta, na ordem carrinho → entrega → checkout", () => {
     expect(nextStep({ draftCart: [], addressConfirmed: false, paymentMethod: null })).toBe("CART");
     expect(nextStep({ draftCart: cart, addressConfirmed: false, paymentMethod: null })).toBe("DELIVERY");
-    expect(nextStep({ draftCart: cart, addressConfirmed: true, paymentMethod: null })).toBe("PAYMENT");
+    expect(nextStep({ draftCart: cart, addressConfirmed: true, paymentMethod: null })).toBe("CHECKOUT");
     expect(nextStep({ draftCart: cart, addressConfirmed: true, paymentMethod: "CASH" })).toBe("CHECKOUT");
   });
 });
