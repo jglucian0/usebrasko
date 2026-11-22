@@ -53,7 +53,7 @@ const card = {
 };
 
 beforeEach(() => {
-  process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length";
+  process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length-32";
   fake.reset();
   vi.mocked(createPixCharge).mockClear();
   vi.mocked(createCreditCardCharge).mockClear();

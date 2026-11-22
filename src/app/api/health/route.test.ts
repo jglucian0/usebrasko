@@ -39,18 +39,20 @@ describe("GET /api/health", () => {
     expect((await call()).status).toBe(401);
     expect((await call({ auth: "Bearer errado" })).status).toBe(401);
     expect((await call({ query: "?secret=errado" })).status).toBe(401);
+    /* Segredo na URL vaza em logs/proxies: nem o valor correto vale na query. */
+    expect((await call({ query: `?secret=${SECRET}` })).status).toBe(401);
     vi.stubEnv("CRON_SECRET", "");
     expect((await call({ auth: `Bearer ${SECRET}` })).status).toBe(401);
     expect(query).not.toHaveBeenCalled();
   });
 
-  it("dentro da janela: SELECT 1 e status awake (Bearer ou query)", async () => {
-    for (const res of [await call({ auth: `Bearer ${SECRET}` }), await call({ query: `?secret=${SECRET}` })]) {
+  it("dentro da janela: SELECT 1 e status awake (só Bearer)", async () => {
+    for (const res of [await call({ auth: `Bearer ${SECRET}` })]) {
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ status: "awake", latencyMs: expect.any(Number) });
       expect(res.headers.get("cache-control")).toBe("no-store, max-age=0");
     }
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(1);
   });
 
   it("fora da janela: skipped e NÃO abre conexão com o banco", async () => {

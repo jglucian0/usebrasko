@@ -23,7 +23,7 @@ const order = (over: Record<string, unknown> = {}) => [
 ];
 
 beforeEach(() => {
-  process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length";
+  process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length-32";
   process.env.NEXT_PUBLIC_APP_URL = "https://app.test";
   wa.text.mockReset().mockResolvedValue({});
   wa.cta.mockReset().mockResolvedValue({});

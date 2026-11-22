@@ -112,7 +112,7 @@ const msg = (over: Partial<InboundMessage> = {}): InboundMessage => ({
 const ctx = (): ToolContext => ({ phone: PHONE, afterReply: [], cta: null });
 
 beforeEach(() => {
-  process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length";
+  process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length-32";
   process.env.NEXT_PUBLIC_APP_URL = "https://app.test";
   h.rows.clear();
   h.writes.length = 0;

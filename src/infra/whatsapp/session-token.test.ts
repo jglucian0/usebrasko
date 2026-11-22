@@ -4,7 +4,7 @@ import { signWhatsAppToken, verifyWhatsAppToken } from "./session-token";
 
 describe("session-token", () => {
   beforeEach(() => {
-    process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length";
+    process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length-32";
   });
   afterEach(() => vi.useRealTimers());
 
@@ -12,6 +12,11 @@ describe("session-token", () => {
     const t = signWhatsAppToken({ phone: "5543999999999", purpose: "QUICK_MENU" });
     expect(t).not.toContain("5543999999999");
     expect(verifyWhatsAppToken(t)).toEqual({ phone: "5543999999999", purpose: "QUICK_MENU" });
+  });
+
+  it("recusa segredo com menos de 32 caracteres", () => {
+    process.env.WHATSAPP_SESSION_SECRET = "curto-demais-0123456789abcdef";
+    expect(() => signWhatsAppToken({ phone: "5543999999999", purpose: "QUICK_MENU" })).toThrow(/mínimo 32/);
   });
 
   it("preserva orderId", () => {
@@ -51,7 +56,7 @@ describe("session-token", () => {
 
   it("rejeita token assinado com outro segredo", () => {
     const t = signWhatsAppToken({ phone: "5543999999999", purpose: "QUICK_MENU" });
-    process.env.WHATSAPP_SESSION_SECRET = "another-secret-with-enough-len";
+    process.env.WHATSAPP_SESSION_SECRET = "another-secret-with-enough-length-32";
     expect(verifyWhatsAppToken(t)).toBeNull();
   });
 });

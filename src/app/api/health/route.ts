@@ -16,7 +16,7 @@ function bearerToken(request: NextRequest): string | null {
 
 function isAuthorized(request: NextRequest, secret: string | undefined): boolean {
   if (!secret) return false;
-  const received = bearerToken(request) ?? request.nextUrl.searchParams.get("secret");
+  const received = bearerToken(request);
   return tokenMatches(received, secret);
 }
 

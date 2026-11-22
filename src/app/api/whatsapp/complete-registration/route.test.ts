@@ -49,7 +49,7 @@ const form = (over: Record<string, unknown> = {}) => ({
 const written = (table: unknown, op: string) => f.ctx.writes.filter((w) => w.table === table && w.op === op);
 
 beforeEach(() => {
-  process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length";
+  process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length-32";
   process.env.WHATSAPP_BUSINESS_NUMBER = "5543996098333";
   f.ctx.rows.clear();
   f.ctx.writes.length = 0;

@@ -77,7 +77,7 @@ const pickup = { deliveryType: "PICKUP" as const };
 const registered = { id: "c1", name: "João Silva", phone: "43999999999", documentNumber: "52998224725", phoneVerifiedAt: new Date() };
 
 beforeEach(() => {
-  process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length";
+  process.env.WHATSAPP_SESSION_SECRET = "test-secret-with-enough-length-32";
   process.env.WHATSAPP_BUSINESS_NUMBER = "5543996098333";
   h.rows.clear();
   h.writes.length = 0;

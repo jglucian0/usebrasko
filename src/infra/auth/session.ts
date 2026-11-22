@@ -3,9 +3,10 @@ import { cookies } from "next/headers";
 
 import type { AdminRole } from "@/core/schemas/common";
 
-export const ADMIN_COOKIE = "admin_token";
+/** Em produção usa o prefixo __Host- (só HTTPS, sem Domain, path "/"): o cookie não pode ser sobrescrito por subdomínio. */
+export const ADMIN_COOKIE = process.env.NODE_ENV === "production" ? "__Host-admin_token" : "admin_token";
 
-const ADMIN_TTL_SECONDS = 60 * 60 * 12; // 12h
+const ADMIN_TTL_SECONDS = 60 * 60 * 8; // 8h
 
 export type AdminSession = {
   userId: string;

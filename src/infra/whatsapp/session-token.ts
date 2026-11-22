@@ -15,7 +15,7 @@ const PURPOSES: readonly string[] = ["QUICK_MENU", "QUICK_CHECKOUT", "COMPLETE_R
 
 function secret(): string {
   const s = process.env.WHATSAPP_SESSION_SECRET;
-  if (!s || s.length < 16) throw new Error("WHATSAPP_SESSION_SECRET ausente ou curto demais.");
+  if (!s || s.length < 32) throw new Error("WHATSAPP_SESSION_SECRET ausente ou curto demais (mínimo 32).");
   return s;
 }
 

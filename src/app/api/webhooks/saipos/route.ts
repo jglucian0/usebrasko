@@ -114,8 +114,9 @@ export async function POST(request: NextRequest) {
   const payload = body as Record<string, unknown>;
 
   const codStore = pick(payload, ["cod_store"]);
-  if (codStore && process.env.SAIPOS_STORE_ID && codStore !== process.env.SAIPOS_STORE_ID) {
-    return NextResponse.json({ ok: true, updated: 0, reason: "other_store" });
+  /* Com SAIPOS_STORE_ID configurado, evento sem cod_store ou de outra loja não mexe em pedido nosso. */
+  if (process.env.SAIPOS_STORE_ID && codStore !== process.env.SAIPOS_STORE_ID) {
+    return NextResponse.json({ ok: true, updated: 0, reason: codStore ? "other_store" : "missing_store" });
   }
 
   const externalId = pick(payload, ["order_id", "id_order", "orderId", "external_id", "id"]);
