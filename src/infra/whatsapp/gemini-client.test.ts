@@ -263,6 +263,57 @@ describe("reserva gratuita (GEMINI_API_KEY_FALLBACK)", () => {
   });
 });
 
+describe("três chaves: 2 gratuitas e a paga só como último recurso (GEMINI_API_KEY_PAID)", () => {
+  const FREE2 = "chave-free-2";
+  const PAID = "chave-paga-xyz";
+  const keyOf = (i: number) => (fetchMock.mock.calls[i][1].headers as Record<string, string>)["x-goog-api-key"];
+  const usedKeys = () => new Set(fetchMock.mock.calls.map((_, i) => keyOf(i)));
+
+  beforeEach(() => {
+    vi.stubEnv("GEMINI_API_KEY_FALLBACK", FREE2);
+    vi.stubEnv("GEMINI_API_KEY_PAID", PAID);
+  });
+
+  it("as duas gratuitas esgotadas (429): cai na paga, sem esperar backoff nas gratuitas", async () => {
+    fetchMock.mockImplementation(async (_u: string, init: { headers: Record<string, string> }) =>
+      init.headers["x-goog-api-key"] === PAID ? okRes() : errRes(429, "quota", "RESOURCE_EXHAUSTED"),
+    );
+    const out = await generateContent(req, { sleep });
+    expect(out?.parts[0].text).toBe("olá");
+    expect(keyOf(fetchMock.mock.calls.length - 1)).toBe(PAID);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it("a principal responde: a paga nunca é chamada (não gera custo)", async () => {
+    fetchMock.mockImplementation(async () => okRes());
+    await generateContent(req, { sleep });
+    expect(usedKeys()).toEqual(new Set([KEY]));
+  });
+
+  it("a principal falha e a reserva gratuita responde: a paga não é usada", async () => {
+    fetchMock.mockImplementation(async (_u: string, init: { headers: Record<string, string> }) =>
+      init.headers["x-goog-api-key"] === FREE2 ? okRes() : errRes(429, "quota", "RESOURCE_EXHAUSTED"),
+    );
+    await generateContent(req, { sleep });
+    expect(usedKeys().has(PAID)).toBe(false);
+  });
+
+  it("a paga também falha: sobe o erro da principal", async () => {
+    fetchMock.mockImplementation(async () => errRes(403, "main", "PERMISSION_DENIED"));
+    const e = await generateContent(req, { sleep }).catch((x) => x);
+    expect(e).toBeInstanceOf(GeminiHttpError);
+    expect(e.errorBody).toContain("main");
+  });
+
+  it("chaves repetidas não são tentadas duas vezes", async () => {
+    vi.stubEnv("GEMINI_API_KEY_FALLBACK", KEY);
+    vi.stubEnv("GEMINI_API_KEY_PAID", KEY);
+    fetchMock.mockImplementation(async () => errRes(403, "main", "PERMISSION_DENIED"));
+    await generateContent(req, { sleep }).catch(() => undefined);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("sanitizeErrorBody", () => {
   it("uma linha, truncado e sem a chave", () => {
     const body = JSON.stringify({ error: { status: "NOT_FOUND", message: `l1\nl2 ${KEY} ${"x".repeat(900)}` } });

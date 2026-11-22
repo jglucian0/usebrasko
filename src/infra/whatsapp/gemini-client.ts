@@ -45,6 +45,8 @@ const ATTEMPT_TIMEOUT_MS = 12_000;
 /** Orçamento total de uma chamada (todos os modelos): o after() do webhook tem teto de 60s. */
 const TOTAL_BUDGET_MS = 40_000;
 const MIN_ATTEMPT_MS = 3_000;
+/** Fatia do orçamento que cada chave gratuita pode usar antes de passar a vez à próxima. */
+const FREE_KEY_BUDGET_MS = 12_000;
 /** Modelo que respondeu 404 (desativado para a conta) não é tentado de novo por um tempo. */
 const DEAD_MODEL_TTL_MS = 30 * 60_000;
 
@@ -81,22 +83,36 @@ function isTimeout(error: unknown): boolean {
  *  - 400/401/403 e demais 4xx: falha imediata, sem repetição e sem trocar de modelo.
  */
 export async function generateContent(req: GeminiRequest, deps: GenerateDeps = {}): Promise<GeminiContent | null> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("GEMINI_API_KEY não definida.");
+  const mainKey = process.env.GEMINI_API_KEY;
+  if (!mainKey) throw new Error("GEMINI_API_KEY não definida.");
   const now = deps.now ?? Date.now;
   const deadline = now() + TOTAL_BUDGET_MS;
-  try {
-    return await generateWithKey(req, key, modelChain(), "main", deadline, deps);
-  } catch (error) {
-    const fallbackKey = (process.env.GEMINI_API_KEY_FALLBACK ?? "").trim();
-    if (!fallbackKey || fallbackKey === key) throw error;
-    console.error("[whatsapp-bot] chave principal falhou; usando a reserva gratuita:", error instanceof Error ? error.message.slice(0, 200) : "erro");
+
+  /* Ordem: principal (gratuita) → reserva gratuita → paga (último recurso). Chaves repetidas/vazias caem fora. */
+  const plan: Array<{ key: string; chain: string[]; scope: string }> = [{ key: mainKey, chain: modelChain(), scope: "main" }];
+  const add = (key: string | undefined, chain: string[], scope: string) => {
+    const k = (key ?? "").trim();
+    if (k && !plan.some((p) => p.key === k)) plan.push({ key: k, chain, scope });
+  };
+  add(process.env.GEMINI_API_KEY_FALLBACK, [...FALLBACK_MODEL_CHAIN], "fallback");
+  add(process.env.GEMINI_API_KEY_PAID, modelChain(), "paid");
+
+  let firstError: unknown;
+  for (let i = 0; i < plan.length; i++) {
+    const { key, chain, scope } = plan[i];
+    const last = i === plan.length - 1;
+    /* Chaves que não são a última têm sub-orçamento: sobra tempo para a seguinte (a paga) responder. */
+    const keyDeadline = last ? deadline : Math.min(deadline - MIN_ATTEMPT_MS * 2, now() + FREE_KEY_BUDGET_MS);
     try {
-      return await generateWithKey(req, fallbackKey, [...FALLBACK_MODEL_CHAIN], "fallback", deadline, deps);
-    } catch {
-      throw error; // o erro que importa é o da chave principal
+      return await generateWithKey(req, key, chain, scope, keyDeadline, deps, !last);
+    } catch (error) {
+      firstError ??= error;
+      if (!last) {
+        console.error(`[whatsapp-bot] chave ${scope} falhou; tentando a próxima:`, error instanceof Error ? error.message.slice(0, 200) : "erro");
+      }
     }
   }
+  throw firstError; // o erro que importa é o da chave principal
 }
 
 async function generateWithKey(
@@ -106,6 +122,8 @@ async function generateWithKey(
   scope: string,
   deadline: number,
   deps: GenerateDeps,
+  /** Há outra chave depois desta: 429 (cota) troca de modelo/chave na hora, sem backoff. */
+  hasNextKey = false,
 ): Promise<GeminiContent | null> {
   const sleep = deps.sleep ?? realSleep;
   const now = deps.now ?? Date.now;
@@ -190,6 +208,7 @@ async function generateWithKey(
       }
 
       log.push(`${model}: ${res.status}`);
+      if (res.status === 429 && hasNextKey) break; // cota esgotada: esperar não ajuda, passa adiante
       if (attempt < BACKOFF_MS.length) {
         await sleep(BACKOFF_MS[attempt]);
         continue;
