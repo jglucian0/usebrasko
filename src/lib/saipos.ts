@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gte, inArray, lte, notInArray, or } from "drizzle-orm";
 
 import { db } from "@/infra/db";
 import { addons, customers, orderItems, orders, products } from "@/infra/db/schema";
@@ -301,6 +301,33 @@ export async function sendOrderToSaipos(orderId: string): Promise<SaiposSyncResu
     }
     return { ok: false, error: message };
   }
+}
+
+/**
+ * Rede de segurança: reenvia pedidos já liberados (não aguardando pagamento nem cancelados) que ficaram
+ * PENDING/FAILED no Saipos. Só considera pedidos das últimas 3 h e com mais de 45 s (não disputa com o envio inicial). Lote pequeno: cada envio gasta ~10 subrequests e o Worker tem limite por invocação.
+ */
+export async function retryPendingSaiposOrders(limit = 3, minAgeMs = 45_000): Promise<{ checked: number; synced: number }> {
+  if (!readConfig()) return { checked: 0, synced: 0 };
+  const now = Date.now();
+  const rows = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(
+      and(
+        or(eq(orders.saiposSyncStatus, "PENDING"), eq(orders.saiposSyncStatus, "FAILED")),
+        notInArray(orders.status, ["AWAITING_PAYMENT", "CANCELED"]),
+        gte(orders.createdAt, new Date(now - 3 * 60 * 60_000)),
+        lte(orders.createdAt, new Date(now - minAgeMs)),
+      ),
+    )
+    .limit(limit);
+  let synced = 0;
+  for (const row of rows) {
+    const result = await sendOrderToSaipos(row.id);
+    if (result.ok) synced++;
+  }
+  return { checked: rows.length, synced };
 }
 
 /* ------------------------------------------------------------------ */

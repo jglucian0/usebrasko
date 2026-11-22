@@ -406,10 +406,10 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
   /* Pagamento na entrega/retirada: pedido já aceito (cupom consumido e Saipos), sem página de pagamento. */
   if (!online) {
     await consumeOrderCoupon(created.orderId).catch(() => undefined);
-    const orderIdToSync = created.orderId;
-    after(() => sendOrderToSaipos(orderIdToSync));
-    after(() => notifyOfflineOrderPlaced(orderIdToSync));
-    after(() => sendPurchaseEvent(orderIdToSync));
+    /* Melhor esforço nesta requisição; se o limite de subrequests do Worker estourar, o cron saipos-retry reenvia em até ~1 min. */
+    after(() => sendOrderToSaipos(created.orderId));
+    after(() => notifyOfflineOrderPlaced(created.orderId));
+    after(() => sendPurchaseEvent(created.orderId));
     return { ...base, offline: true };
   }
 

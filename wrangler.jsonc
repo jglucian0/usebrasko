@@ -14,6 +14,10 @@
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"
 	},
+	// Plano pago: limite de chamadas externas (consultas Neon, Saipos, Meta...) por requisição.
+	"limits": {
+		"subrequests": 5000
+	},
 	"observability": {
 		"enabled": true
 	},
@@ -42,6 +46,7 @@
 	// Substitui os crons da Vercel (worker.ts chama /api/cron/* com CRON_SECRET; defina APP_URL como var)
 	"triggers": {
 		"crons": [
+			"* * * * *",
 			"*/5 * * * *",
 			"*/4 * * * *",
 			"0 8 * * *"
