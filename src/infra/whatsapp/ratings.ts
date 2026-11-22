@@ -26,6 +26,12 @@ const WINDOW_MS = 24 * 60 * MIN;
 /** Pedido entregue há mais que isto sem pedir a nota: já passou do ponto, não incomoda. */
 const STALE_MS = 3 * 60 * MIN;
 const MAX_PER_RUN = 10;
+/** Cada cliente é perguntado no máximo 1 vez a cada 7 dias (o que também garante 1 por dia). */
+const ASK_INTERVAL_MS = 7 * 24 * 60 * MIN;
+/** Chance de pedir a nota quando o cliente já pode receber: assim nem todo pedido gera a pergunta. */
+export const RATING_ASK_PROBABILITY = 0.5;
+/** Marca "decidi não perguntar": não conta na cota semanal nem nos relatórios de pedidos de nota enviados. */
+const NOT_ASKED_AT = new Date(0);
 /** Atendimento humano depois de nota baixa (1–2): a equipe fala com o cliente. */
 const LOW_RATING_HANDOFF_MINUTES = 6 * 60;
 
@@ -40,9 +46,14 @@ const firstNameOf = (name: string | null | undefined) => name?.trim().split(/\s+
 
 /**
  * Pede a nota (1 a 5) de pedidos entregues há `ratingDelayMin` minutos, por lista no WhatsApp. Só para quem conversou
- * com a loja nas últimas 24 h (texto livre, sem template); respeita opt-out e atendimento humano. Um pedido por vez.
+ * com a loja nas últimas 24 h (texto livre, sem template); respeita opt-out e atendimento humano. Para não incomodar:
+ * no máximo 1 pergunta por cliente a cada 7 dias (vários pedidos no dia geram uma só) e sorteio entre os elegíveis.
  */
-export async function runRatingRequests(now: Date = new Date(), deps: Deps = defaultDeps): Promise<{ sent: number; skipped: number }> {
+export async function runRatingRequests(
+  now: Date = new Date(),
+  deps: Deps = defaultDeps,
+  random: () => number = Math.random,
+): Promise<{ sent: number; skipped: number }> {
   const result = { sent: 0, skipped: 0 };
   const tenantId = await getTenantId();
   if (!tenantId) return result;
@@ -65,8 +76,35 @@ export async function runRatingRequests(now: Date = new Date(), deps: Deps = def
     )
     .limit(MAX_PER_RUN);
 
+  /* Quem já foi perguntado na última semana não entra de novo. */
+  const askedRecently =
+    due.length === 0
+      ? []
+      : await db
+          .select({ customerId: orders.customerId })
+          .from(orders)
+          .where(
+            and(
+              eq(orders.tenantId, tenantId),
+              inArray(orders.customerId, [...new Set(due.map((o) => o.customerId))]),
+              gte(orders.ratingRequestedAt, new Date(now.getTime() - ASK_INTERVAL_MS)),
+            ),
+          );
+  const blocked = new Set(askedRecently.map((r) => r.customerId));
+  const decided = new Set<string>(); // um sorteio por cliente por ciclo
+  const markNotAsked = (orderId: string) =>
+    db.update(orders).set({ ratingRequestedAt: NOT_ASKED_AT }).where(and(eq(orders.id, orderId), isNull(orders.ratingRequestedAt)));
+
   for (const order of due) {
     try {
+      if (blocked.has(order.customerId) || decided.has(order.customerId) || random() >= RATING_ASK_PROBABILITY) {
+        decided.add(order.customerId);
+        await markNotAsked(order.id);
+        result.skipped++;
+        continue;
+      }
+      decided.add(order.customerId);
+
       const [customer] = await db.select().from(customers).where(eq(customers.id, order.customerId)).limit(1);
       if (!customer) continue;
       const candidates = getBrazilianPhoneVariants(customer.phone).filter((v) => v.startsWith("55"));
@@ -76,8 +114,8 @@ export async function runRatingRequests(now: Date = new Date(), deps: Deps = def
       const insideWindow = !!session && now.getTime() - session.lastInteractionAt.getTime() <= WINDOW_MS;
       const paused = !!session?.botPausedUntil && session.botPausedUntil.getTime() > now.getTime();
       if (!session || !insideWindow || paused || session.marketingOptOutAt) {
-        // Sem como falar agora: marca para não tentar de novo (o pedido não fica na fila para sempre).
-        await db.update(orders).set({ ratingRequestedAt: now }).where(and(eq(orders.id, order.id), isNull(orders.ratingRequestedAt)));
+        // Sem como falar agora: não tenta de novo (o pedido não fica na fila para sempre), sem gastar a cota do cliente.
+        await markNotAsked(order.id);
         result.skipped++;
         continue;
       }
