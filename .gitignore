@@ -11,6 +11,7 @@ next-env.d.ts
 CLAUDE.md
 CLOUDFLARE.md
 .claudeignore
+commit-pass.md
 
 # Build / cache
 build/
