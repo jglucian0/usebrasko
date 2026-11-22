@@ -1,0 +1,82 @@
+name: Backup Neon → Cloudflare R2
+
+on:
+  schedule:
+    # 20:15 UTC = 17:15 BRT (pré-abertura) e 05:15 UTC = 02:15 BRT (pós-fechamento).
+    # O GitHub pode atrasar execuções agendadas em alguns minutos em horários de pico.
+    - cron: "15 20 * * *"
+    - cron: "15 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Nunca dois backups ao mesmo tempo (disparo manual durante o agendado, por exemplo).
+concurrency:
+  group: backup-neon
+  cancel-in-progress: false
+
+env:
+  # O pg_dump precisa ser da mesma versão major do servidor ou mais nova. Suba este número se o Neon
+  # migrar de versão (erro "server version mismatch" no passo do dump).
+  PG_CLIENT_VERSION: "18"
+  R2_BUCKET: passaportburguer-backups
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Instalar cliente PostgreSQL (PGDG)
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-client-${PG_CLIENT_VERSION}"
+          "/usr/lib/postgresql/${PG_CLIENT_VERSION}/bin/pg_dump" --version
+
+      - name: Conferir AWS CLI (já vem no runner)
+        run: |
+          set -euo pipefail
+          aws --version
+
+      - name: Gerar o dump
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+          BACKUP_FILE="backup_${TIMESTAMP}.sql.gz"
+          echo "BACKUP_FILE=${BACKUP_FILE}" >> "$GITHUB_ENV"
+
+          # pipefail: se o pg_dump falhar, o passo falha (o gzip sozinho sairia com sucesso).
+          "/usr/lib/postgresql/${PG_CLIENT_VERSION}/bin/pg_dump" "$NEON_DATABASE_URL" \
+            --no-owner --no-acl --clean --if-exists \
+            | gzip > "$BACKUP_FILE"
+
+          # Arquivo existe e não está vazio.
+          test -s "$BACKUP_FILE"
+          # gzip íntegro e dump completo (o pg_dump escreve esta linha só no final).
+          gzip -t "$BACKUP_FILE"
+          gunzip -c "$BACKUP_FILE" | tail -n 20 | grep -q "PostgreSQL database dump complete"
+          ls -lh "$BACKUP_FILE"
+
+      - name: Enviar para o Cloudflare R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+          # O AWS CLI novo manda checksums que o R2 recusa; só quando o serviço exigir.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -euo pipefail
+          test -s "$BACKUP_FILE"
+          aws s3 cp "$BACKUP_FILE" "s3://${R2_BUCKET}/${BACKUP_FILE}" --endpoint-url "$R2_ENDPOINT"
+          # Confirma que o objeto chegou.
+          aws s3 ls "s3://${R2_BUCKET}/${BACKUP_FILE}" --endpoint-url "$R2_ENDPOINT"
