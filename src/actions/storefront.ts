@@ -16,7 +16,7 @@ import { cancelPendingCharges } from "@/infra/payments/asaas";
 import { expireAbandonedOrders } from "@/infra/payments/expire-orders";
 import { getMilesAccount } from "@/infra/miles/miles";
 import { resolveOrderAttribution, sendPurchaseEvent } from "@/infra/marketing/attribution";
-import { consumeOrderCoupon, lookupCoupon } from "@/infra/coupons";
+import { consumeOrderCoupon, isCouponClaimWithinLimit, lookupCoupon } from "@/infra/coupons";
 import type { CatalogDeliveryZone } from "@/core/schemas/product";
 import { getStoreStatus, type OpeningHours, type StoreStatus } from "@/core/store/opening-hours";
 import { nameInput } from "@/core/schemas/auth";
@@ -398,6 +398,15 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
   }
 
   if (!created) return failure("Não foi possível registrar o pedido. Tente novamente.");
+
+  /* Corrida de cupom: pedidos simultâneos enxergam um ao outro; quem passa do limite perde o pedido (nunca o desconto). */
+  if (couponLookup && !(await isCouponClaimWithinLimit(created.orderId))) {
+    await db
+      .update(orders)
+      .set({ status: "CANCELED", cancelReason: "Cupom já utilizado em outro pedido.", updatedAt: new Date() })
+      .where(eq(orders.id, created.orderId));
+    return failure("Este cupom já foi utilizado.");
+  }
 
   await recordTimelineEvent({
     orderId: created.orderId,

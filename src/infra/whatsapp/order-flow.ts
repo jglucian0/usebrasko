@@ -25,7 +25,7 @@ import {
 } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 import { recordTimelineEvent } from "@/infra/db/timeline";
-import { consumeOrderCoupon, findPersonalCoupons } from "@/infra/coupons";
+import { consumeOrderCoupon, findPersonalCoupons, isCouponClaimWithinLimit } from "@/infra/coupons";
 import { resolveOrderAttribution, sendPurchaseEvent } from "@/infra/marketing/attribution";
 import { sendOrderToSaipos } from "@/lib/saipos";
 import { formatCents } from "@/lib/utils";
@@ -381,6 +381,16 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
   if (!created) {
     await restoreDraft();
     return { ok: false, error: "Não foi possível registrar o pedido. Tente novamente." };
+  }
+
+  /* Corrida de cupom: quem passa do limite perde o pedido e o rascunho volta para refazer sem o cupom. */
+  if (appliedCoupon && !(await isCouponClaimWithinLimit(created.orderId))) {
+    await db
+      .update(orders)
+      .set({ status: "CANCELED", cancelReason: "Cupom já utilizado em outro pedido.", updatedAt: new Date() })
+      .where(eq(orders.id, created.orderId));
+    await restoreDraft();
+    return { ok: false, error: "Esse cupom acabou de ser usado em outro pedido. Tente fechar de novo." };
   }
 
   await recordTimelineEvent({
