@@ -8,6 +8,10 @@ node_modules/
 out/
 next-env.d.ts
 
+CLAUDE.md
+CLOUDFLARE.md
+.claudeignore
+
 # Build / cache
 build/
 dist/

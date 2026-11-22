@@ -69,6 +69,8 @@ async function main() {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL não definida.");
   const sql = neon(url);
+  /** Com R2_PUBLIC_URL as fotos apontam para o bucket (rode antes: npm run photos:upload); sem, ficam em /public. */
+  const base = (process.env.R2_PUBLIC_URL ?? "").replace(/\/+$/, "");
 
   const rows = await sql`SELECT id, name FROM products WHERE image_url IS NULL`;
   let updated = 0;
@@ -82,7 +84,7 @@ async function main() {
       console.log(`arquivo ausente (${path}): ${row.name}`);
       continue;
     }
-    await sql`UPDATE products SET image_url = ${path} WHERE id = ${row.id}`;
+    await sql`UPDATE products SET image_url = ${base + path} WHERE id = ${row.id}`;
     updated++;
   }
   console.log(`${updated} produto(s) atualizado(s).`);

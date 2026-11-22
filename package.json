@@ -24,6 +24,8 @@
     "db:migrate-settings": "tsx --env-file=.env.local src/infra/db/migrate-store-settings.ts",
     "db:migrate-kds": "tsx --env-file=.env.local src/infra/db/migrate-kds.ts",
     "db:migrate-delivery": "tsx --env-file=.env.local src/infra/db/migrate-delivery-team.ts",
+    "db:migrate-all": "node scripts/migrate-all.mjs .env.local",
+    "db:migrate-all:prod": "node scripts/migrate-all.mjs .env.production.local",
     "db:migrate-new": "npm run db:migrate-coupons && npm run db:migrate-followups && npm run db:migrate-marketing && npm run db:migrate-miles",
     "db:migrate-miles": "tsx --env-file=.env.local src/infra/db/migrate-miles.ts",
     "db:migrate-marketing": "tsx --env-file=.env.local src/infra/db/migrate-marketing.ts",
@@ -34,6 +36,7 @@
     "db:migrate-saipos": "tsx --env-file=.env.local src/infra/db/migrate-saipos.ts",
     "db:migrate-financial-alerts": "tsx --env-file=.env.local src/infra/db/migrate-financial-alerts.ts",
     "db:migrate-whatsapp": "tsx --env-file=.env.local src/infra/db/migrate-whatsapp.ts",
+    "photos:upload": "node --env-file=.env.local scripts/upload-photos.mjs",
     "db:sync-images": "tsx --env-file=.env.local src/infra/db/sync-images.ts",
     "db:seed-zones": "tsx --env-file=.env.local src/infra/db/seed-zones.ts"
   },
