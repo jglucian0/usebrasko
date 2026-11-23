@@ -43,7 +43,7 @@ export function Menu({
 }: {
   categories: CatalogCategory[];
   storeOpen: boolean;
-  /** Carrossel "Destaques da Casa": só na página /cardapio (a home já tem o hero). */
+  /** Seção "Mais pedidos": só na página /cardapio (a home já tem o hero). */
   showFeatured?: boolean;
 }) {
   const { lines } = useCart();
@@ -378,7 +378,7 @@ export function Menu({
         </div>
       </div>
 
-      {/* Destaques da Casa (só em /cardapio): abaixo das barras de destinos e categorias, acima da lista.
+      {/* Mais pedidos (só em /cardapio): abaixo das barras de destinos e categorias, acima da lista.
           Some ao buscar ou filtrar por destino. */}
       {showFeatured && active === "all" && !query.trim() ? (
         <FeaturedCarousel

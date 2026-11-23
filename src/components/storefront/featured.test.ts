@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CatalogCategory, CatalogProduct } from "@/core/schemas/product";
 
-import { pickFeatured } from "./featured";
+import { featuredLayout, pickFeatured, stepIndex } from "./featured";
 
 function product(id: string, over: Partial<CatalogProduct> = {}): CatalogProduct {
   return {
@@ -41,5 +41,35 @@ describe("pickFeatured", () => {
     const dup = product("x", { isFeatured: true });
     expect(pickFeatured([category("a", [dup]), category("b", [dup])])).toHaveLength(1);
     expect(pickFeatured([category("a", many)], 3)).toHaveLength(3);
+  });
+});
+
+describe("featuredLayout", () => {
+  it("até 2 itens não mostra nada", () => {
+    expect([0, 1, 2].map(featuredLayout)).toEqual(["hidden", "hidden", "hidden"]);
+  });
+
+  it("3 e 4 itens ficam estáticos, lado a lado", () => {
+    expect(featuredLayout(3)).toBe("static-3");
+    expect(featuredLayout(4)).toBe("static-4");
+  });
+
+  it("5 ou mais vira carrossel", () => {
+    expect([5, 6, 10].map(featuredLayout)).toEqual(["carousel", "carousel", "carousel"]);
+  });
+});
+
+describe("stepIndex", () => {
+  it("avança e volta um card por clique, sem sair da lista", () => {
+    expect(stepIndex(3, 1, 8)).toBe(4);
+    expect(stepIndex(3, -1, 8)).toBe(2);
+    expect(stepIndex(0, -1, 8)).toBe(0);
+    expect(stepIndex(7, 1, 8)).toBe(7);
+  });
+
+  it("cliques seguidos acumulam sobre o destino", () => {
+    let index = 1;
+    for (let i = 0; i < 3; i++) index = stepIndex(index, 1, 8);
+    expect(index).toBe(4);
   });
 });

@@ -9,19 +9,19 @@ import { productImageAlt } from "@/lib/site";
 import { cn, formatCents } from "@/lib/utils";
 
 import { useCart } from "./cart-provider";
-import { LOOP_COPIES, canLoop, loopShift, stepIndex } from "./carousel-loop";
+import { featuredLayout, stepIndex } from "./featured";
 import { isOneTap } from "./upsell";
 
 function FeaturedCard({
   product,
   priority,
-  clone = false,
+  fluid,
   onSelect,
 }: {
   product: CatalogProduct;
   priority: boolean;
-  /** Cópia do loop infinito: escondida de leitores de tela e fora da ordem de tabulação. */
-  clone?: boolean;
+  /** Layout estático (3 ou 4 itens): no desktop o card ocupa a coluna inteira em vez de ter 290px fixos. */
+  fluid: boolean;
   onSelect: (product: CatalogProduct) => void;
 }) {
   const { addLine } = useCart();
@@ -50,9 +50,9 @@ function FeaturedCard({
   }
 
   return (
-    <li aria-hidden={clone || undefined} className="w-[78vw] shrink-0 snap-start sm:w-[290px]">
-      <div className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-        <button type="button" tabIndex={clone ? -1 : undefined} onClick={() => onSelect(product)} className="block w-full text-left">
+    <li className={cn("w-[78vw] shrink-0 snap-start sm:w-[290px]", fluid && "md:w-auto md:min-w-0")}>
+      <div className="group h-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <button type="button" onClick={() => onSelect(product)} className="block w-full text-left">
           <div className="relative aspect-[4/3] overflow-hidden bg-[#E2E8F0]">
             {product.imageUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -69,7 +69,7 @@ function FeaturedCard({
               />
             ) : null}
             <span className="absolute left-2.5 top-2.5 rounded-full bg-white/90 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0A2540] shadow-sm backdrop-blur-sm">
-              Destaque
+              Mais pedido
             </span>
           </div>
           <div className="space-y-0.5 px-3 pt-2.5">
@@ -86,7 +86,6 @@ function FeaturedCard({
           </span>
           <button
             type="button"
-            tabIndex={clone ? -1 : undefined}
             onClick={handleAdd}
             aria-label={isOneTap(product) ? `Adicionar ${product.name} à sacola` : `Escolher opções de ${product.name}`}
             className={cn(
@@ -105,7 +104,6 @@ function FeaturedCard({
 
 const SCROLL_MS = 320;
 const DRAG_THRESHOLD_PX = 5;
-const SETTLE_MS = 140;
 
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
@@ -114,11 +112,10 @@ function easeOutCubic(t: number): number {
 type Drag = { startX: number; startScroll: number; lastX: number; lastT: number; velocity: number; moved: boolean };
 
 /**
- * Carrossel horizontal infinito dos produtos em destaque (topo do /cardapio, alinhado ao conteúdo).
- * A lista é renderizada em 3 cópias e o scroll é recentralizado na do meio quando para (o deslocamento é
- * exatamente a largura de um conjunto, então não há salto visível). Scroll nativo com snap (toque/trackpad),
- * setas e arrastar com o mouse; setas e o fim do arrasto animam por requestAnimationFrame, sem depender da
- * configuração de animações do sistema (que no Windows desliga o scroll suave nativo).
+ * "Mais pedidos" no topo do /cardapio, alinhado ao conteúdo. O layout depende de quantos itens há
+ * (ver featuredLayout): até 2, nada; 3 ou 4, cards lado a lado e fixos; 5 ou mais, carrossel (não infinito).
+ * No carrossel: scroll nativo com snap (toque/trackpad), setas e arrastar com o mouse; setas e o fim do arrasto
+ * animam por requestAnimationFrame, sem depender da configuração de animações do sistema.
  */
 export function FeaturedCarousel({
   products,
@@ -127,11 +124,10 @@ export function FeaturedCarousel({
   products: CatalogProduct[];
   onSelect: (product: CatalogProduct) => void;
 }) {
-  const count = products.length;
-  const loop = canLoop(count);
+  const layout = featuredLayout(products.length);
+  const isCarousel = layout === "carousel";
   const trackRef = useRef<HTMLUListElement>(null);
   const frameRef = useRef<number | null>(null);
-  const settleRef = useRef<number | undefined>(undefined);
   const dragRef = useRef<Drag | null>(null);
   const suppressClickRef = useRef(false);
   /* Card de destino da animação em curso (cliques seguidos avançam a partir dele, não de uma posição intermediária). */
@@ -149,11 +145,6 @@ export function FeaturedCarousel({
     return Math.min(Math.max(0, left), el.scrollWidth - el.clientWidth);
   }
 
-  /* Reposicionamento sempre instantâneo (nunca animado, mesmo com scroll-behavior: smooth herdado). */
-  function jumpTo(el: HTMLUListElement, left: number) {
-    el.scrollTo({ left, behavior: "instant" });
-  }
-
   function nearestIndex(el: HTMLUListElement, from = el.scrollLeft): number {
     let best = 0;
     let bestDistance = Infinity;
@@ -167,54 +158,26 @@ export function FeaturedCarousel({
     return best;
   }
 
-  /* Loop: se parou numa cópia das pontas, volta à do meio somando/subtraindo a largura de um conjunto. */
-  function recenter() {
-    const el = trackRef.current;
-    if (!el || !loop || frameRef.current !== null || dragRef.current?.moved) return;
-    const shift = loopShift(nearestIndex(el), count);
-    if (shift === 0) return;
-    const setWidth =
-      (el.children[count] as HTMLElement).getBoundingClientRect().left -
-      (el.children[0] as HTMLElement).getBoundingClientRect().left;
-    jumpTo(el, el.scrollLeft + shift * setWidth);
-    targetIndexRef.current = nearestIndex(el);
+  /* Posicionamento programático sempre instantâneo (nunca animado, mesmo com scroll-behavior: smooth herdado). */
+  function jumpTo(el: HTMLUListElement, left: number) {
+    el.scrollTo({ left, behavior: "instant" });
   }
 
   function updateEdges() {
     const el = trackRef.current;
-    if (!el) return;
-    if (!loop) setEdges({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
+    if (!el || !isCarousel) return;
+    setEdges({ start: el.scrollLeft <= 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
   }
 
-  function handleScroll() {
-    updateEdges();
-    /* Recentraliza só quando o scroll assenta (inclui a inércia nativa do toque/trackpad): evento `scrollend`;
-       onde ele não existe (Safari), um timer depois do último scroll faz o mesmo. */
-    if ("onscrollend" in (window as Window & { onscrollend?: unknown })) return;
-    window.clearTimeout(settleRef.current);
-    settleRef.current = window.setTimeout(recenter, SETTLE_MS);
-  }
-
-  /* Começa na cópia do meio (visualmente igual ao início da lista) e refaz isso se a largura mudar. */
   useEffect(() => {
-    const el = trackRef.current;
-    if (!el) return;
-    const place = () => {
-      if (loop) jumpTo(el, cardTarget(el, count));
-      targetIndexRef.current = nearestIndex(el);
-      updateEdges();
-    };
-    place();
-    window.addEventListener("resize", place);
-    el.addEventListener("scrollend", recenter);
+    updateEdges();
+    window.addEventListener("resize", updateEdges);
     return () => {
-      window.removeEventListener("resize", place);
-      el.removeEventListener("scrollend", recenter);
-      window.clearTimeout(settleRef.current);
+      window.removeEventListener("resize", updateEdges);
       if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count, loop]);
+  }, [products.length]);
 
   function animateTo(target: number) {
     const el = trackRef.current;
@@ -224,9 +187,7 @@ export function FeaturedCarousel({
     const from = el.scrollLeft;
     const distance = target - from;
     if (Math.abs(distance) < 1) {
-      el.style.scrollSnapType = "none";
       jumpTo(el, target);
-      recenter();
       el.style.scrollSnapType = "";
       return;
     }
@@ -242,8 +203,6 @@ export function FeaturedCarousel({
       } else {
         frameRef.current = null;
         jumpTo(el, target);
-        /* Reposiciona o clone ainda com o snap desligado e só então o religa: sem briga com o snap. */
-        recenter();
         el.style.scrollSnapType = "";
       }
     };
@@ -253,9 +212,7 @@ export function FeaturedCarousel({
   function scrollByCard(direction: 1 | -1) {
     const el = trackRef.current;
     if (!el) return;
-    const animating = frameRef.current !== null;
-    if (!animating) recenter();
-    const base = animating ? targetIndexRef.current : nearestIndex(el);
+    const base = frameRef.current !== null ? targetIndexRef.current : nearestIndex(el);
     const next = stepIndex(base, direction, el.children.length);
     targetIndexRef.current = next;
     animateTo(cardTarget(el, next));
@@ -264,13 +221,12 @@ export function FeaturedCarousel({
   /* Arrastar com o mouse (toque e trackpad já rolam nativamente). */
   function handlePointerDown(event: React.PointerEvent<HTMLUListElement>) {
     const el = trackRef.current;
-    if (!el || event.pointerType !== "mouse" || event.button !== 0) return;
+    if (!el || !isCarousel || event.pointerType !== "mouse" || event.button !== 0) return;
     if (frameRef.current !== null) {
       cancelAnimationFrame(frameRef.current);
       frameRef.current = null;
       el.style.scrollSnapType = "";
     }
-    recenter();
     dragRef.current = {
       startX: event.clientX,
       startScroll: el.scrollLeft,
@@ -321,11 +277,7 @@ export function FeaturedCarousel({
     animateTo(cardTarget(el, next));
   }
 
-  if (count === 0) return null;
-
-  const copies = loop ? LOOP_COPIES : 1;
-  const showPrev = loop || !edges.start;
-  const showNext = loop || !edges.end;
+  if (layout === "hidden") return null;
 
   const arrow =
     "absolute top-1/2 z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#0A2540] shadow-md ring-1 ring-slate-200 transition-opacity md:flex md:opacity-0 md:group-hover/carousel:opacity-100";
@@ -337,18 +289,19 @@ export function FeaturedCarousel({
         className="flex items-center gap-2 font-display text-xl font-bold uppercase tracking-wide text-[#0A2540]"
       >
         <Star className="h-5 w-5 fill-[#F59E0B] text-[#F59E0B]" aria-hidden />
-        Destaques da Casa
+        Mais pedidos
       </h2>
       <div className="group/carousel relative mt-3">
-        {showPrev ? (
+        {isCarousel && !edges.start ? (
           <button type="button" aria-label="Anterior" onClick={() => scrollByCard(-1)} className={cn(arrow, "left-2")}>
             <ChevronLeft className="h-5 w-5" />
           </button>
         ) : null}
-        {/* Mobile: sangra até a borda da tela (peek do próximo card). md+: recorta exatamente no limite do conteúdo. */}
+        {/* Mobile: sangra até a borda da tela (peek do próximo card) e rola na horizontal.
+            md+: carrossel recorta no limite do conteúdo; 3 ou 4 itens viram uma grade fixa de colunas iguais. */}
         <ul
           ref={trackRef}
-          onScroll={handleScroll}
+          onScroll={updateEdges}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={finishDrag}
@@ -361,23 +314,17 @@ export function FeaturedCarousel({
           }}
           className={cn(
             "no-scrollbar scroll-auto relative -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 scroll-px-4 md:mx-0 md:px-0 md:scroll-px-0",
-            "md:cursor-grab md:select-none",
+            isCarousel
+              ? "md:cursor-grab md:select-none"
+              : cn("md:grid md:snap-none md:overflow-visible", layout === "static-3" ? "md:grid-cols-3" : "md:grid-cols-4"),
             dragging && "md:cursor-grabbing",
           )}
         >
-          {Array.from({ length: copies }, (_, copy) =>
-            products.map((product, index) => (
-              <FeaturedCard
-                key={`${copy}-${product.id}`}
-                product={product}
-                priority={copy <= 1 && index < 2}
-                clone={loop && copy !== 1}
-                onSelect={onSelect}
-              />
-            )),
-          )}
+          {products.map((product, index) => (
+            <FeaturedCard key={product.id} product={product} priority={index < 2} fluid={!isCarousel} onSelect={onSelect} />
+          ))}
         </ul>
-        {showNext ? (
+        {isCarousel && !edges.end ? (
           <button type="button" aria-label="Próximo" onClick={() => scrollByCard(1)} className={cn(arrow, "right-2")}>
             <ChevronRight className="h-5 w-5" />
           </button>
