@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, gt, inArray, lte, or } from "drizzle-orm";
 
+import { sendFailureOutcome } from "@/core/failures/send-failure";
 import { describeCartForTemplate, restoreSavedCart, type RestoredLine } from "@/core/cart/saved-cart";
 import { couponCodeFor, formatCouponDeadline, reopenTemplateParams } from "@/core/marketing/campaign";
 import { DEFAULT_ATTENDANT_NAME, DEFAULT_CART_COUPON_TEXT, DEFAULT_CART_TEXT, randomDelayMs, renderBotText } from "@/core/store/bot-messages";
@@ -14,7 +15,7 @@ import { coupons, customers, orders, whatsappFollowups, whatsappMessages, whatsa
 import { loadStoreSettings } from "@/infra/db/store-settings";
 
 import { sendCtaUrlButton, sendTemplateMessage, sendTextMessage } from "./client";
-import { errorSummary } from "./log";
+import { errorSummary, sendErrorReason } from "./log";
 import { getBrazilianPhoneVariants } from "./phone";
 import { appUrl, customerPhoneVariants, getTenantId } from "./shared";
 import { generateQuickMenuLink, getCustomerContext } from "./tools";
@@ -571,7 +572,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
         if (couponId) await db.update(coupons).set({ isActive: false }).where(eq(coupons.id, couponId)).catch(() => undefined);
         await db
           .update(whatsappFollowups)
-          .set({ status: "CANCELLED", outcome: "SEND_FAILED" })
+          .set({ status: "CANCELLED", outcome: sendFailureOutcome(sendErrorReason(error)) })
           .where(eq(whatsappFollowups.id, item.id));
         summary.failed++;
       }

@@ -18,7 +18,8 @@ import { db } from "@/infra/db";
 import { coupons, marketingSends, orders, products, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 import { sendCtaUrlButton, sendTemplateMessage } from "@/infra/whatsapp/client";
-import { errorSummary } from "@/infra/whatsapp/log";
+import { errorSummary, sendErrorReason } from "@/infra/whatsapp/log";
+import { sendFailureOutcome } from "@/core/failures/send-failure";
 import { getBrazilianPhoneVariants } from "@/infra/whatsapp/phone";
 import { appUrl, getTenantId } from "@/infra/whatsapp/shared";
 import { generateQuickMenuLink } from "@/infra/whatsapp/tools";
@@ -305,7 +306,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
         // Não chegou: o cupom não fica solto por aí.
         console.error("[marketing] falha no envio:", errorSummary(error));
         await db.update(coupons).set({ isActive: false }).where(eq(coupons.id, couponId));
-        await record("FAILED", "SEND_FAILED", { couponId, discountPercent: percent });
+        await record("FAILED", sendFailureOutcome(sendErrorReason(error)), { couponId, discountPercent: percent });
         summary.failed++;
       }
     } catch (error) {

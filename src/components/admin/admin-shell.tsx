@@ -3,6 +3,7 @@
 import {
   Bike,
   ExternalLink,
+  AlertTriangle,
   LogOut,
   Megaphone,
   Menu,
@@ -57,6 +58,7 @@ const SECTIONS: readonly { title: string; items: readonly NavItem[] }[] = [
     items: [
       { id: "financeiro", href: "/admin/financeiro", label: "Financeiro", icon: Wallet, ownerOnly: true },
       { id: "entregas", href: "/admin/entregas", label: "Entregas", icon: Bike, ownerOnly: true },
+      { id: "falhas", href: "/admin/falhas", label: "Falhas", icon: AlertTriangle, ownerOnly: true },
       { id: "config", href: "/admin/config", label: "Configurações", icon: Settings, ownerOnly: true },
     ],
   },
