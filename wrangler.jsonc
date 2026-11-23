@@ -22,9 +22,6 @@
 	"limits": {
 		"subrequests": 5000
 	},
-	"observability": {
-		"enabled": true
-	},
 	// Roda o Worker perto do banco (Neon us-east-2): cada consulta deixa de atravessar o oceano.
 	"placement": {
 		"region": "aws:us-east-2"
@@ -36,19 +33,27 @@
 			"bucket_name": "passaporteburguer-cache"
 		},
 		{
-			"bucket_name": "passaporteburguer-cache",
-			"binding": "passaporteburguer_cache"
-		},
-		{
 			"bucket_name": "passaporteburguer-fotos",
-			"binding": "passaporteburguer_fotos",
+			"binding": "passaporteburguer_fotos"
 		}
 	],
 	// Tag cache do OpenNext (revalidateTag). Classe exportada pelo worker.ts.
 	"durable_objects": {
-		"bindings": [{ "name": "NEXT_TAG_CACHE_DO_SHARDED", "class_name": "DOShardedTagCache" }]
+		"bindings": [
+			{
+				"name": "NEXT_TAG_CACHE_DO_SHARDED",
+				"class_name": "DOShardedTagCache"
+			}
+		]
 	},
-	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOShardedTagCache"] }],
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"DOShardedTagCache"
+			]
+		}
+	],
 	"vars": {
 		"APP_URL": "https://passaporteburguer.com.br"
 	},
