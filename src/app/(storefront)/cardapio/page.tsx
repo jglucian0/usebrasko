@@ -25,7 +25,7 @@ export default async function MenuOnlyPage() {
 
   return (
     <StorefrontShell tenant={data.tenant} store={data.store} categories={data.categories}>
-      <Menu categories={data.categories} storeOpen={data.store.isOpen} />
+      <Menu categories={data.categories} storeOpen={data.store.isOpen} showFeatured />
     </StorefrontShell>
   );
 }

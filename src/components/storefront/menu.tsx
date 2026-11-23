@@ -16,6 +16,8 @@ import {
   PASSPORT_SELECT_EVENT,
   type Destination,
 } from "./destinations";
+import { FeaturedCarousel } from "./featured-carousel";
+import { pickFeatured } from "./featured";
 import { PassportStamp } from "./passport-stamp";
 import { ProductCard } from "./product-card";
 import { ProductModal } from "./product-modal";
@@ -37,9 +39,12 @@ function comboSections<P extends { name: string }>(category: { name: string; pro
 export function Menu({
   categories,
   storeOpen,
+  showFeatured = false,
 }: {
   categories: CatalogCategory[];
   storeOpen: boolean;
+  /** Carrossel "Destaques da Casa": só na página /cardapio (a home já tem o hero). */
+  showFeatured?: boolean;
 }) {
   const { lines } = useCart();
   const [selected, setSelected] = useState<CatalogProduct | null>(null);
@@ -53,6 +58,7 @@ export function Menu({
 
   const upsells = useMemo(() => pickUpsells(categories), [categories]);
   const bestSellers = useMemo(() => pickBestSellers(categories), [categories]);
+  const featured = useMemo(() => pickFeatured(categories), [categories]);
   const categoryNameByProduct = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of categories) for (const p of c.products) map.set(p.id, c.name);
@@ -371,6 +377,18 @@ export function Menu({
           </div>
         </div>
       </div>
+
+      {/* Destaques da Casa (só em /cardapio): abaixo das barras de destinos e categorias, acima da lista.
+          Some ao buscar ou filtrar por destino. */}
+      {showFeatured && active === "all" && !query.trim() ? (
+        <FeaturedCarousel
+          products={featured}
+          onSelect={(p) => {
+            funnelEvent("VIEW_PRODUCT", p.id);
+            setSelected(p);
+          }}
+        />
+      ) : null}
 
       <div
         id="rota"
