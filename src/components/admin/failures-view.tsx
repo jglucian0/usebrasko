@@ -123,6 +123,23 @@ export function FailuresView({ report }: { report: FailuresReport }) {
       </Section>
 
       <Section
+        title="Comandas que não saíram na impressora"
+        hint="O agente de impressão tentou 3 vezes e não conseguiu. Veja se a impressora está ligada, com papel e com a tampa fechada, e reimprima pelo pedido."
+        total={report.printJobs.total}
+        shown={report.printJobs.rows.length}
+      >
+        {report.printJobs.rows.map((r, i) => (
+          <Row
+            key={`${r.createdAt}-${i}`}
+            title={r.kind === "TEST" ? "Teste de impressão" : r.orderNumber !== null ? `Pedido #${r.orderNumber}` : "Comanda"}
+            meta={when(r.createdAt)}
+            help="Motivo informado pelo agente:"
+            detail={r.lastError || "sem detalhe"}
+          />
+        ))}
+      </Section>
+
+      <Section
         title="Cobranças que falharam"
         hint="Pix ou cartão online que o Asaas recusou ou não conseguiu criar."
         total={report.payments.total}

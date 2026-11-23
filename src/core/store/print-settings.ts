@@ -18,6 +18,8 @@ export type PrintSettings = {
   copies: number;
   /** Quanto esperar (min) o Saipos receber o pedido antes de imprimir por contingência. */
   saiposGraceMin: number;
+  /** Página de código da impressora (acentos): 850 é a mais comum; 1252 se as letras saírem trocadas. Só no agente. */
+  codepage: 850 | 1252;
 };
 
 export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
@@ -25,6 +27,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   paperWidth: 80,
   copies: 1,
   saiposGraceMin: 3,
+  codepage: 850,
 };
 
 export const printSettingsSchema = z.object({
@@ -32,6 +35,7 @@ export const printSettingsSchema = z.object({
   paperWidth: z.union([z.literal(58), z.literal(80)]),
   copies: z.number().int().min(1).max(3),
   saiposGraceMin: z.number().int().min(1).max(30),
+  codepage: z.union([z.literal(850), z.literal(1252)]),
 });
 
 /** Completa o que veio do banco (nulo/parcial/inválido) com os padrões. */

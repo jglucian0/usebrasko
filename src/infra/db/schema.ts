@@ -1143,6 +1143,51 @@ export const milesMissionAwards = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* impressão: agente instalado na loja + fila de comandas               */
+/* ------------------------------------------------------------------ */
+
+export type PrintJobStatus = "PENDING" | "PRINTING" | "DONE" | "FAILED";
+
+/** Agente de impressão da loja (programa instalado no computador da impressora). Só o hash da chave fica guardado. */
+export const printAgents = pgTable(
+  "print_agents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("print_agents_tenant_uq").on(t.tenantId), uniqueIndex("print_agents_token_uq").on(t.tokenHash)],
+);
+
+/** Comanda na fila de impressão: `payload` são os bytes ESC/POS (base64) já prontos para a impressora. */
+export const printJobs = pgTable(
+  "print_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    /** ORDER (pedido real) ou TEST (página de teste da Config). */
+    kind: text("kind").notNull().default("ORDER"),
+    /** Por que imprimiu (ALL, SAIPOS_FAILED, SAIPOS_OFF, SAIPOS_SLOW). */
+    reason: text("reason"),
+    payload: text("payload").notNull(),
+    status: text("status").$type<PrintJobStatus>().notNull().default("PENDING"),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    printedAt: timestamp("printed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("print_jobs_tenant_status_idx").on(t.tenantId, t.status, t.createdAt)],
+);
+
+/* ------------------------------------------------------------------ */
 /* carrinho salvo (resgate de carrinho abandonado)                      */
 /* ------------------------------------------------------------------ */
 

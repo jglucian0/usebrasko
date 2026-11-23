@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { getAdminBotKnowledge, getAdminBotMessages, getAdminPrintSettings, getAdminStoreSettings, getAdminTeam } from "@/actions/admin";
+import { getAdminBotKnowledge, getAdminBotMessages, getAdminPrintSettings, getAdminStoreSettings, getAdminTeam, getPrintAgentStatus } from "@/actions/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { BotKnowledgeForm } from "@/components/admin/bot-knowledge-form";
 import { BotMessagesForm } from "@/components/admin/bot-messages-form";
@@ -15,12 +15,13 @@ export const dynamic = "force-dynamic";
 export default async function AdminConfigPage() {
   const session = await requireOwner();
 
-  const [settings, team, botMessages, knowledge, printSettings] = await Promise.all([
+  const [settings, team, botMessages, knowledge, printSettings, printAgent] = await Promise.all([
     getAdminStoreSettings(),
     getAdminTeam(),
     getAdminBotMessages(),
     getAdminBotKnowledge(),
     getAdminPrintSettings(),
+    getPrintAgentStatus(),
   ]);
 
   return (
@@ -32,6 +33,7 @@ export default async function AdminConfigPage() {
           {session.role === "OWNER" ? (
             <PrintSettingsForm
               settings={printSettings}
+              agent={printAgent}
               storeName={settings.name ?? "Passaporte Burguer"}
               storePhone={settings.phoneWhatsapp ?? null}
               etaMinutes={settings.estimatedDeliveryMinutes ?? 40}

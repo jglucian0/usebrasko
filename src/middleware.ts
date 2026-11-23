@@ -16,7 +16,8 @@ const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /** Webhooks são servidor-a-servidor (sem Origin) e se autenticam por assinatura/segredo. */
 function skipsCsrfCheck(pathname: string): boolean {
-  return pathname.startsWith("/api/webhooks/");
+  /* O agente de impressão da loja não é um navegador (sem Origin) e se autentica pela chave no cabeçalho. */
+  return pathname.startsWith("/api/webhooks/") || pathname.startsWith("/api/print-agent/");
 }
 
 /** CSRF: em métodos que alteram estado, o Origin tem de ser o próprio host. */

@@ -9,6 +9,7 @@ import {
   whatsappMessages,
   type PaymentStatus,
 } from "@/infra/db/schema";
+import { loadFailedPrintJobs } from "@/infra/printing/agent";
 import { maskPhone } from "@/infra/security/mask";
 
 export type FailurePeriod = "24h" | "7d" | "30d";
@@ -52,6 +53,8 @@ export type FailuresReport = {
   campaigns: FailureSection<{ segment: string; phone: string; createdAt: string; outcome: string }>;
   /** Conversas em que o bot desistiu e o cliente ficou sem resposta. */
   inbox: FailureSection<{ phone: string; at: string }>;
+  /** Comandas que o agente de impressão não conseguiu imprimir (impressora desligada, sem papel, driver...). */
+  printJobs: FailureSection<{ orderNumber: number | null; kind: string; createdAt: string; lastError: string }>;
   /** Não são erro: mensagens que deixaram de sair por falta de template ou de carrinho salvo. */
   discarded: { reason: "WINDOW_EXPIRED_NO_TEMPLATE" | "NO_SAVED_CART" | "WAITING_TEMPLATE"; source: "followups" | "campaigns"; total: number }[];
   /** Soma das seções de falha real (sem as descartadas). */
@@ -79,6 +82,7 @@ export async function loadFailuresReport(tenantId: string, period: FailurePeriod
     gte(whatsappMessages.createdAt, since),
   );
 
+  const failedPrints = await loadFailedPrintJobs(tenantId, since, ROW_LIMIT);
   const [
     saiposRows,
     [saiposTotal],
@@ -199,14 +203,20 @@ export async function loadFailuresReport(tenantId: string, period: FailurePeriod
     rows: inboxRows.map((r) => ({ phone: maskPhone(r.phone), at: iso(r.at) })),
   };
 
+  const printJobsSection = {
+    total: failedPrints.total,
+    rows: failedPrints.rows.map((r) => ({ orderNumber: r.orderNumber, kind: r.kind, createdAt: iso(r.createdAt), lastError: r.lastError ?? "" })),
+  };
+
   return {
     period,
     saipos,
+    printJobs: printJobsSection,
     payments: paymentsSection,
     followups,
     campaigns,
     inbox,
     discarded,
-    totalFailures: saipos.total + paymentsSection.total + followups.total + campaigns.total + inbox.total,
+    totalFailures: saipos.total + paymentsSection.total + followups.total + campaigns.total + inbox.total + printJobsSection.total,
   };
 }

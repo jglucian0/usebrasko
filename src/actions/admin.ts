@@ -3,6 +3,7 @@
 import { knowledgeSchema, type KnowledgeEntry } from "@/core/store/bot-knowledge";
 import { botMessagesSchema, type BotMessages } from "@/core/store/bot-messages";
 import { DEFAULT_PRINT_SETTINGS, printSettingsSchema, type PrintSettings } from "@/core/store/print-settings";
+import { getAgentStatus, getPrintJob, queueTestPrint, rotateAgentKey, type AgentStatus } from "@/infra/printing/agent";
 import { maskPhone } from "@/infra/security/mask";
 import bcrypt from "bcryptjs";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, max, notInArray } from "drizzle-orm";
@@ -991,6 +992,38 @@ export async function savePrintSettings(input: unknown): Promise<ActionResult> {
     await loadStoreSettings(session.tenantId); // garante o registro único
     await db.update(storeSettings).set({ printSettings: parsed.data }).where(eq(storeSettings.tenantId, session.tenantId));
     return success(null);
+  });
+}
+
+/** Estado do agente de impressão da loja (configurado? online?). Qualquer operador lê. */
+export async function getPrintAgentStatus(): Promise<AgentStatus> {
+  const session = await requireSession();
+  return getAgentStatus(session.tenantId);
+}
+
+/** Gera a chave do agente (a anterior deixa de valer). O texto só aparece agora: depois só o hash existe. */
+export async function createPrintAgentKey(): Promise<ActionResult<{ key: string }>> {
+  return guardOwner(async (session) => success({ key: await rotateAgentKey(session.tenantId) }));
+}
+
+/** Manda uma comanda de teste pelo agente. Devolve o id para a tela acompanhar o resultado. */
+export async function queuePrintTest(): Promise<ActionResult<{ jobId: string }>> {
+  return guardOwner(async (session) => {
+    const settings = await loadStoreSettings(session.tenantId);
+    if (!settings) return failure("Loja não encontrada.");
+    const agent = await getAgentStatus(session.tenantId);
+    if (!agent.configured) return failure("Gere a chave do agente e instale-o no computador da impressora primeiro.");
+    return success({ jobId: await queueTestPrint(session.tenantId, settings.printSettings) });
+  });
+}
+
+export async function getPrintTestResult(input: unknown): Promise<ActionResult<{ status: string; error: string | null }>> {
+  return guardOwner(async (session) => {
+    const parsed = z.object({ jobId: z.string().uuid() }).safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const job = await getPrintJob(session.tenantId, parsed.data.jobId);
+    if (!job) return failure("Teste não encontrado.");
+    return success({ status: job.status, error: job.lastError });
   });
 }
 

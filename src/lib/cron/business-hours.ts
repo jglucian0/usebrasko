@@ -10,6 +10,8 @@ export const CRON_WINDOWS = {
   health: { startHour: 17, endHourExclusive: 1 },
   /** 17:00–01:59 BRT. */
   saiposRetry: { startHour: 17, endHourExclusive: 2 },
+  /** 17:00–01:59 BRT (agente de impressão da loja; só vale se o horário cadastrado não puder ser lido). */
+  printAgent: { startHour: 17, endHourExclusive: 2 },
   /** 10:00–21:59 BRT. */
   whatsappFollowups: { startHour: 10, endHourExclusive: 22 },
   /** 16:00–01:59 BRT. */

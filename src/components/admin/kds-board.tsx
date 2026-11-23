@@ -75,6 +75,7 @@ export function KdsBoard({
   headerExtra,
   canReconcile = false,
   printSettings = DEFAULT_PRINT_SETTINGS,
+  printAgentOnline = false,
 }: {
   storePhone?: string | null;
   /** Tempo médio configurado da loja (min), usado na previsão impressa na comanda. */
@@ -89,6 +90,8 @@ export function KdsBoard({
   canReconcile?: boolean;
   /** Regra de impressão automática de comandas (a chave "este computador imprime" é por aparelho). */
   printSettings?: PrintSettings;
+  /** O agente de impressão da loja está online: ele imprime, então o navegador não imprime (não duplica). */
+  printAgentOnline?: boolean;
 }) {
   const [orders, setOrders] = useState(initialOrders);
   const [now, setNow] = useState(initialNow);
@@ -111,7 +114,7 @@ export function KdsBoard({
   const [printDevice, setPrintDevice] = usePrintDevice();
   const [printQueue, setPrintQueue] = useState<PrintJob[]>([]);
   const printAttemptedRef = useRef(new Set<string>());
-  const autoPrintOn = printDevice && printSettings.mode !== "OFF";
+  const autoPrintOn = printDevice && printSettings.mode !== "OFF" && !printAgentOnline;
 
   const [dragged, setDragged] = useState<AdminOrderView | null>(null);
   const [overColumn, setOverColumn] = useState<Column["id"] | null>(null);
@@ -496,7 +499,16 @@ export function KdsBoard({
               {audioBlocked ? "Toque p/ liberar o som" : soundOn ? "Som ligado" : "Ativar Som"}
             </span>
           </button>
-          {printSettings.mode !== "OFF" ? (
+          {printSettings.mode !== "OFF" && printAgentOnline ? (
+            <span
+              title="O agente de impressão da loja está online e imprime as comandas sozinho."
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-sm font-semibold text-emerald-700"
+            >
+              <Printer className="h-4 w-4" />
+              <span className="hidden xl:inline">Agente imprimindo</span>
+            </span>
+          ) : null}
+          {printSettings.mode !== "OFF" && !printAgentOnline ? (
             <button
               type="button"
               onClick={() => setPrintDevice(!printDevice)}

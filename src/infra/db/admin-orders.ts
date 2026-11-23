@@ -70,13 +70,13 @@ export function startOfStoreDay(now: Date = new Date()): Date {
 /** Pedidos em andamento + concluídos/cancelados hoje (para o KDS e o endpoint de polling). */
 export async function loadAdminOrders(
   tenantId: string,
-  options: { sweep?: boolean } = {},
+  options: { sweep?: boolean; ids?: string[] } = {},
 ): Promise<AdminOrderView[]> {
   const since = startOfStoreDay();
 
   /* Limpeza oportunista: pedidos online sem pagamento há mais de 30 min são cancelados.
      O polling do KDS desliga (a varredura dele já é limitada a 1 a cada 2 min). */
-  if (options.sweep !== false) await expireAbandonedOrders({ tenantId }).catch(() => undefined);
+  if (options.sweep !== false && !options.ids) await expireAbandonedOrders({ tenantId }).catch(() => undefined);
 
   const rows = await db
     .select({
@@ -111,15 +111,17 @@ export async function loadAdminOrders(
     .from(orders)
     .innerJoin(customers, eq(customers.id, orders.customerId))
     .where(
-      and(
-        eq(orders.tenantId, tenantId),
-        or(
-          notInArray(orders.status, ["DELIVERED", "CANCELED"]),
-          gte(orders.updatedAt, since),
-          // Pendências de conciliação no Saipos continuam visíveis até o dono confirmar o ajuste.
-          eq(orders.saiposCancelStatus, "MANUAL_ACTION_REQUIRED"),
-        ),
-      ),
+      options.ids
+        ? and(eq(orders.tenantId, tenantId), inArray(orders.id, options.ids))
+        : and(
+            eq(orders.tenantId, tenantId),
+            or(
+              notInArray(orders.status, ["DELIVERED", "CANCELED"]),
+              gte(orders.updatedAt, since),
+              // Pendências de conciliação no Saipos continuam visíveis até o dono confirmar o ajuste.
+              eq(orders.saiposCancelStatus, "MANUAL_ACTION_REQUIRED"),
+            ),
+          ),
     )
     .orderBy(desc(orders.createdAt))
     .limit(300);

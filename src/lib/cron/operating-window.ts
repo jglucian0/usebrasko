@@ -15,6 +15,8 @@ export const WINDOW_PROFILES = {
   health: { beforeMin: 15, afterMin: 0 },
   /** Reenvio ao Saipos: segue 1 h depois de fechar (pedido que entrou nos últimos minutos). */
   saiposRetry: { beforeMin: 0, afterMin: 60 },
+  /** Agente de impressão da loja: consulta a fila só no expediente (+1 h, pedido que entrou nos últimos minutos). */
+  printAgent: { beforeMin: 0, afterMin: 60 },
   /** Retornos/campanhas/notas: até 1h30 depois de fechar (a nota é pedida ~40 min após a entrega). */
   whatsappFollowups: { beforeMin: 0, afterMin: 90 },
   /** Funil do cardápio: só vale a pena registrar visitas de quem está perto do expediente. */
