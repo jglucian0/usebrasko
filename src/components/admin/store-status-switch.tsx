@@ -3,9 +3,11 @@
 import { Loader2, RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useState, useTransition } from "react";
 
-import { getAdminStoreStatus, setStoreOpenOverride, type AdminStoreStatus } from "@/actions/admin";
+import { setStoreOpenOverride, type AdminStoreStatus } from "@/actions/admin";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+
+import { setAdminStoreOpen, useAdminPolling } from "./admin-polling";
 
 const REFRESH_MS = 60_000;
 
@@ -18,8 +20,13 @@ export function StoreStatusSwitch() {
 
   const refresh = useCallback(async () => {
     try {
-      const next = await getAdminStoreStatus();
-      if (next) setStatus(next);
+      /* GET leve (não Server Action): o polling nunca dispara POST. */
+      const res = await fetch("/api/admin/store-status", { cache: "no-store" });
+      const next = res.ok ? ((await res.json()) as AdminStoreStatus) : null;
+      if (next) {
+        setStatus(next);
+        setAdminStoreOpen(next.isOpen);
+      }
       setFailed(next === null);
     } catch {
       /* mantém o último estado conhecido */
@@ -29,9 +36,9 @@ export function StoreStatusSwitch() {
 
   useEffect(() => {
     void refresh();
-    const id = setInterval(() => void refresh(), REFRESH_MS);
-    return () => clearInterval(id);
   }, [refresh]);
+  /* Só com a aba visível; loja fechada e operador parado por 15 min: dorme até haver atividade. */
+  useAdminPolling(refresh, REFRESH_MS);
 
   function apply(isOpenOverride: boolean | null) {
     setError(null);

@@ -4,7 +4,6 @@ import { Bot, Headset, Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import {
-  listWhatsAppChats,
   resumeWhatsAppBot,
   takeOverWhatsAppChat,
   type WhatsAppChatView,
@@ -12,6 +11,7 @@ import {
 import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
+import { useAdminPolling } from "./admin-polling";
 import { actionErrorMessage } from "./use-run-action";
 
 const STATE_LABELS: Record<WhatsAppChatView["state"], string> = {
@@ -64,28 +64,25 @@ export function WhatsAppChatsDrawer({
 
   const load = useCallback(async () => {
     try {
-      const result = await listWhatsAppChats();
-      if (!result.ok) {
-        setError(actionErrorMessage(result));
+      /* GET (não Server Action): esta lista é consultada em polling. */
+      const res = await fetch("/api/admin/whatsapp-chats", { cache: "no-store" });
+      if (!res.ok) {
+        setError(res.status === 401 ? "Sessão expirada. Faça login novamente." : "Não foi possível carregar as conversas.");
         return;
       }
       setError(null);
-      setChats(result.data);
+      setChats((await res.json()) as WhatsAppChatView[]);
       setNow(Date.now());
     } catch {
       setError("Não foi possível carregar as conversas.");
     }
   }, []);
 
-  // Atualiza enquanto a gaveta está aberta e a aba visível.
+  // Atualiza enquanto a gaveta está aberta, a aba visível e o operador ativo (loja fechada + parado: dorme).
   useEffect(() => {
-    if (!open) return;
-    void load();
-    const id = window.setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, 10_000);
-    return () => window.clearInterval(id);
+    if (open) void load();
   }, [open, load]);
+  useAdminPolling(load, 10_000, open);
 
   async function toggle(chat: WhatsAppChatView) {
     setBusy(chat.phone);

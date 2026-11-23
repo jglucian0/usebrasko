@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import type { CatalogCategoryWithStatus } from "@/infra/db/queries";
 import type { AdminOrderView } from "@/infra/db/admin-orders";
 
+import { useAdminPolling } from "./admin-polling";
 import { OrderTimelineDialog, SaiposAdjustBanner } from "./financial-alerts";
 import { HistoryDrawer, matchesOrderQuery } from "./history-drawer";
 import { ManualOrderDialog } from "./manual-order-dialog";
@@ -174,20 +175,14 @@ export function KdsBoard({
     }
   }, [beep]);
 
-  /* Polling a cada 8s (somente com a aba visível) + relógio dos cronômetros. */
+  /* Polling a cada 8s só com a aba visível; loja fechada e operador parado por 15 min: dorme até haver atividade. */
+  useAdminPolling(refresh, POLL_INTERVAL_MS);
+
+  /* Relógio dos cronômetros (só estado local, sem rede). */
   useEffect(() => {
-    const poll = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    const pollTimer = window.setInterval(poll, POLL_INTERVAL_MS);
     const clockTimer = window.setInterval(() => setNow(Date.now()), CLOCK_INTERVAL_MS);
-    document.addEventListener("visibilitychange", poll);
-    return () => {
-      window.clearInterval(pollTimer);
-      window.clearInterval(clockTimer);
-      document.removeEventListener("visibilitychange", poll);
-    };
-  }, [refresh]);
+    return () => window.clearInterval(clockTimer);
+  }, []);
 
   /* Preferência de aceite automático por dispositivo. */
   useEffect(() => {

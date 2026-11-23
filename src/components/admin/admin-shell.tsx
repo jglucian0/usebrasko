@@ -17,12 +17,13 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { logoutAdmin } from "@/actions/auth";
 import type { AdminRole } from "@/core/schemas/common";
 import { cn } from "@/lib/utils";
 
+import { useAdminPolling } from "./admin-polling";
 import { StoreStatusSwitch } from "./store-status-switch";
 
 type NavItem = {
@@ -83,26 +84,26 @@ function pageTitle(pathname: string, tab: string | null): { section: string; tit
 /** Contador de pedidos novos (status Recebido) para o menu; falhas ficam silenciosas. */
 function useNewOrdersCount(): number {
   const [count, setCount] = useState(0);
-  useEffect(() => {
-    let stopped = false;
-    async function tick() {
-      if (document.hidden) return;
-      try {
-        const res = await fetch("/api/admin/orders/ping", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = (await res.json()) as { newOrders?: number };
-        if (!stopped) setCount(data.newOrders ?? 0);
-      } catch {
-        /* o contador é complementar */
-      }
+  const stoppedRef = useRef(false);
+  const tick = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/orders/ping", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { newOrders?: number };
+      if (!stoppedRef.current) setCount(data.newOrders ?? 0);
+    } catch {
+      /* o contador é complementar */
     }
-    void tick();
-    const timer = window.setInterval(() => void tick(), NEW_ORDERS_POLL_MS);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-    };
   }, []);
+  useEffect(() => {
+    stoppedRef.current = false;
+    void tick();
+    return () => {
+      stoppedRef.current = true;
+    };
+  }, [tick]);
+  /* Só com a aba visível; loja fechada e operador parado por 15 min: dorme até haver atividade. */
+  useAdminPolling(tick, NEW_ORDERS_POLL_MS);
   return count;
 }
 
