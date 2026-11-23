@@ -16,6 +16,7 @@ import { isOneTap } from "./upsell";
 export function ProductCard({
   product,
   destination = null,
+  extraDestinations = [],
   bestSeller = false,
   priority = false,
   onSelect,
@@ -24,6 +25,8 @@ export function ProductCard({
   priority?: boolean;
   product: CatalogProduct;
   destination?: Destination | null;
+  /** Destinos adicionais (combos com mais de um lanche): ganham uma etiqueta cada. */
+  extraDestinations?: Destination[];
   bestSeller?: boolean;
   onSelect: (product: CatalogProduct) => void;
 }) {
@@ -75,11 +78,16 @@ export function ProductCard({
         <div className="min-w-0 flex-1">
           {destination || bestSeller ? (
             <div className="mb-1 flex flex-wrap items-center gap-1.5">
-              {destination ? (
-                <span className="inline-block rounded-full bg-[#0A2540]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0A2540]/70">
-                  {destination.city}
-                </span>
-              ) : null}
+              {[destination, ...extraDestinations].map((d) =>
+                d ? (
+                  <span
+                    key={d.id}
+                    className="inline-block rounded-full bg-[#0A2540]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#0A2540]/70"
+                  >
+                    {d.city}
+                  </span>
+                ) : null,
+              )}
               {bestSeller ? (
                 <span className="inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
                   ★ Mais pedido

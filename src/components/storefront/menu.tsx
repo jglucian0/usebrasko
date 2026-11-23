@@ -12,7 +12,7 @@ import { centerInContainer, scrollToElement } from "@/lib/smooth-scroll";
 import { useCart } from "./cart-provider";
 import {
   DESTINATIONS,
-  matchDestination,
+  matchDestinations,
   PASSPORT_SELECT_EVENT,
   type Destination,
 } from "./destinations";
@@ -60,21 +60,21 @@ export function Menu({
   }, [categories]);
 
   /* Destino de cada produto + destinos que realmente têm itens no cardápio. */
-  const { destinationByProduct, available } = useMemo(() => {
-    const byProduct = new Map<string, Destination>();
+  const { destinationsByProduct, available } = useMemo(() => {
+    const byProduct = new Map<string, Destination[]>();
     const ids = new Set<string>();
 
     for (const category of categories) {
       for (const product of category.products) {
-        const destination = matchDestination(category.name, product.name);
-        if (!destination) continue;
-        byProduct.set(product.id, destination);
-        ids.add(destination.id);
+        const found = matchDestinations(category.name, product.name, product.description);
+        if (found.length === 0) continue;
+        byProduct.set(product.id, found);
+        for (const d of found) ids.add(d.id);
       }
     }
 
     return {
-      destinationByProduct: byProduct,
+      destinationsByProduct: byProduct,
       available: DESTINATIONS.filter((d) => ids.has(d.id)),
     };
   }, [categories]);
@@ -83,11 +83,10 @@ export function Menu({
   const visited = useMemo(() => {
     const ids = new Set<string>();
     for (const line of lines) {
-      const destination = destinationByProduct.get(line.productId);
-      if (destination) ids.add(destination.id);
+      for (const d of destinationsByProduct.get(line.productId) ?? []) ids.add(d.id);
     }
     return ids;
-  }, [lines, destinationByProduct]);
+  }, [lines, destinationsByProduct]);
 
   /* Os cartões do hero disparam este evento. */
   useEffect(() => {
@@ -119,12 +118,12 @@ export function Menu({
         ...category,
         products: category.products.filter(
           (p) =>
-            (active === "all" || destinationByProduct.get(p.id)?.id === active) &&
+            (active === "all" || destinationsByProduct.get(p.id)?.some((d) => d.id === active)) &&
             (!needle || normalizeSearch(`${p.name} ${p.description ?? ""}`).includes(needle)),
         ),
       }))
       .filter((category) => category.products.length > 0);
-  }, [categories, active, destinationByProduct, query]);
+  }, [categories, active, destinationsByProduct, query]);
 
   /* Os dois primeiros itens do cardápio carregam já; o resto fica lazy. */
   const [firstProductId, secondProductId] = visible
@@ -442,7 +441,8 @@ export function Menu({
                       key={product.id}
                       priority={product.id === firstProductId || product.id === secondProductId}
                       product={product}
-                      destination={destinationByProduct.get(product.id) ?? null}
+                      destination={destinationsByProduct.get(product.id)?.[0] ?? null}
+                      extraDestinations={destinationsByProduct.get(product.id)?.slice(1) ?? []}
                       bestSeller={bestSellers.has(product.id)}
                       onSelect={(p) => {
                         funnelEvent("VIEW_PRODUCT", p.id);

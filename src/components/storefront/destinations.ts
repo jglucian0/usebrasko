@@ -177,4 +177,29 @@ export function matchDestination(
   return null;
 }
 
+/**
+ * Todos os destinos de um produto, na ordem em que aparecem. Combos (categoria "Combos") podem trazer mais de
+ * um lanche (ex.: "Los Favoritos" = México + Tokyo), e a descrição é quem diz quais. Para os demais produtos
+ * vale só o destino principal, como em matchDestination, sem olhar a descrição.
+ */
+export function matchDestinations(
+  categoryName: string | null | undefined,
+  productName: string,
+  description?: string | null,
+): Destination[] {
+  const primary = matchDestination(categoryName, productName);
+  if (!categoryName || !/combo/.test(normalize(categoryName))) return primary ? [primary] : [];
+
+  const text = normalize(`${productName} ${description ?? ""}`);
+  const found: Array<{ destination: Destination; index: number }> = [];
+  for (const destination of DESTINATIONS) {
+    const indexes = (DESTINATION_PATTERNS[destination.id] ?? [])
+      .map((p) => text.search(p))
+      .filter((i) => i >= 0);
+    if (indexes.length > 0) found.push({ destination, index: Math.min(...indexes) });
+  }
+  if (found.length === 0) return primary ? [primary] : [];
+  return found.sort((a, b) => a.index - b.index).map((f) => f.destination);
+}
+
 export const PASSPORT_SELECT_EVENT = "passport:select";

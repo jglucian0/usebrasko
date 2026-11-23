@@ -33,7 +33,7 @@ import {
   ORDER_PLACED_FLAG,
   type CartLineAddon,
 } from "./cart-storage";
-import { DESTINATIONS, matchDestination, type Destination } from "./destinations";
+import { DESTINATIONS, matchDestination, matchDestinations, type Destination } from "./destinations";
 import { PassportStamp } from "./passport-stamp";
 import { loadSavedAddress, saveAddress, saveCustomer, type SavedAddress } from "./use-customer";
 
@@ -700,11 +700,11 @@ export function OrdersView({
 
   /* Destino de cada produto (categoria + nome); itens de produtos removidos caem no nome do snapshot. */
   const destinationByProduct = useMemo(() => {
-    const map = new Map<string, Destination>();
+    const map = new Map<string, Destination[]>();
     for (const category of categories) {
       for (const product of category.products) {
-        const d = matchDestination(category.name, product.name);
-        if (d) map.set(product.id, d);
+        const found = matchDestinations(category.name, product.name, product.description);
+        if (found.length > 0) map.set(product.id, found);
       }
     }
     return map;
@@ -725,8 +725,12 @@ export function OrdersView({
     for (const order of orders) {
       if (order.status === "CANCELED") continue;
       for (const item of order.items) {
-        const d = (item.productId ? destinationByProduct.get(item.productId) : undefined) ?? matchDestination(item.name);
-        if (d) ids.add(d.id);
+        const found = item.productId ? destinationByProduct.get(item.productId) : undefined;
+        if (found) for (const d of found) ids.add(d.id);
+        else {
+          const d = matchDestination(item.name);
+          if (d) ids.add(d.id);
+        }
       }
     }
     return ids;
