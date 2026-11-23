@@ -4,6 +4,7 @@ import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { toWebp } from "@/lib/image-to-webp";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const ACCEPTED = ["image/jpeg", "image/png", "image/webp", "image/avif"];
@@ -22,20 +23,22 @@ export function ImageUpload({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleFile(file: File) {
+  async function handleFile(original: File) {
     setError(null);
 
-    if (!ACCEPTED.includes(file.type)) {
+    if (!ACCEPTED.includes(original.type)) {
       setError("Use uma imagem JPG, PNG, WEBP ou AVIF.");
       return;
     }
-    if (file.size > MAX_BYTES) {
+    if (original.size > MAX_BYTES) {
       setError("A imagem deve ter no máximo 5MB.");
       return;
     }
 
     setUploading(true);
     try {
+      /* Converte para WebP no navegador (menor e mais rápido); se não der, sobe o original. */
+      const file = await toWebp(original);
       const presign = await fetch("/api/upload/presigned", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

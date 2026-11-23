@@ -13,14 +13,18 @@
  *   --delete      remove o arquivo original após converter
  *   --force       reconverte mesmo se o .webp já existir e estiver atualizado
  *
- * Atenção: o código referencia alguns arquivos .png/.jpg (logo, cards, carimbos).
- * Ao usar --delete nessas pastas, atualize os caminhos no código.
+ * O arquivo og-image.jpg é ignorado de propósito (KEEP_ORIGINAL): o WhatsApp/Meta exige JPG/PNG.
+ * Para qualquer outro .png/.jpg referenciado no código, atualize o caminho ao usar --delete.
  */
 import { readdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 
 const EXT = new Set([".png", ".jpg", ".jpeg", ".jfif", ".gif", ".tif", ".tiff", ".avif", ".bmp", ".heic", ".heif"]);
+
+/* Arquivos que PRECISAM continuar no formato original (o WhatsApp/Meta e as prévias de link não aceitam WebP).
+   Nunca são convertidos nem apagados, nem com --delete. */
+const KEEP_ORIGINAL = new Set(["og-image.jpg"]);
 
 const args = process.argv.slice(2);
 /* `npm run img:webp --delete` (sem o `--` extra) NÃO repassa a flag ao script: o npm a consome e só a expõe
@@ -57,6 +61,7 @@ let converted = 0, skipped = 0, failed = 0, before = 0, after = 0;
 
 for await (const file of walk(path.resolve(target))) {
   if (!EXT.has(path.extname(file).toLowerCase())) continue;
+  if (KEEP_ORIGINAL.has(path.basename(file))) continue;
   const out = file.replace(/\.[^.]+$/, ".webp");
   const rel = path.relative(process.cwd(), file);
   try {
