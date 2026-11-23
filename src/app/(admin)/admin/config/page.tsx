@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 
-import { getAdminBotKnowledge, getAdminBotMessages, getAdminStoreSettings, getAdminTeam } from "@/actions/admin";
+import { getAdminBotKnowledge, getAdminBotMessages, getAdminPrintSettings, getAdminStoreSettings, getAdminTeam } from "@/actions/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { BotKnowledgeForm } from "@/components/admin/bot-knowledge-form";
 import { BotMessagesForm } from "@/components/admin/bot-messages-form";
+import { PrintSettingsForm } from "@/components/admin/print-settings-form";
 import { StoreSettingsForm } from "@/components/admin/store-settings-form";
 import { TeamManager } from "@/components/admin/team-manager";
 import { requireOwner } from "@/infra/auth/admin-guard";
@@ -14,11 +15,12 @@ export const dynamic = "force-dynamic";
 export default async function AdminConfigPage() {
   const session = await requireOwner();
 
-  const [settings, team, botMessages, knowledge] = await Promise.all([
+  const [settings, team, botMessages, knowledge, printSettings] = await Promise.all([
     getAdminStoreSettings(),
     getAdminTeam(),
     getAdminBotMessages(),
     getAdminBotKnowledge(),
+    getAdminPrintSettings(),
   ]);
 
   return (
@@ -27,6 +29,14 @@ export default async function AdminConfigPage() {
         <StoreSettingsForm settings={settings} role={session.role}>
           {session.role === "OWNER" && botMessages ? <BotMessagesForm messages={botMessages} /> : null}
           {session.role === "OWNER" ? <BotKnowledgeForm entries={knowledge} /> : null}
+          {session.role === "OWNER" ? (
+            <PrintSettingsForm
+              settings={printSettings}
+              storeName={settings.name ?? "Passaporte Burguer"}
+              storePhone={settings.phoneWhatsapp ?? null}
+              etaMinutes={settings.estimatedDeliveryMinutes ?? 40}
+            />
+          ) : null}
           {session.role === "OWNER" ? <TeamManager members={team} currentUserId={session.userId} /> : null}
         </StoreSettingsForm>
       ) : (

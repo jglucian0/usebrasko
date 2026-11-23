@@ -4,6 +4,7 @@ import { db } from "./index";
 import { resolveKnowledge, type KnowledgeEntry } from "@/core/store/bot-knowledge";
 import { resolveBotMessages, type BotMessages } from "@/core/store/bot-messages";
 import { resolveDeliveryRules } from "@/core/store/delivery-rules";
+import { resolvePrintSettings, type PrintSettings } from "@/core/store/print-settings";
 
 import { storeSettings, tenants, type DeliveryRules, type OpeningHours } from "./schema";
 
@@ -16,6 +17,7 @@ export type StoreSettingsRow = {
   openingHours: OpeningHours;
   botMessages: BotMessages;
   botKnowledge: KnowledgeEntry[];
+  printSettings: PrintSettings;
 };
 
 /** Lê (sem cache) as configurações do tenant; cria o registro a partir de `tenants` se ainda não existir. */
@@ -31,6 +33,7 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
         deliveryRules: storeSettings.deliveryRules,
         botMessages: storeSettings.botMessages,
         botKnowledge: storeSettings.botKnowledge,
+        printSettings: storeSettings.printSettings,
       })
       .from(storeSettings)
       .where(eq(storeSettings.tenantId, tenantId))
@@ -41,6 +44,7 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
     deliveryRules: resolveDeliveryRules(row.deliveryRules),
     botMessages: resolveBotMessages(row.botMessages),
     botKnowledge: resolveKnowledge(row.botKnowledge),
+    printSettings: resolvePrintSettings(row.printSettings),
   });
 
   const [existing] = await select();

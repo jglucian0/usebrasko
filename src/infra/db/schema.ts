@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { BotMessages } from "@/core/store/bot-messages";
 import type { KnowledgeEntry } from "@/core/store/bot-knowledge";
+import type { PrintSettings } from "@/core/store/print-settings";
 import type { AdReferral, Attribution } from "@/lib/attribution";
 
 /* ------------------------------------------------------------------ */
@@ -145,6 +146,8 @@ export const storeSettings = pgTable(
     botMessages: jsonb("bot_messages").$type<Partial<BotMessages>>(),
     /** Base de conhecimento da Bia (perguntas e respostas escritas pela loja); nulo = vazia. */
     botKnowledge: jsonb("bot_knowledge").$type<KnowledgeEntry[]>(),
+    /** Impressão automática de comandas (modo, papel, vias); nulo = desligada com os padrões. */
+    printSettings: jsonb("print_settings").$type<Partial<PrintSettings>>(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -493,6 +496,9 @@ export const orders = pgTable(
       .notNull()
       .default("PENDING"),
     saiposLastError: text("saipos_last_error"),
+    /** Comanda impressa automaticamente: quando e por quê (ALL, SAIPOS_FAILED...). Garante uma impressão só. */
+    printedAt: timestamp("printed_at", { withTimezone: true }),
+    printReason: text("print_reason"),
     saiposSyncedAt: timestamp("saipos_synced_at", { withTimezone: true }),
     /** Estorno/chargeback após a aprovação do pagamento (nulo = nenhum). */
     financialAlertType: text("financial_alert_type").$type<FinancialAlertType>(),

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { getAdminMenu, getAdminStoreSettings } from "@/actions/admin";
+import { getAdminMenu, getAdminPrintSettings, getAdminStoreSettings } from "@/actions/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { KdsBoard } from "@/components/admin/kds-board";
 import { requireOperator } from "@/infra/auth/admin-guard";
@@ -12,10 +12,11 @@ export const dynamic = "force-dynamic";
 export default async function AdminOrdersPage() {
   const session = await requireOperator();
 
-  const [orders, settings, menu] = await Promise.all([
+  const [orders, settings, menu, printSettings] = await Promise.all([
     loadAdminOrders(session.tenantId),
     getAdminStoreSettings(),
     getAdminMenu(),
+    getAdminPrintSettings(),
   ]);
 
   return (
@@ -28,6 +29,7 @@ export default async function AdminOrdersPage() {
         storePhone={settings?.phoneWhatsapp ?? null}
         etaMinutes={settings?.estimatedDeliveryMinutes ?? 40}
         canReconcile={session.role === "OWNER"}
+        printSettings={printSettings}
       />
     </AdminShell>
   );

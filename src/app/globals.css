@@ -128,3 +128,20 @@ body {
     break-inside: avoid;
   }
 }
+
+/* Impressão automática: a comanda fica fora da tela e só aparece para a impressora. */
+.ticket-autoprint {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: auto;
+  pointer-events: none;
+}
+@media print {
+  .ticket-autoprint .ticket-copy {
+    break-after: page;
+  }
+  .ticket-autoprint .ticket-copy:last-child {
+    break-after: auto;
+  }
+}

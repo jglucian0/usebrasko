@@ -2,9 +2,10 @@
 
 import { knowledgeSchema, type KnowledgeEntry } from "@/core/store/bot-knowledge";
 import { botMessagesSchema, type BotMessages } from "@/core/store/bot-messages";
+import { DEFAULT_PRINT_SETTINGS, printSettingsSchema, type PrintSettings } from "@/core/store/print-settings";
 import { maskPhone } from "@/infra/security/mask";
 import bcrypt from "bcryptjs";
-import { and, asc, desc, eq, gte, inArray, isNotNull, max, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, max, notInArray } from "drizzle-orm";
 
 import { invalidateAdminActiveCache } from "@/infra/auth/active-session";
 import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
@@ -974,6 +975,45 @@ export async function saveBotMessages(input: unknown): Promise<ActionResult> {
       .where(eq(storeSettings.tenantId, session.tenantId));
     return success(null);
   });
+}
+
+/** Impressão automática de comandas: regra, papel e vias (qualquer operador lê; só o dono altera). */
+export async function getAdminPrintSettings(): Promise<PrintSettings> {
+  const session = await requireSession();
+  const settings = await loadStoreSettings(session.tenantId);
+  return settings?.printSettings ?? DEFAULT_PRINT_SETTINGS;
+}
+
+export async function savePrintSettings(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const parsed = printSettingsSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    await loadStoreSettings(session.tenantId); // garante o registro único
+    await db.update(storeSettings).set({ printSettings: parsed.data }).where(eq(storeSettings.tenantId, session.tenantId));
+    return success(null);
+  });
+}
+
+const claimPrintSchema = z.object({
+  orderId: z.string().uuid(),
+  reason: z.enum(["ALL", "SAIPOS_FAILED", "SAIPOS_OFF", "SAIPOS_SLOW", "MANUAL"]),
+});
+
+/**
+ * Reivindica a impressão de um pedido: só UM computador ganha (o UPDATE só acerta quem encontra `printed_at` vazio),
+ * então duas telas abertas nunca imprimem a mesma comanda. Qualquer operador pode (a cozinha imprime).
+ */
+export async function claimOrderPrint(input: unknown): Promise<ActionResult<{ claimed: boolean }>> {
+  const session = await getAdminSession();
+  if (!session) return failure("Sessão expirada. Faça login novamente.");
+  const parsed = claimPrintSchema.safeParse(input);
+  if (!parsed.success) return fromZod(parsed.error);
+  const claimed = await db
+    .update(orders)
+    .set({ printedAt: new Date(), printReason: parsed.data.reason })
+    .where(and(eq(orders.id, parsed.data.orderId), eq(orders.tenantId, session.tenantId), isNull(orders.printedAt)))
+    .returning({ id: orders.id });
+  return success({ claimed: claimed.length > 0 });
 }
 
 /** Base de conhecimento da Bia (perguntas e respostas da casa). */

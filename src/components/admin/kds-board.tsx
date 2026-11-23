@@ -1,13 +1,14 @@
 "use client";
 
-import { Bell, BellOff, Bike, Clock, Flame, Headset, History, Inbox, Plus, Rows3, Search, WifiOff, Zap, type LucideIcon } from "lucide-react";
+import { Bell, BellOff, Bike, Clock, Flame, Headset, History, Inbox, Plus, Printer, Rows3, Search, WifiOff, Zap, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { advanceOrder } from "@/actions/admin";
+import { advanceOrder, claimOrderPrint } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { getNextStatus } from "@/core/orders/state-machine";
 import type { OrderStatus } from "@/core/schemas/common";
+import { DEFAULT_PRINT_SETTINGS, printReasonFor, type PrintSettings } from "@/core/store/print-settings";
 import { cn } from "@/lib/utils";
 import type { CatalogCategoryWithStatus } from "@/infra/db/queries";
 import type { AdminOrderView } from "@/infra/db/admin-orders";
@@ -18,7 +19,9 @@ import { OrderTimelineDialog, SaiposAdjustBanner } from "./financial-alerts";
 import { HistoryDrawer, matchesOrderQuery } from "./history-drawer";
 import { ManualOrderDialog } from "./manual-order-dialog";
 import { KdsOrderCard } from "./kds-order-card";
+import { AutoTicketPrinter, type PrintJob } from "./auto-ticket-printer";
 import { OrderTicketDialog } from "./order-ticket";
+import { usePrintDevice } from "./use-print-device";
 import { Toast, type ToastState } from "./toast";
 import { WhatsAppChatsDrawer } from "./whatsapp-chats-drawer";
 import { actionErrorMessage } from "./use-run-action";
@@ -71,6 +74,7 @@ export function KdsBoard({
   menu,
   headerExtra,
   canReconcile = false,
+  printSettings = DEFAULT_PRINT_SETTINGS,
 }: {
   storePhone?: string | null;
   /** Tempo médio configurado da loja (min), usado na previsão impressa na comanda. */
@@ -83,6 +87,8 @@ export function KdsBoard({
   headerExtra?: ReactNode;
   /** Proprietário (OWNER) pode confirmar o ajuste no Saipos. */
   canReconcile?: boolean;
+  /** Regra de impressão automática de comandas (a chave "este computador imprime" é por aparelho). */
+  printSettings?: PrintSettings;
 }) {
   const [orders, setOrders] = useState(initialOrders);
   const [now, setNow] = useState(initialNow);
@@ -100,6 +106,12 @@ export function KdsBoard({
   const [creating, setCreating] = useState(false);
   const [printing, setPrinting] = useState<AdminOrderView | null>(null);
   const [timelineOrder, setTimelineOrder] = useState<AdminOrderView | null>(null);
+
+  /* Impressão automática: fila de comandas deste computador (uma por vez) e pedidos já tentados nesta sessão. */
+  const [printDevice, setPrintDevice] = usePrintDevice();
+  const [printQueue, setPrintQueue] = useState<PrintJob[]>([]);
+  const printAttemptedRef = useRef(new Set<string>());
+  const autoPrintOn = printDevice && printSettings.mode !== "OFF";
 
   const [dragged, setDragged] = useState<AdminOrderView | null>(null);
   const [overColumn, setOverColumn] = useState<Column["id"] | null>(null);
@@ -191,7 +203,8 @@ export function KdsBoard({
     }
   }, [refresh]);
 
-  useAdminPolling(check, soundOn ? FAST_POLL_MS : POLL_INTERVAL_MS, true, { background: soundOn });
+  /* Quem imprime também precisa seguir consultando com a aba em segundo plano (a comanda não pode esperar a aba voltar). */
+  useAdminPolling(check, soundOn || autoPrintOn ? FAST_POLL_MS : POLL_INTERVAL_MS, true, { background: soundOn || autoPrintOn });
 
   /* Voltou para a aba: o título para de piscar. */
   useEffect(() => {
@@ -263,6 +276,38 @@ export function KdsBoard({
     const clockTimer = window.setInterval(() => setNow(Date.now()), CLOCK_INTERVAL_MS);
     return () => window.clearInterval(clockTimer);
   }, []);
+
+  /*
+   * Impressão automática: a cada atualização, o pedido que a regra manda imprimir é REIVINDICADO no servidor (só um
+   * computador ganha, então duas telas abertas nunca imprimem a mesma comanda) e entra na fila deste computador.
+   * O horário entra na dependência para a espera pelo Saipos (contingência) vencer sem precisar de pedido novo.
+   */
+  useEffect(() => {
+    if (!autoPrintOn) return;
+    for (const order of orders) {
+      if (printAttemptedRef.current.has(order.id)) continue;
+      const reason = printReasonFor(order, printSettings, now);
+      if (!reason) continue;
+      printAttemptedRef.current.add(order.id);
+      void claimOrderPrint({ orderId: order.id, reason })
+        .then((result) => {
+          if (!result.ok) {
+            printAttemptedRef.current.delete(order.id); // tenta de novo no próximo ciclo
+            return;
+          }
+          if (!result.data.claimed) return; // outro computador já imprimiu
+          setPrintQueue((queue) => [
+            ...queue,
+            { key: `${order.id}-${Date.now()}`, order, reason, copies: printSettings.copies, width: printSettings.paperWidth },
+          ]);
+          setToast({
+            kind: "success",
+            message: reason === "ALL" ? `Imprimindo comanda #${order.orderNumber}` : `Imprimindo comanda #${order.orderNumber} (contingência do Saipos)`,
+          });
+        })
+        .catch(() => printAttemptedRef.current.delete(order.id));
+    }
+  }, [orders, now, autoPrintOn, printSettings]);
 
   /* Preferência de aceite automático por dispositivo. */
   useEffect(() => {
@@ -451,6 +496,25 @@ export function KdsBoard({
               {audioBlocked ? "Toque p/ liberar o som" : soundOn ? "Som ligado" : "Ativar Som"}
             </span>
           </button>
+          {printSettings.mode !== "OFF" ? (
+            <button
+              type="button"
+              onClick={() => setPrintDevice(!printDevice)}
+              aria-pressed={printDevice}
+              title={
+                printDevice
+                  ? "Este computador imprime as comandas sozinho. Clique para desligar."
+                  : "Clique para este computador imprimir as comandas sozinho (use no computador da impressora)."
+              }
+              className={cn(
+                "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition",
+                printDevice ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+              )}
+            >
+              <Printer className="h-4 w-4" />
+              <span className="hidden xl:inline">{printDevice ? "Imprimindo auto." : "Impressão auto."}</span>
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setHistoryOpen(true)}
@@ -587,8 +651,29 @@ export function KdsBoard({
 
       {timelineOrder ? <OrderTimelineDialog order={timelineOrder} onClose={() => setTimelineOrder(null)} /> : null}
 
+      {autoPrintOn && !printing && printQueue[0] ? (
+        <AutoTicketPrinter
+          key={printQueue[0].key}
+          job={printQueue[0]}
+          storeName={storeName}
+          storePhone={storePhone}
+          etaMinutes={etaMinutes}
+          onDone={() => setPrintQueue((queue) => queue.slice(1))}
+        />
+      ) : null}
+
       {printing ? (
-        <OrderTicketDialog order={printing} storeName={storeName} storePhone={storePhone} etaMinutes={etaMinutes}onClose={() => setPrinting(null)} />
+        <OrderTicketDialog
+          order={printing}
+          storeName={storeName}
+          storePhone={storePhone}
+          etaMinutes={etaMinutes}
+          onClose={() => setPrinting(null)}
+          onPrint={() => {
+            printAttemptedRef.current.add(printing.id);
+            void claimOrderPrint({ orderId: printing.id, reason: "MANUAL" });
+          }}
+        />
       ) : null}
     </>
   );

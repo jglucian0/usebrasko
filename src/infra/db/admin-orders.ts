@@ -13,6 +13,7 @@ import {
   type FinancialAlertType,
   type OrderItemAddonSnapshot,
   type SaiposCancelStatus,
+  type SaiposSyncStatus,
 } from "./schema";
 
 export type AdminOrderItemView = {
@@ -39,6 +40,9 @@ export type AdminOrderView = {
   cancelReason: string | null;
   financialAlertType: FinancialAlertType | null;
   saiposCancelStatus: SaiposCancelStatus;
+  /** Envio ao Saipos (PENDING/SYNCED/FAILED/DISABLED) e quando a comanda saiu na impressora (nulo = ainda não). */
+  saiposSyncStatus: SaiposSyncStatus;
+  printedAt: string | null;
   reconciledAt: string | null;
   reconciledBy: string | null;
   addressSnapshot: AddressSnapshot | null;
@@ -93,6 +97,8 @@ export async function loadAdminOrders(
         cancelReason: orders.cancelReason,
         financialAlertType: orders.financialAlertType,
         saiposCancelStatus: orders.saiposCancelStatus,
+        saiposSyncStatus: orders.saiposSyncStatus,
+        printedAt: orders.printedAt,
         reconciledAt: orders.reconciledAt,
         reconciledBy: orders.reconciledBy,
         addressSnapshot: orders.addressSnapshot,
@@ -190,6 +196,8 @@ export async function loadAdminOrders(
     cancelReason: o.cancelReason,
     financialAlertType: o.financialAlertType,
     saiposCancelStatus: o.saiposCancelStatus,
+    saiposSyncStatus: o.saiposSyncStatus,
+    printedAt: o.printedAt?.toISOString() ?? null,
     reconciledAt: o.reconciledAt?.toISOString() ?? null,
     reconciledBy: o.reconciledBy,
     addressSnapshot: o.addressSnapshot,
