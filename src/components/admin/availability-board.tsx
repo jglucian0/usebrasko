@@ -288,7 +288,7 @@ export function AvailabilityBoard({
         {(
           [
             { id: "menu", label: "Produtos", icon: UtensilsCrossed },
-            { id: "coupons", label: `Cupons (${coupons.length})`, icon: Ticket },
+            { id: "coupons", label: `Cupons (${coupons.filter((c) => !c.personal).length})`, icon: Ticket },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
           <button

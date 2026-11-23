@@ -2,6 +2,7 @@
 
 import { knowledgeSchema, type KnowledgeEntry } from "@/core/store/bot-knowledge";
 import { botMessagesSchema, type BotMessages } from "@/core/store/bot-messages";
+import { maskPhone } from "@/infra/security/mask";
 import bcrypt from "bcryptjs";
 import { and, asc, desc, eq, gte, inArray, isNotNull, max, notInArray } from "drizzle-orm";
 
@@ -1126,6 +1127,10 @@ export type AdminCoupon = {
   freeProductName: string | null;
   /** Cupom pessoal (campanha, milhas ou carrinho): de um cliente só, não serve para divulgar. */
   personal: boolean;
+  /** Só nos pessoais: dono do cupom (telefone mascarado). */
+  customerName: string | null;
+  customerPhone: string | null;
+  createdAt: string;
 };
 
 export async function getAdminCoupons(): Promise<AdminCoupon[]> {
@@ -1151,15 +1156,21 @@ export async function getAdminCoupons(): Promise<AdminCoupon[]> {
       freeProductId: coupons.freeProductId,
       freeProductName: products.name,
       customerId: coupons.customerId,
+      customerName: customers.name,
+      customerPhone: customers.phone,
+      createdAt: coupons.createdAt,
     })
     .from(coupons)
     .leftJoin(products, eq(products.id, coupons.freeProductId))
+    .leftJoin(customers, eq(customers.id, coupons.customerId))
     .where(eq(coupons.tenantId, session.tenantId))
     .orderBy(desc(coupons.createdAt));
-  return rows.map(({ customerId, ...r }) => ({
+  return rows.map(({ customerId, customerPhone, createdAt, ...r }) => ({
     ...r,
     expiresAt: r.expiresAt ? r.expiresAt.toISOString() : null,
     personal: customerId !== null,
+    customerPhone: customerPhone ? maskPhone(customerPhone) : null,
+    createdAt: createdAt.toISOString(),
   }));
 }
 
