@@ -2,7 +2,7 @@ import { and, eq, inArray, max, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { z } from "zod";
 
-import { calculateCart, couponDiscountCents, type CalculateCartResult, type CartCoupon } from "@/core/cart/calculate-cart";
+import { calculateCart, pickBestCoupon, type CalculateCartResult, type CartCoupon } from "@/core/cart/calculate-cart";
 import { calculateDeliveryQuote, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
 import type { CatalogDeliveryZone } from "@/core/schemas/product";
 import { effectiveMinOrderCents } from "@/core/store/min-order";
@@ -25,7 +25,7 @@ import {
 } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 import { recordTimelineEvent } from "@/infra/db/timeline";
-import { consumeOrderCoupon, findPersonalCoupons, isCouponClaimWithinLimit } from "@/infra/coupons";
+import { consumeOrderCoupon, findPersonalCoupons, isCouponClaimWithinLimit, lookupCoupon } from "@/infra/coupons";
 import { openOfflineOrdersLimitError } from "@/infra/orders/open-offline-limit";
 import { resolveOrderAttribution, sendPurchaseEvent } from "@/infra/marketing/attribution";
 import { sendOrderToSaipos } from "@/lib/saipos";
@@ -56,7 +56,8 @@ export async function priceCart(
   coords: Coords | null,
   neighborhood: string | null,
   paymentMethod?: PaymentMethod,
-  personalCoupons: { couponId: string; coupon: CartCoupon }[] = [],
+  /** Cupons candidatos (pessoais + o digitado pelo cliente): vale só o de maior benefício. */
+  candidateCoupons: { couponId: string; coupon: CartCoupon }[] = [],
   changeForCents?: number | null,
 ): Promise<Priced> {
   const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
@@ -107,28 +108,16 @@ export async function priceCart(
   let calc = calculate(null);
   if (!calc.ok) return { ok: false, error: calc.errors.map((e) => e.message).join(" ") };
 
-  // Um só cupom por fechamento: o de MAIOR desconto entre os que o pedido alcança (nunca soma).
+  // Um só cupom por fechamento: o de MAIOR benefício entre os que o pedido alcança (nunca soma).
   let appliedCoupon: { id: string; code: string } | null = null;
   const subtotal = calc.subtotalCents;
   const baseLines = calc.lines;
-  const best = personalCoupons
-    .filter((c) => subtotal >= c.coupon.minOrderCents)
-    .map((c) => ({
-      c,
-      // Frete grátis vale o valor da taxa (só entrega); os demais, o desconto nos itens.
-      discount: c.coupon.freeShipping
-        ? deliveryType === "DELIVERY"
-          ? (zone?.feeCents ?? 0)
-          : 0
-        : couponDiscountCents(subtotal, c.coupon, baseLines),
-    }))
-    .filter((x) => x.discount > 0)
-    .sort((a, b) => b.discount - a.discount)[0];
+  const best = pickBestCoupon(candidateCoupons, subtotal, baseLines, deliveryType === "DELIVERY" ? (zone?.feeCents ?? 0) : 0);
   if (best) {
-    const withCoupon = calculate(best.c.coupon);
+    const withCoupon = calculate(best.candidate.coupon);
     if (withCoupon.ok) {
       calc = withCoupon;
-      appliedCoupon = { id: best.c.couponId, code: best.c.coupon.code };
+      appliedCoupon = { id: best.candidate.couponId, code: best.candidate.coupon.code };
     }
   }
   return { ok: true, calc, zone, autoAccept: settings.autoAcceptOrders, coupon: appliedCoupon };
@@ -171,6 +160,8 @@ const finalizeInputSchema = z.object({
   extraNotes: z.string().trim().max(400).nullish(),
   /** Só o Cardápio Rápido: permite pagar na entrega/retirada (cartão na máquina ou dinheiro). O bot segue só online. */
   allowOffline: z.boolean().optional(),
+  /** Cupom digitado pelo cliente no Cardápio Rápido (compete com os pessoais; vale só o de maior benefício). */
+  couponCode: z.string().trim().max(40).nullish(),
 });
 
 export type FinalizeResult =
@@ -258,7 +249,14 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
       ? { lat: address.latitude, lon: address.longitude, city: address.city ?? "" }
       : null;
   const personalCoupons = await findPersonalCoupons(tenantId, customer.id).catch(() => []);
-  const priced = await priceCart(tenantId, draft, deliveryType, coords, address?.district ?? null, paymentMethod, personalCoupons, changeForCents);
+  const candidateCoupons = [...personalCoupons];
+  if (parsed.data.couponCode) {
+    /* Cupom digitado: revalidado agora com o cliente real; inválido/sem direito barra o pedido (nunca some em silêncio). */
+    const typed = await lookupCoupon(tenantId, parsed.data.couponCode, customer.id);
+    if (!typed.ok) return { ok: false, error: typed.error };
+    if (!candidateCoupons.some((c) => c.couponId === typed.couponId)) candidateCoupons.push(typed);
+  }
+  const priced = await priceCart(tenantId, draft, deliveryType, coords, address?.district ?? null, paymentMethod, candidateCoupons, changeForCents);
   if (!priced.ok) return priced;
   const { calc, zone, coupon: appliedCoupon, autoAccept } = priced;
 

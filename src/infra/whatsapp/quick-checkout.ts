@@ -29,6 +29,8 @@ export const checkoutInputSchema = z.object({
   changeForCents: z.number().int().positive().max(10_000_000).optional(),
   /** Observações do pedido (cozinha/entregador). */
   notes: z.string().trim().max(300).optional(),
+  /** Cupom digitado (ou vindo do link); o servidor revalida ao fechar. */
+  couponCode: z.string().trim().max(40).optional(),
   name: z.string().max(120).optional(),
   /** CPF (com ou sem máscara); só exigido de quem ainda não tem CPF salvo. */
   document: z.string().max(18).optional(),
@@ -52,6 +54,8 @@ export const checkoutInputSchema = z.object({
 export type CheckoutInput = z.infer<typeof checkoutInputSchema>;
 
 export type QuickCheckoutPrefill = {
+  /** Já existe conta para este telefone: cupons pessoais entram sozinhos no checkout. */
+  hasAccount: boolean;
   /** Cadastro incompleto (sem nome ou sem CPF): o formulário pede só o que falta. */
   needsProfile: boolean;
   /** Nome já cadastrado ("" se não houver): cliente conhecido é chamado pelo nome e não digita nada. */
@@ -75,7 +79,7 @@ export type QuickCheckoutPrefill = {
   } | null;
 };
 
-async function findCustomer(tenantId: string, phone: string) {
+export async function findCustomer(tenantId: string, phone: string) {
   const variants = customerPhoneVariants(phone);
   if (variants.length === 0) return null;
   const [row] = await db
@@ -89,7 +93,7 @@ async function findCustomer(tenantId: string, phone: string) {
 /** O que o formulário precisa saber do cliente deste telefone (sugestão de endereços, nome, se precisa de senha). */
 export async function loadQuickCheckoutPrefill(tenantId: string, phone: string): Promise<QuickCheckoutPrefill> {
   const customer = await findCustomer(tenantId, phone);
-  if (!customer) return { needsProfile: true, name: "", hasDocument: false, addresses: [] };
+  if (!customer) return { hasAccount: false, needsProfile: true, name: "", hasDocument: false, addresses: [] };
   const rows = await db
     .select()
     .from(customerAddresses)
@@ -129,6 +133,7 @@ export async function loadQuickCheckoutPrefill(tenantId: string, phone: string):
     }
   }
   return {
+    hasAccount: true,
     needsProfile: !isProfileComplete(customer),
     name: customer.name,
     hasDocument: !!customer.documentNumber,

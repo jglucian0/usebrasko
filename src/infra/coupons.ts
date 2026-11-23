@@ -81,7 +81,8 @@ export function claimWithinLimit(
  * Valida o cupom para um cliente: existe, ativo, dentro da validade, com usos disponíveis e,
  * se for pessoal (campanha), do próprio cliente. O desconto em si é calculado por calculateCart.
  */
-export async function lookupCoupon(tenantId: string, rawCode: string, customerId: string): Promise<CouponLookup> {
+/** `customerId` null = cliente ainda sem conta (Cardápio Rápido): só vale cupom público, e as regras por histórico passam. */
+export async function lookupCoupon(tenantId: string, rawCode: string, customerId: string | null): Promise<CouponLookup> {
   const code = normalizeCouponCode(rawCode);
   if (!code) return { ok: false, error: "Informe o código do cupom." };
 
@@ -108,7 +109,7 @@ export async function lookupCoupon(tenantId: string, rawCode: string, customerId
   });
   if (scheduleError) return { ok: false, error: scheduleError };
 
-  if (row.firstOrderOnly) {
+  if (row.firstOrderOnly && customerId) {
     // Pedido "de verdade": pagamento pendente ou cancelado não conta como já ter pedido.
     const [previous] = await db
       .select({ id: orders.id })
@@ -127,7 +128,7 @@ export async function lookupCoupon(tenantId: string, rawCode: string, customerId
     if (previous) return { ok: false, error: "Este cupom vale só para o primeiro pedido." };
   }
 
-  if (row.maxUsesPerCustomer != null) {
+  if (row.maxUsesPerCustomer != null && customerId) {
     const [used] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(orders)

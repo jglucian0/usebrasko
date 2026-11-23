@@ -5,6 +5,7 @@ import { getStorefrontData } from "@/actions/storefront";
 import { QuickCheckoutForm } from "@/components/quick-menu/quick-checkout-form";
 import { QuickMenu } from "@/components/quick-menu/quick-menu";
 import { db } from "@/infra/db";
+import { sanitizeCouponCode } from "@/lib/campaign-link";
 import { whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { priceCart } from "@/infra/whatsapp/order-flow";
 import { quickMenuClaimKey, businessWhatsAppNumber } from "@/infra/whatsapp/quick-cart";
@@ -46,9 +47,11 @@ function Notice({ title, text }: { title: string; text: string }) {
 export default async function QuickMenuPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string | string[] }>;
+  searchParams: Promise<{ token?: string | string[]; cupom?: string | string[] }>;
 }) {
-  const raw = (await searchParams).token;
+  const params = await searchParams;
+  const raw = params.token;
+  const initialCoupon = sanitizeCouponCode(Array.isArray(params.cupom) ? params.cupom[0] : params.cupom);
   const token = typeof raw === "string" ? raw : "";
   const claims = token ? verifyWhatsAppToken(token) : null;
 
@@ -77,7 +80,7 @@ export default async function QuickMenuPage({
 
   const tenantId = await getTenantId();
   if (!tenantId) return <Notice title="Loja indisponível" text="Não conseguimos carregar o cardápio agora. Tente de novo em instantes." />;
-  const prefill = await loadQuickCheckoutPrefill(tenantId, claims.phone);
+  const prefill = { ...(await loadQuickCheckoutPrefill(tenantId, claims.phone)), initialCoupon };
 
   /* Atalho "Repetir pedido": itens já salvos na sessão; só falta entrega/endereço (e cadastro, se novo). */
   if (claims.purpose === "QUICK_CHECKOUT") {

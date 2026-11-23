@@ -15,15 +15,41 @@ import { verifyWhatsAppToken } from "./session-token";
 import { getTenantId, type ToolContext } from "./shared";
 import { errorSummary } from "./log";
 
+/** Sacola do Cardápio Rápido. Atalho "Repetir pedido" (QUICK_CHECKOUT): sem itens, usa o rascunho já salvo na sessão. */
+export const quickItemsSchema = z
+  .array(cartItemInputSchema.extend({ notes: z.string().trim().max(140).nullish() }))
+  .max(30)
+  .optional();
+
 const bodySchema = z.object({
   token: z.string().min(10).max(2000),
-  /** Atalho "Repetir pedido" (QUICK_CHECKOUT): sem itens, usa o rascunho já salvo na sessão. */
-  items: z
-    .array(cartItemInputSchema.extend({ notes: z.string().trim().max(140).nullish() }))
-    .max(30)
-    .optional(),
+  items: quickItemsSchema,
   checkout: checkoutInputSchema,
 });
+
+/** Itens do pedido: da sacola enviada ou, no "Repetir pedido", do rascunho salvo. Preço/adicionais vêm do banco depois. */
+export async function resolveQuickItems(
+  purpose: "QUICK_MENU" | "QUICK_CHECKOUT",
+  phone: string,
+  rawItems: z.infer<typeof quickItemsSchema>,
+): Promise<{ ok: true; items: WhatsAppDraftCartItem[] } | { ok: false; status: number; error: string }> {
+  if (purpose === "QUICK_CHECKOUT") {
+    const [session] = await db.select().from(whatsappSessions).where(eq(whatsappSessions.phone, phone)).limit(1);
+    const items = session?.draftCart ?? [];
+    if (items.length === 0) return { ok: false, status: 422, error: "Seu pedido não está mais salvo. Peça um novo no WhatsApp." };
+    return { ok: true, items };
+  }
+  if (!rawItems || rawItems.length === 0) return { ok: false, status: 400, error: "Sacola vazia." };
+  return {
+    ok: true,
+    items: rawItems.map((i) => ({
+      productId: i.productId,
+      quantity: i.quantity,
+      notes: i.notes ?? null,
+      addons: i.addons.map((a) => ({ addonId: a.addonId, quantity: a.quantity })),
+    })),
+  };
+}
 
 export type QuickCartResult = { status: number; body: Record<string, unknown> };
 
@@ -79,22 +105,9 @@ export async function submitQuickCart(raw: unknown): Promise<QuickCartResult> {
   if (!tenantId) return { status: 500, body: { ok: false, error: "Loja não encontrada." } };
 
   /* Preço, adicionais e disponibilidade vêm 100% do banco; o cliente só diz "o quê" e "quantos". */
-  let items: WhatsAppDraftCartItem[];
-  if (claims.purpose === "QUICK_CHECKOUT") {
-    const [session] = await db.select().from(whatsappSessions).where(eq(whatsappSessions.phone, phone)).limit(1);
-    items = session?.draftCart ?? [];
-    if (items.length === 0) {
-      return { status: 422, body: { ok: false, error: "Seu pedido não está mais salvo. Peça um novo no WhatsApp." } };
-    }
-  } else {
-    if (!rawItems || rawItems.length === 0) return { status: 400, body: { ok: false, error: "Sacola vazia." } };
-    items = rawItems.map((i) => ({
-      productId: i.productId,
-      quantity: i.quantity,
-      notes: i.notes ?? null,
-      addons: i.addons.map((a) => ({ addonId: a.addonId, quantity: a.quantity })),
-    }));
-  }
+  const resolved = await resolveQuickItems(claims.purpose, phone, rawItems);
+  if (!resolved.ok) return { status: resolved.status, body: { ok: false, error: resolved.error } };
+  const items = resolved.items;
 
   const itemsPriced = await priceCart(tenantId, items, "PICKUP", null, null);
   if (!itemsPriced.ok) return { status: 422, body: { ok: false, error: itemsPriced.error } };
@@ -134,6 +147,7 @@ Subtotal: ${formatCents(itemsPriced.calc.subtotalCents)}`,
     const order = await finalizeOrderAndCheckout(ctx, {
       ...(checkout.paymentMethod ? { paymentMethod: checkout.paymentMethod } : {}),
       allowOffline: true,
+      ...(checkout.couponCode ? { couponCode: checkout.couponCode } : {}),
       ...(checkout.changeForCents ? { changeForCents: checkout.changeForCents } : {}),
       extraNotes:
         [

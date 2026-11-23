@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowLeft, Banknote, Bike, Check, CreditCard, Loader2, QrCode, Store, UtensilsCrossed } from "lucide-react";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { ArrowLeft, Banknote, Bike, Check, CreditCard, Loader2, QrCode, Store, Ticket, UtensilsCrossed, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { Switch } from "@/components/ui/switch";
 import { AddressPicker } from "@/components/storefront/address-picker";
@@ -10,7 +10,14 @@ import { calculateDeliveryQuote } from "@/core/delivery/quote";
 import { documentError, formatDocument, onlyDigits } from "@/core/validation/document";
 import { cn, formatCents } from "@/lib/utils";
 
+/** Resposta da prévia de cupom (/api/whatsapp/quick-coupon). */
+type AppliedCoupon = { code: string; discountCents: number; freeShipping: boolean; giftName: string | null; personal: boolean };
+
 export type CheckoutPrefill = {
+  /** Já existe conta neste telefone: os cupons pessoais entram sozinhos. */
+  hasAccount?: boolean;
+  /** Cupom que veio no link (?cupom=): vem digitado; quem já tem conta tem ele aplicado sozinho. */
+  initialCoupon?: string | null;
   /** Cadastro incompleto: pede só o que falta (nome e/ou CPF). */
   needsProfile: boolean;
   /** Nome já cadastrado ("" se não houver). */
@@ -109,6 +116,12 @@ export function QuickCheckoutForm({
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<"idle" | "sending" | "done">("idle");
+  /* Cupom: o servidor decide qual vale (um só, o de maior benefício) e revalida ao fechar o pedido. */
+  const [couponInput, setCouponInput] = useState(prefill.initialCoupon ?? "");
+  const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponNote, setCouponNote] = useState<string | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
+  const [couponLoading, setCouponLoading] = useState(false);
 
   const delivery = receive === "DELIVERY";
   const quote = useMemo(
@@ -125,6 +138,71 @@ export function QuickCheckoutForm({
   /* CPF: obrigatório no online; no dinheiro só se o cliente quiser na nota. */
   const docRequired = askDocument && (onlinePayment || (payChoice === "CASH" && includeDocument));
   const firstName = prefill.name.trim().split(/\s+/)[0];
+  const couponDiscount = coupon?.discountCents ?? 0;
+  const feeAfterCoupon = coupon?.freeShipping && delivery ? 0 : (knownFee ?? 0);
+
+  /* Consulta o servidor. `code` = digitado; sem código só traz os cupons pessoais da conta. */
+  async function fetchCoupon(code: string | null, silent: boolean): Promise<void> {
+    setCouponLoading(true);
+    if (!silent) setCouponError(null);
+    try {
+      const res = await fetch("/api/whatsapp/quick-coupon", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          ...(items ? { items } : {}),
+          ...(code ? { code } : {}),
+          deliveryType: delivery ? "DELIVERY" : "PICKUP",
+          ...(knownFee !== null ? { feeCents: knownFee } : {}),
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { ok: true; applied: AppliedCoupon | null; note?: string | null }
+        | { ok: false; error?: string }
+        | null;
+      if (!data || !data.ok) {
+        /* Erro de um código digitado/do link sempre aparece; a busca silenciosa de cupons pessoais não incomoda. */
+        if (code || !silent) setCouponError((data && !data.ok && data.error) || "Não foi possível validar o cupom. Tente novamente.");
+        return;
+      }
+      setCouponError(null);
+      setCoupon(data.applied);
+      setCouponNote(data.note ?? null);
+      if (code) {
+        if (data.applied) typedRef.current = code;
+        else setCouponError("Este cupom não rende desconto neste pedido.");
+      }
+    } catch {
+      if (!silent) setCouponError("Sem conexão. Tente novamente.");
+    } finally {
+      setCouponLoading(false);
+    }
+  }
+
+  /* Conta existente: aplica sozinho o cupom do link (se houver) ou o melhor cupom pessoal, e reavalia se a entrega mudar
+     (frete grátis só vale em entrega). Cliente novo: o campo fica só preenchido, como no site. */
+  const typedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!prefill.hasAccount && !typedRef.current) return;
+    void fetchCoupon(typedRef.current ?? prefill.initialCoupon ?? null, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [receive, knownFee]);
+
+  function applyTyped() {
+    const code = couponInput.trim().toUpperCase().replace(/\s+/g, "");
+    if (!code || couponLoading) return;
+    void fetchCoupon(code, false);
+  }
+  function removeCoupon() {
+    typedRef.current = null;
+    setCouponInput("");
+    setCouponError(null);
+    setCouponNote(null);
+    /* Cupom pessoal reaparece sozinho na próxima consulta; aqui o cliente só tira o digitado. */
+    setCoupon(null);
+    if (prefill.hasAccount) void fetchCoupon(null, true);
+  }
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -188,6 +266,7 @@ export function QuickCheckoutForm({
             ...(payChoice === "ONSITE_DEBIT" ? { onsiteCard: "DEBIT" } : {}),
             ...(changeForCents ? { changeForCents } : {}),
             ...(notes.trim() ? { notes: notes.trim() } : {}),
+            ...(typedRef.current ? { couponCode: typedRef.current } : {}),
             ...(prefill.needsProfile
               ? {
                   ...(prefill.name ? {} : { name }),
@@ -313,7 +392,7 @@ export function QuickCheckoutForm({
   const addressLine = address ? `${address.street}, ${address.number}` : "";
   const receiveSummary =
     receive === "DELIVERY" ? `Entrega • ${addressLine}` : receive === "DINE_IN" ? "Consumir no local" : "Retirada na loja";
-  const total = subtotalCents + (knownFee ?? 0);
+  const total = Math.max(0, subtotalCents - couponDiscount + feeAfterCoupon);
   const primaryLabel = step === 1 ? "Continuar para Pagamento" : "Revisar Pedido";
 
   return (
@@ -587,6 +666,65 @@ export function QuickCheckoutForm({
               </section>
 
               <section className={cardClass}>
+                <h2 className="flex items-center gap-2 font-bold">
+                  <Ticket className="h-4 w-4" strokeWidth={1.75} />
+                  Cupom de desconto
+                </h2>
+                {coupon ? (
+                  <div className="flex items-start justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+                    <div className="min-w-0">
+                      <p className="font-bold">
+                        {coupon.code} aplicado
+                        {coupon.personal ? " (seu cupom)" : ""}
+                      </p>
+                      <p>
+                        {[
+                          coupon.giftName ? `${coupon.giftName} grátis` : coupon.discountCents > 0 ? `-${formatCents(coupon.discountCents)}` : "",
+                          coupon.freeShipping ? (delivery ? "frete grátis" : "frete grátis (vale na entrega)") : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" + ")}
+                      </p>
+                    </div>
+                    {typedRef.current ? (
+                      <button type="button" onClick={removeCoupon} aria-label="Remover cupom" className="shrink-0 rounded-lg p-1 hover:bg-emerald-100">
+                        <X className="h-4 w-4" />
+                      </button>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    <input
+                      className={inputClass}
+                      value={couponInput}
+                      onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                      onKeyDown={(e) => {
+                        /* Enter aplica o cupom; nunca envia o pedido sem querer. */
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          applyTyped();
+                        }
+                      }}
+                      placeholder="Digite seu cupom"
+                      aria-label="Cupom de desconto"
+                      autoComplete="off"
+                      maxLength={40}
+                    />
+                    <button
+                      type="button"
+                      onClick={applyTyped}
+                      disabled={couponLoading || !couponInput.trim()}
+                      className="h-12 shrink-0 rounded-xl border-2 border-[#0A2540] px-4 text-sm font-bold text-[#0A2540] disabled:border-slate-200 disabled:text-slate-400"
+                    >
+                      {couponLoading ? "..." : "Aplicar"}
+                    </button>
+                  </div>
+                )}
+                {couponNote ? <p className="text-xs text-slate-600">{couponNote}</p> : null}
+                {couponError ? <p className="text-sm text-red-700">{couponError}</p> : null}
+              </section>
+
+              <section className={cardClass}>
                 <Field label="Observações (opcional)">
                   <textarea
                     className={cn(inputClass, "h-auto min-h-24 py-3")}
@@ -602,13 +740,27 @@ export function QuickCheckoutForm({
                   <span className="text-slate-500">Subtotal</span>
                   <span>{formatCents(subtotalCents)}</span>
                 </div>
+                {coupon && couponDiscount > 0 ? (
+                  <div className="flex justify-between text-emerald-700">
+                    <span>Cupom {coupon.code}</span>
+                    <span>-{formatCents(couponDiscount)}</span>
+                  </div>
+                ) : null}
                 <div className="flex justify-between">
                   <span className="text-slate-500">Taxa de entrega</span>
-                  <span>{!delivery ? "Grátis" : knownFee !== null ? formatCents(knownFee) : "Calculada no pagamento"}</span>
+                  <span>
+                    {!delivery
+                      ? "Grátis"
+                      : coupon?.freeShipping
+                        ? "Grátis (cupom)"
+                        : knownFee !== null
+                          ? formatCents(knownFee)
+                          : "Calculada no pagamento"}
+                  </span>
                 </div>
                 <div className="flex justify-between border-t border-slate-200 pt-2 text-lg font-extrabold">
                   <span>Total</span>
-                  <span>{delivery && knownFee === null ? `a partir de ${formatCents(total)}` : formatCents(total)}</span>
+                  <span>{delivery && knownFee === null && !coupon?.freeShipping ? `a partir de ${formatCents(total)}` : formatCents(total)}</span>
                 </div>
               </section>
             </>

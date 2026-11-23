@@ -73,6 +73,34 @@ export function couponDiscountCents(
   return Math.max(0, Math.min(raw, subtotalCents, cap));
 }
 
+/** Quanto o cupom abate no pedido: frete (se grátis, só entrega) + desconto nos itens. 0 se não atinge o mínimo. */
+export function couponTotalBenefitCents(
+  coupon: CartCoupon,
+  subtotalCents: number,
+  lines: Pick<CalculatedLine, "productId" | "unitPriceCents">[],
+  deliveryFeeCents: number,
+): number {
+  if (subtotalCents < coupon.minOrderCents) return 0;
+  return (coupon.freeShipping ? deliveryFeeCents : 0) + couponDiscountCents(subtotalCents, coupon, lines);
+}
+
+/** Um só cupom por pedido: entre os candidatos que o pedido alcança, o de MAIOR benefício (nunca soma). */
+export function pickBestCoupon<T extends { coupon: CartCoupon }>(
+  candidates: T[],
+  subtotalCents: number,
+  lines: Pick<CalculatedLine, "productId" | "unitPriceCents">[],
+  deliveryFeeCents: number,
+): { candidate: T; benefitCents: number } | null {
+  const best = candidates
+    .map((candidate) => ({
+      candidate,
+      benefitCents: couponTotalBenefitCents(candidate.coupon, subtotalCents, lines, deliveryFeeCents),
+    }))
+    .filter((x) => x.benefitCents > 0)
+    .sort((a, b) => b.benefitCents - a.benefitCents)[0];
+  return best ?? null;
+}
+
 export type CalculateCartParams = {
   items: CartItemInput[];
   /** Catálogo do tenant (produtos com grupos e adicionais). */
