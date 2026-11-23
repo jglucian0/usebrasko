@@ -1,15 +1,22 @@
 import { and, asc, desc, eq, gt, inArray, lte, or } from "drizzle-orm";
 
-import { couponCodeFor, formatCouponDeadline } from "@/core/marketing/campaign";
-import { DEFAULT_CART_COUPON_TEXT, DEFAULT_CART_TEXT, randomDelayMs, renderBotText } from "@/core/store/bot-messages";
+import { describeCartForTemplate, restoreSavedCart, type RestoredLine } from "@/core/cart/saved-cart";
+import { couponCodeFor, formatCouponDeadline, reopenTemplateParams } from "@/core/marketing/campaign";
+import { DEFAULT_ATTENDANT_NAME, DEFAULT_CART_COUPON_TEXT, DEFAULT_CART_TEXT, randomDelayMs, renderBotText } from "@/core/store/bot-messages";
 import { getStoreStatus, nextOpeningAt } from "@/core/store/opening-hours";
+import { isStoreOpenWithMargin } from "@/lib/cron/guard";
+import { isOpenWithMargin } from "@/lib/cron/operating-window";
+import { SAVED_CART_TTL_MS, loadCartSnapshotForCustomer } from "@/infra/carts";
+import { normalizeBrPhone } from "@/infra/auth/otp";
 import { db } from "@/infra/db";
+import { loadCatalog } from "@/infra/db/queries";
 import { coupons, customers, orders, whatsappFollowups, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 
 import { sendCtaUrlButton, sendTemplateMessage, sendTextMessage } from "./client";
 import { errorSummary } from "./log";
-import { customerPhoneVariants, getTenantId } from "./shared";
+import { getBrazilianPhoneVariants } from "./phone";
+import { appUrl, customerPhoneVariants, getTenantId } from "./shared";
 import { generateQuickMenuLink, getCustomerContext } from "./tools";
 
 /** Janela de atendimento da Meta: texto livre só até 24 h depois da última mensagem do cliente. */
@@ -29,10 +36,10 @@ export function sameDaySaoPaulo(a: Date, b: Date): boolean {
 }
 
 /** Variações (humanizado): a primeira é o texto aprovado pela loja. */
-export function reopenMessage(firstName: string | null, variant: number): string {
+export function reopenMessage(firstName: string | null, variant: number, attendant: string = DEFAULT_ATTENDANT_NAME): string {
   const name = firstName ? ` ${firstName}` : "";
   const variants = [
-    `Oi${name}! Aqui é do Passaporte Burguer 😄 Vi que você passou por aqui há pouco, mas seu pedido ainda não chegou pra gente. Bora matar essa fome?`,
+    `Oi${name}! Aqui é a ${attendant} do Passaporte Burguer 😄 Vi que você passou por aqui há pouco, mas seu pedido ainda não chegou pra gente. Bora matar essa fome?`,
     `Oi${name}! Já abrimos aqui no Passaporte Burguer 🍔 Você tinha falado com a gente e a chapa já está quente. Quer dar uma olhada no cardápio?`,
     `E aí${name}! Passando pra avisar que o Passaporte Burguer já está aberto 😋 Bora escolher o lanche de hoje?`,
   ];
@@ -178,6 +185,31 @@ export async function enqueueAbandonedChatFollowup(phone: string, now: Date = ne
 /** Depois deste tempo sem enviar, o lembrete de carrinho perde o sentido e é descartado. */
 const CART_STALE_MS = 2 * 60 * 60_000;
 
+/** O lembrete de carrinho só vale se a loja ainda ficar aberta por este tempo (sobra para o cliente pedir). */
+export const CART_MIN_OPEN_MARGIN_MIN = 30;
+
+/** Telefones de sessão/fila (E.164 como a Meta entrega, com e sem o 9º dígito) de um telefone de cliente. */
+function sessionPhoneCandidates(customerPhone: string): string[] {
+  return getBrazilianPhoneVariants(customerPhone).filter((v) => v.startsWith("55"));
+}
+
+/**
+ * O cliente fez um pedido: tira da fila TUDO o que ainda estava pendente para ele (lembrete de carrinho incluído), na hora,
+ * sem esperar o próximo ciclo do cron. Silencioso: nunca atrapalha o pedido.
+ */
+export async function cancelPendingFollowupsOnOrder(customerPhone: string): Promise<void> {
+  try {
+    const candidates = sessionPhoneCandidates(customerPhone);
+    if (candidates.length === 0) return;
+    await db
+      .update(whatsappFollowups)
+      .set({ status: "CANCELLED", outcome: "ORDERED" })
+      .where(and(inArray(whatsappFollowups.phone, candidates), eq(whatsappFollowups.status, "PENDING")));
+  } catch (error) {
+    console.error("[whatsapp-followups] não cancelou a fila do cliente:", errorSummary(error));
+  }
+}
+
 /**
  * Cliente identificado chegou ao checkout com itens: agenda UM lembrete para `cartDelayMin` min depois (texto livre, dentro
  * das 24 h da última mensagem dele; sem template). No máximo um por telefone a cada 24 h. Cancelado se ele pedir ou voltar a falar.
@@ -185,24 +217,29 @@ const CART_STALE_MS = 2 * 60 * 60_000;
 export async function enqueueAbandonedCartFollowup(customerPhone: string, now: Date = new Date()): Promise<"queued" | "skipped"> {
   const tenantId = await getTenantId();
   if (!tenantId) return "skipped";
+  /* Horário em cache (sem acordar o Neon): fechada, ou fechando em menos de 30 min, não agenda. */
+  if ((await isStoreOpenWithMargin(CART_MIN_OPEN_MARGIN_MIN, now)) === false) return "skipped";
   const settings = await loadStoreSettings(tenantId);
   if (!settings || !settings.botMessages.cartEnabled) return "skipped";
   if (!getStoreStatus({ openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride, now }).isOpen) return "skipped";
 
-  const candidates = customerPhoneVariants(customerPhone);
+  const candidates = sessionPhoneCandidates(customerPhone);
   if (candidates.length === 0) return "skipped";
   const [session] = await db.select().from(whatsappSessions).where(inArray(whatsappSessions.phone, candidates)).limit(1);
-  // Sem conversa prévia no WhatsApp não há como falar (texto livre só dentro das 24 h).
-  if (!session || session.marketingOptOutAt) return "skipped";
-  if (session.botPausedUntil && session.botPausedUntil.getTime() > now.getTime()) return "skipped";
-  if (now.getTime() - session.lastInteractionAt.getTime() >= SERVICE_WINDOW_MS) return "skipped";
+  if (session?.marketingOptOutAt) return "skipped";
+  if (session?.botPausedUntil && session.botPausedUntil.getTime() > now.getTime()) return "skipped";
+  /* Texto livre só dentro das 24 h da última mensagem; sem conversa recente (ou nenhuma) só com o template aprovado. */
+  const insideWindow = !!session && now.getTime() - session.lastInteractionAt.getTime() < SERVICE_WINDOW_MS;
+  if (!insideWindow && !cartTemplate()) return "skipped";
+  const phone = session?.phone ?? normalizeBrPhone(customerPhone);
+  if (!phone) return "skipped";
 
   const [recent] = await db
     .select({ id: whatsappFollowups.id })
     .from(whatsappFollowups)
     .where(
       and(
-        eq(whatsappFollowups.phone, session.phone),
+        eq(whatsappFollowups.phone, phone),
         eq(whatsappFollowups.kind, "ABANDONED_CART"),
         eq(whatsappFollowups.status, "SENT"),
         gt(whatsappFollowups.sentAt, new Date(now.getTime() - SERVICE_WINDOW_MS)),
@@ -213,10 +250,14 @@ export async function enqueueAbandonedCartFollowup(customerPhone: string, now: D
 
   try {
     await db.insert(whatsappFollowups).values({
-      phone: session.phone,
+      phone,
       kind: "ABANDONED_CART",
-      scheduledFor: new Date(now.getTime() + settings.botMessages.cartDelayMin * 60_000),
-      lastCustomerMessageAt: session.lastInteractionAt,
+      /* 10–15 min (configurável): sorteado para não parecer robô. */
+      scheduledFor: new Date(
+        now.getTime() + randomDelayMs(settings.botMessages.cartDelayMin, settings.botMessages.cartDelayMaxMin),
+      ),
+      /* Sem conversa prévia: data antiga, a janela de 24 h conta como fechada (vai por template). */
+      lastCustomerMessageAt: session?.lastInteractionAt ?? new Date(0),
     });
     return "queued";
   } catch (error) {
@@ -251,6 +292,35 @@ async function createCartCoupon(tenantId: string, phone: string, percent: number
     }
   }
   return null;
+}
+
+/** Template de resgate de carrinho (fora das 24 h): só é usado se o nome estiver configurado. */
+export function cartTemplate(): { name: string; language: string } | null {
+  const name = process.env.WHATSAPP_TEMPLATE_CART?.trim();
+  if (!name) return null;
+  return { name, language: process.env.WHATSAPP_TEMPLATE_LANG?.trim() || "pt_BR" };
+}
+
+type CartPlan = { token: string; lines: RestoredLine[] };
+
+/**
+ * Carrinho que o cliente deixou, como está agora no cardápio (indisponível sai, preço atual). null = não há carrinho
+ * salvo (visitante, número não validado, já pediu ou link vencido) ou nada dele sobrou.
+ */
+async function loadCartPlan(tenantId: string, phone: string): Promise<CartPlan | null> {
+  const variants = customerPhoneVariants(phone);
+  if (variants.length === 0) return null;
+  const [customer] = await db
+    .select({ id: customers.id })
+    .from(customers)
+    .where(and(eq(customers.tenantId, tenantId), inArray(customers.phone, variants)))
+    .limit(1);
+  if (!customer) return null;
+  const snapshot = await loadCartSnapshotForCustomer(tenantId, customer.id);
+  if (!snapshot || Date.now() - snapshot.updatedAt.getTime() > SAVED_CART_TTL_MS) return null;
+  const catalog = (await loadCatalog(tenantId)).flatMap((c) => c.products);
+  const restored = restoreSavedCart(snapshot.items, catalog);
+  return restored.lines.length > 0 ? { token: snapshot.token, lines: restored.lines } : null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -356,6 +426,12 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
         continue;
       }
       const isCart = item.kind === "ABANDONED_CART";
+      /* Carrinho: faltando menos de 30 min para fechar não adianta (o cliente não teria tempo de pedir). */
+      if (isCart && !isOpenWithMargin({ openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride }, now, CART_MIN_OPEN_MARGIN_MIN)) {
+        await finish(item.id, "SKIPPED", "CLOSING_SOON");
+        summary.skipped++;
+        continue;
+      }
       // Carrinho: qualquer pedido depois que ele entrou na fila já resolve; os demais contam desde a última mensagem.
       if (await orderedSince(item.phone, isCart ? item.createdAt : item.lastCustomerMessageAt)) {
         await finish(item.id, "CANCELLED", "ORDERED");
@@ -405,10 +481,17 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
         continue;
       }
       const insideWindow = now.getTime() - item.lastCustomerMessageAt.getTime() < SERVICE_WINDOW_MS;
-      const template = isAbandoned || isCart ? null : reopenTemplate();
+      const template = isAbandoned ? null : isCart ? cartTemplate() : reopenTemplate();
       if (!insideWindow && !template) {
         // Sem template aprovado não dá para falar fora das 24 h: descarta sem enviar.
         await finish(item.id, "SKIPPED", "WINDOW_EXPIRED_NO_TEMPLATE");
+        summary.skipped++;
+        continue;
+      }
+      /* Carrinho: leva o cliente de volta ao carrinho que ele deixou. Sem ele, fora das 24 h não há o que dizer. */
+      const cartPlan = isCart ? await loadCartPlan(tenantId, item.phone) : null;
+      if (isCart && !insideWindow && !cartPlan) {
+        await finish(item.id, "SKIPPED", "NO_SAVED_CART");
         summary.skipped++;
         continue;
       }
@@ -426,7 +509,21 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
 
       let couponId: string | null = null;
       try {
-        if (isCart) {
+        if (isCart && !insideWindow && template && cartPlan) {
+          /* Fora das 24 h: template aprovado. O cupom do carrinho não entra (o template não tem espaço para ele). */
+          const nome = firstName ?? "amigo(a)";
+          const cartText = describeCartForTemplate(cartPlan.lines);
+          await send.template(item.phone, template.name, template.language, [nome, bm.attendantName, cartText], null, cartPlan.token);
+          await db
+            .insert(whatsappMessages)
+            .values({
+              phone: item.phone,
+              role: "assistant",
+              content: `Oi, ${nome}! Aqui é a ${bm.attendantName} do Passaporte Burguer ✈️ Vi que você deixou ${cartText} pronto no carrinho, mas não chegou a finalizar o pedido.`,
+              mediaType: "text",
+            })
+            .catch(() => undefined);
+        } else if (isCart) {
           const coupon =
             bm.cartCouponPercent > 0
               ? await createCartCoupon(tenantId, item.phone, bm.cartCouponPercent, bm.cartCouponValidHours, now)
@@ -435,10 +532,12 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           const raw = bm.cartText.trim() || (coupon ? DEFAULT_CART_COUPON_TEXT : DEFAULT_CART_TEXT);
           const body = renderBotText(raw, {
             nome: firstName,
+            atendente: bm.attendantName,
             cupom: coupon?.code ?? null,
             desconto: coupon ? `${bm.cartCouponPercent}%` : null,
           });
-          const { url } = generateQuickMenuLink(item.phone, MENU_LINK_MINUTES);
+          /* Com carrinho salvo, o botão devolve o carrinho como ele deixou; sem, abre o Cardápio Rápido. */
+          const url = cartPlan ? `${appUrl()}/carrinho/${cartPlan.token}` : generateQuickMenuLink(item.phone, MENU_LINK_MINUTES).url;
           await send.cta(item.phone, coupon ? `${body}\nVálido até ${coupon.deadline}.` : body, "Finalizar pedido", url);
           await db
             .insert(whatsappMessages)
@@ -448,10 +547,10 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           const variant = Math.floor(Math.random() * 3);
           const custom = (isAbandoned ? bm.abandonedText : bm.reopenText).trim();
           const body = custom
-            ? renderBotText(custom, { nome: firstName })
+            ? renderBotText(custom, { nome: firstName, atendente: bm.attendantName })
             : isAbandoned
               ? abandonedChatMessage(firstName, variant)
-              : reopenMessage(firstName, variant);
+              : reopenMessage(firstName, variant, bm.attendantName);
           const { url } = generateQuickMenuLink(item.phone, MENU_LINK_MINUTES);
           await send.cta(item.phone, body, isAbandoned ? "Ver cardápio" : "Cardápio Rápido", url);
           await db
@@ -459,10 +558,10 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
             .values({ phone: item.phone, role: "assistant", content: body, mediaType: "text" })
             .catch(() => undefined);
         } else if (template) {
-          await send.template(item.phone, template.name, template.language, [firstName ?? "amigo(a)"]);
+          await send.template(item.phone, template.name, template.language, reopenTemplateParams(firstName ?? "amigo(a)", bm.attendantName));
           await db
             .insert(whatsappMessages)
-            .values({ phone: item.phone, role: "assistant", content: reopenMessage(firstName, 0), mediaType: "text" })
+            .values({ phone: item.phone, role: "assistant", content: reopenMessage(firstName, 0, bm.attendantName), mediaType: "text" })
             .catch(() => undefined);
         }
         summary.sent++;

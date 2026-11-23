@@ -1135,3 +1135,42 @@ export const milesMissionAwards = pgTable(
   },
   (t) => [uniqueIndex("miles_mission_awards_uq").on(t.missionId, t.customerId, t.periodKey)],
 );
+
+/* ------------------------------------------------------------------ */
+/* carrinho salvo (resgate de carrinho abandonado)                      */
+/* ------------------------------------------------------------------ */
+
+/** Item do carrinho como o cliente deixou. Preço e disponibilidade NUNCA são guardados: voltam do catálogo atual. */
+export type SavedCartItem = {
+  productId: string;
+  /** Nome na hora em que o carrinho foi salvo (só para avisar o que saiu do cardápio). */
+  name: string;
+  quantity: number;
+  addons: { addonId: string; quantity: number }[];
+  note?: string | null;
+};
+
+/**
+ * Último carrinho do checkout de um cliente identificado (WhatsApp validado). Um por cliente; apagado quando ele pede.
+ * O `token` é o sufixo do botão do template de resgate (/carrinho/{token}).
+ */
+export const abandonedCarts = pgTable(
+  "abandoned_carts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    customerId: uuid("customer_id")
+      .notNull()
+      .references(() => customers.id, { onDelete: "cascade" }),
+    token: text("token").notNull(),
+    items: jsonb("items").$type<SavedCartItem[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("abandoned_carts_customer_uq").on(t.customerId),
+    uniqueIndex("abandoned_carts_token_uq").on(t.token),
+  ],
+);

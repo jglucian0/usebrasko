@@ -3,6 +3,7 @@
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import { headers } from "next/headers";
 import { after } from "next/server";
+import { z } from "zod";
 
 import { calculateCart, type CartCoupon } from "@/core/cart/calculate-cart";
 import { calculateDeliveryQuote, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
@@ -24,6 +25,7 @@ import { getStoreStatus, type OpeningHours, type StoreStatus } from "@/core/stor
 import { nameInput } from "@/core/schemas/auth";
 import { isProfileComplete } from "@/infra/auth/account";
 import { getAuthSession } from "@/infra/auth/customer-session";
+import { deleteCartSnapshot, saveCartSnapshot } from "@/infra/carts";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
 import { sendOrderToSaipos } from "@/lib/saipos";
 import { db } from "@/infra/db";
@@ -37,6 +39,7 @@ import {
   customers,
   orderItems,
   orders,
+  products,
   tenants,
   type AddressSnapshot,
   type OrderItemAddonSnapshot,
@@ -398,6 +401,10 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
         ),
       ]);
       created = { orderId, orderNumber };
+      /* Pediu: o carrinho salvo (resgate) deixa de valer. */
+      await deleteCartSnapshot(customer.id).catch(() => undefined);
+      const { cancelPendingFollowupsOnOrder } = await import("@/infra/whatsapp/followups");
+      await cancelPendingFollowupsOnOrder(customer.phone);
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
       // Corrida de duplo clique: outra requisição já gravou o pedido com a mesma chave.
@@ -738,19 +745,72 @@ export async function validateCoupon(
   return found.ok ? { ok: true, coupon: found.coupon } : found;
 }
 
+const cartSnapshotSchema = z
+  .array(
+    z.object({
+      productId: z.string().uuid(),
+      quantity: z.number().int().min(1).max(50),
+      addons: z.array(z.object({ addonId: z.string().uuid(), quantity: z.number().int().min(1).max(20) })).max(40).default([]),
+      note: z.string().trim().max(140).nullish(),
+    }),
+  )
+  .min(1)
+  .max(50);
+
 /**
- * Cliente logado chegou ao checkout com itens: agenda o lembrete de carrinho abandonado no WhatsApp (se ele já
- * conversou com a loja e a recuperação está ligada). Silencioso: nunca atrapalha o checkout.
+ * Grava o carrinho do checkout para o resgate de carrinho abandonado. Só para cliente com sessão E WhatsApp validado
+ * (visitante ou número não validado não salva nada). Os nomes vêm do banco, nunca do navegador. Retorna se salvou.
  */
-export async function registerCartIntent(): Promise<void> {
+async function snapshotCart(session: { customerId: string; tenantId: string }, raw: unknown): Promise<boolean> {
+  const parsed = cartSnapshotSchema.safeParse(raw);
+  if (!parsed.success) return false;
+  const [customer] = await db
+    .select({ phoneVerifiedAt: customers.phoneVerifiedAt })
+    .from(customers)
+    .where(and(eq(customers.id, session.customerId), eq(customers.tenantId, session.tenantId)))
+    .limit(1);
+  if (!customer?.phoneVerifiedAt) return false;
+  const rows = await db
+    .select({ id: products.id, name: products.name })
+    .from(products)
+    .where(and(eq(products.tenantId, session.tenantId), inArray(products.id, [...new Set(parsed.data.map((i) => i.productId))])));
+  const names = new Map(rows.map((r) => [r.id, r.name]));
+  const items = parsed.data.flatMap((i) => {
+    const name = names.get(i.productId);
+    return name ? [{ productId: i.productId, name, quantity: i.quantity, addons: i.addons, note: i.note ?? null }] : [];
+  });
+  if (items.length === 0) return false;
+  await saveCartSnapshot(session.tenantId, session.customerId, items);
+  return true;
+}
+
+/**
+ * Cliente logado chegou ao checkout com itens: guarda o carrinho como ele está e agenda o lembrete de carrinho
+ * abandonado no WhatsApp (se a recuperação está ligada). Silencioso: nunca atrapalha o checkout.
+ */
+export async function registerCartIntent(rawItems?: unknown): Promise<void> {
   try {
     const session = await getAuthSession();
     if (!session) return;
     const limit = await checkRateLimit({ identifier: session.customerId, route: "cart-intent", limit: 10, windowSeconds: 3600 });
     if (!limit.allowed) return;
+    await snapshotCart(session, rawItems);
     const { enqueueAbandonedCartFollowup } = await import("@/infra/whatsapp/followups");
     await enqueueAbandonedCartFollowup(session.phone);
   } catch {
     /* lembrete é um extra */
+  }
+}
+
+/** O cliente mexeu no carrinho dentro do checkout: mantém o carrinho salvo igual ao que ele deixou. */
+export async function syncCartSnapshot(rawItems: unknown): Promise<void> {
+  try {
+    const session = await getAuthSession();
+    if (!session) return;
+    const limit = await checkRateLimit({ identifier: session.customerId, route: "cart-sync", limit: 60, windowSeconds: 3600 });
+    if (!limit.allowed) return;
+    await snapshotCart(session, rawItems);
+  } catch {
+    /* extra */
   }
 }

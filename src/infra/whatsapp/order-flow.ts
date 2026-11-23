@@ -405,6 +405,10 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
     dedupeKey: `${created.orderId}:created`,
   });
 
+  /* Pediu: o que estava pendente na fila de retornos (lembrete de carrinho incluído) sai agora. */
+  const { cancelPendingFollowupsOnOrder } = await import("./followups");
+  await cancelPendingFollowupsOnOrder(customer.phone);
+
   const base = {
     ok: true as const,
     orderId: created.orderId,

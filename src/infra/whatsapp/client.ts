@@ -260,10 +260,15 @@ export function sendTemplateMessage(
   bodyParams: string[] = [],
   /** Template com cabeçalho de IMAGEM: URL pública (JPEG/PNG). Só informe se o template foi criado com esse cabeçalho. */
   headerImageUrl?: string | null,
+  /** Template com botão de URL DINÂMICA (ex.: https://site/carrinho/{{1}}): só o trecho que entra no lugar de {{1}}. */
+  buttonUrlSuffix?: string | null,
 ) {
   const components: unknown[] = [];
   if (headerImageUrl) components.push({ type: "header", parameters: [{ type: "image", image: { link: headerImageUrl } }] });
   if (bodyParams.length > 0) components.push({ type: "body", parameters: bodyParams.map((text) => ({ type: "text", text })) });
+  if (buttonUrlSuffix) {
+    components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: buttonUrlSuffix }] });
+  }
   return graphPost({
     to,
     type: "template",

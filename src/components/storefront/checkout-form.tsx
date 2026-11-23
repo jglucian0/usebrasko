@@ -15,7 +15,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
-import { createOrder, registerCartIntent, validateCoupon } from "@/actions/storefront";
+import { createOrder, registerCartIntent, syncCartSnapshot, validateCoupon } from "@/actions/storefront";
 import { COUPON_COOKIE, sanitizeCouponCode } from "@/lib/campaign-link";
 import { trackInitiateCheckout } from "@/lib/track";
 import { Input, Textarea } from "@/components/ui/input";
@@ -229,6 +229,8 @@ export function CheckoutForm({
       })),
     [lines],
   );
+  /* Carrinho para o resgate (com a observação de cada item, que não vai no cálculo do pedido). */
+  const snapshotItems = useMemo(() => lines.map((l, i) => ({ ...items[i], note: l.note ?? null })), [lines, items]);
 
   /* Observações por item e detalhes da escolha entram nas notas do pedido para a cozinha/entregador. */
   const combinedNotes = [
@@ -267,9 +269,27 @@ export function CheckoutForm({
     if (checkoutTracked.current || lines.length === 0) return;
     checkoutTracked.current = true;
     trackInitiateCheckout(subtotal, lines.length);
-    // Cliente identificado: agenda o lembrete de carrinho abandonado (cancelado sozinho se ele pedir).
-    if (!isGuest) void registerCartIntent();
+    // Cliente identificado: guarda o carrinho e agenda o lembrete de carrinho abandonado (cancelado sozinho se ele pedir).
+    if (!isGuest) void registerCartIntent(snapshotItems);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines.length, subtotal, isGuest]);
+
+  /* Depois do primeiro registro, o carrinho salvo acompanha o que o cliente mexer (com uma pausa para não disparar a cada clique). */
+  const snapshotSent = useRef<string | null>(null);
+  useEffect(() => {
+    if (isGuest || lines.length === 0) return;
+    const signature = JSON.stringify(snapshotItems);
+    if (snapshotSent.current === null) {
+      snapshotSent.current = signature; // o primeiro já foi no registerCartIntent
+      return;
+    }
+    if (snapshotSent.current === signature) return;
+    const timer = setTimeout(() => {
+      snapshotSent.current = signature;
+      void syncCartSnapshot(snapshotItems);
+    }, 4000);
+    return () => clearTimeout(timer);
+  }, [snapshotItems, isGuest, lines.length]);
 
   /* Pedido mínimo: só entrega, sobre o subtotal dos produtos (sem a taxa). */
   const missingMinCents = deliveryType === "DELIVERY" ? Math.max(0, minOrderCents - subtotal) : 0;
