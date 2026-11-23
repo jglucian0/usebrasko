@@ -14,6 +14,16 @@ describe("shouldPoll", () => {
     expect(shouldPoll(false, T0)).toBe(false);
   });
 
+  it("aba oculta só consulta quando o alerta em segundo plano está ligado", () => {
+    setAdminStoreOpen(true);
+    expect(shouldPoll(false, T0, true)).toBe(true);
+  });
+
+  it("em segundo plano, loja fechada e operador parado ainda dorme (o banco descansa)", () => {
+    setAdminStoreOpen(false);
+    expect(shouldPoll(false, T0 + IDLE_TIMEOUT_MS, true)).toBe(false);
+  });
+
   it("loja aberta: segue mesmo sem atividade (a cozinha precisa dos pedidos novos)", () => {
     setAdminStoreOpen(true);
     expect(shouldPoll(true, T0 + IDLE_TIMEOUT_MS * 10)).toBe(true);

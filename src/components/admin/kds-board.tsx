@@ -13,6 +13,7 @@ import type { CatalogCategoryWithStatus } from "@/infra/db/queries";
 import type { AdminOrderView } from "@/infra/db/admin-orders";
 
 import { useAdminPolling } from "./admin-polling";
+import { createBell, ensureNotificationPermission, notifyNewOrders, startTitleFlash, type Bell as OrderBell } from "./order-bell";
 import { OrderTimelineDialog, SaiposAdjustBanner } from "./financial-alerts";
 import { HistoryDrawer, matchesOrderQuery } from "./history-drawer";
 import { ManualOrderDialog } from "./manual-order-dialog";
@@ -22,7 +23,12 @@ import { Toast, type ToastState } from "./toast";
 import { WhatsAppChatsDrawer } from "./whatsapp-chats-drawer";
 import { actionErrorMessage } from "./use-run-action";
 
+/** Com o alerta de som ligado a conferência é a cada 3 s (leve: só um contador); sem ele, 8 s. */
+const FAST_POLL_MS = 3_000;
 const POLL_INTERVAL_MS = 8_000;
+/** Mesmo sem mudança no contador, a lista completa é recarregada a cada tanto (rede de segurança). */
+const FULL_REFRESH_MS = 30_000;
+const SOUND_PREF_KEY = "pb:kds-sound";
 const CLOCK_INTERVAL_MS = 15_000;
 const AUTO_ACCEPT_KEY = "kds:auto-accept";
 
@@ -101,44 +107,27 @@ export function KdsBoard({
   const movesRef = useRef(new Map<string, OrderStatus>());
 
   const soundOnRef = useRef(false);
-  const audioRef = useRef<AudioContext | null>(null);
+  const bellRef = useRef<OrderBell | null>(null);
+  /** O operador quer o som, mas o navegador está bloqueando o áudio (aba recarregada ou suspensa): pede um toque. */
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const lastSigRef = useRef<string | null>(null);
+  const lastFullRef = useRef(0);
+  const stopFlashRef = useRef<(() => void) | null>(null);
   /** Todo pedido já visto: só o que NÃO está aqui e chega como "Novo" dispara o alerta. */
   const seenRef = useRef(new Set(initialOrders.map((o) => o.id)));
   const autoAcceptedRef = useRef(new Set<string>());
   const autoAcceptRef = useRef(false);
 
-  const beep = useCallback(() => {
-    const ctx = audioRef.current;
-    if (!ctx) return;
-    if (ctx.state === "suspended") void ctx.resume();
-
-    // Sineta de balcão/recepção: "dim, dim, dim". Três toques iguais, ataque seco e brilhante, com parciais
-    // inarmônicos (timbre metálico) que decaem em velocidades diferentes, como o sino de mesa.
-    const PARTIALS: { ratio: number; level: number; decay: number }[] = [
-      { ratio: 1, level: 0.4, decay: 1.1 },
-      { ratio: 2.4, level: 0.22, decay: 0.7 },
-      { ratio: 4.1, level: 0.12, decay: 0.4 },
-      { ratio: 6.3, level: 0.06, decay: 0.22 },
-    ];
-    const STRIKES = 3;
-    const FUNDAMENTAL_HZ = 2300;
-    const STRIKE_GAP_S = 0.42;
-    Array.from({ length: STRIKES }, () => FUNDAMENTAL_HZ).forEach((fundamental, index) => {
-      const start = ctx.currentTime + index * STRIKE_GAP_S;
-      PARTIALS.forEach(({ ratio, level, decay }) => {
-        const oscillator = ctx.createOscillator();
-        const gain = ctx.createGain();
-        oscillator.type = "sine";
-        oscillator.frequency.value = fundamental * ratio;
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(level, start + 0.005);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + decay);
-        oscillator.connect(gain);
-        gain.connect(ctx.destination);
-        oscillator.start(start);
-        oscillator.stop(start + decay + 0.05);
-      });
+  /** Sineta + aviso do navegador + título piscando (os dois últimos só com a aba em segundo plano). */
+  const alertNewOrders = useCallback((count: number) => {
+    void bellRef.current?.ring().then((ok) => {
+      if (!ok) setAudioBlocked(true);
     });
+    if (document.visibilityState === "hidden") {
+      notifyNewOrders(count);
+      stopFlashRef.current?.();
+      stopFlashRef.current = startTitleFlash(count > 1 ? `🔔 ${count} pedidos novos!` : "🔔 Pedido novo!");
+    }
   }, []);
 
   const refresh = useCallback(async () => {
@@ -163,20 +152,111 @@ export function KdsBoard({
 
       const fresh = data.orders.filter((o) => o.status === "RECEIVED" && !seenRef.current.has(o.id));
       for (const order of data.orders) seenRef.current.add(order.id);
-      if (fresh.length > 0 && soundOnRef.current) beep();
+      if (fresh.length > 0 && soundOnRef.current) alertNewOrders(fresh.length);
 
       // Aviso de atendimento humano pendente (bot escalou): contador no botão e o mesmo sininho quando aumenta.
       const humanHandoffs = data.humanHandoffs ?? 0;
-      if (humanHandoffs > handoffsRef.current && soundOnRef.current) beep();
+      if (humanHandoffs > handoffsRef.current && soundOnRef.current) alertNewOrders(1);
       handoffsRef.current = humanHandoffs;
       setHandoffs(humanHandoffs);
     } catch {
       setOnline(false);
     }
-  }, [beep]);
+  }, [alertNewOrders]);
 
-  /* Polling a cada 8s só com a aba visível; loja fechada e operador parado por 15 min: dorme até haver atividade. */
-  useAdminPolling(refresh, POLL_INTERVAL_MS);
+  /*
+   * Confere o contador leve (/ping) e só baixa a lista completa quando algo mudou: o pedido novo aparece (e a sineta toca)
+   * em poucos segundos sem pesar no banco. Com o som ligado segue com a aba em segundo plano, sem o atraso dos timers.
+   */
+  const check = useCallback(async () => {
+    try {
+      const response = await fetch("/api/admin/orders/ping", { cache: "no-store" });
+      if (response.status === 401 || response.status === 403) {
+        window.location.href = "/admin/login";
+        return;
+      }
+      if (!response.ok) throw new Error("ping failed");
+      const ping = (await response.json()) as { total?: number; newOrders?: number; lastUpdatedAt?: string | null; humanHandoffs?: number };
+      const signature = `${ping.total}|${ping.newOrders}|${ping.lastUpdatedAt}|${ping.humanHandoffs}`;
+      const stale = Date.now() - lastFullRef.current > FULL_REFRESH_MS;
+      if (signature !== lastSigRef.current || stale) {
+        lastSigRef.current = signature;
+        lastFullRef.current = Date.now();
+        await refresh();
+      } else {
+        setOnline(true);
+      }
+    } catch {
+      setOnline(false);
+    }
+  }, [refresh]);
+
+  useAdminPolling(check, soundOn ? FAST_POLL_MS : POLL_INTERVAL_MS, true, { background: soundOn });
+
+  /* Voltou para a aba: o título para de piscar. */
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        stopFlashRef.current?.();
+        stopFlashRef.current = null;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
+  /* Mantém a tela acesa (tablet/TV da cozinha) enquanto o som está ligado e a aba visível. */
+  useEffect(() => {
+    if (!soundOn || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    const acquire = async () => {
+      try {
+        if (document.visibilityState === "visible") lock = await navigator.wakeLock.request("screen");
+      } catch {
+        /* sem permissão/bateria fraca: segue sem */
+      }
+    };
+    void acquire();
+    document.addEventListener("visibilitychange", acquire);
+    return () => {
+      document.removeEventListener("visibilitychange", acquire);
+      void lock?.release().catch(() => undefined);
+    };
+  }, [soundOn]);
+
+  /* Preferência de som por dispositivo: depois de recarregar a página o navegador volta a bloquear o áudio, então o
+     primeiro toque/tecla em qualquer lugar da tela o libera (e enquanto isso o botão avisa). */
+  useEffect(() => {
+    const bell = createBell();
+    bellRef.current = bell;
+    const stopListening = bell.onChange((running) => setAudioBlocked(soundOnRef.current && !running));
+    let wanted = false;
+    try {
+      wanted = window.localStorage.getItem(SOUND_PREF_KEY) === "1";
+    } catch {
+      /* armazenamento indisponível */
+    }
+    const events = ["pointerdown", "keydown", "touchstart"] as const;
+    const removeGestureListeners = () => events.forEach((name) => window.removeEventListener(name, unlock));
+    function unlock() {
+      void bell.unlock().then((ok) => {
+        setAudioBlocked(soundOnRef.current && !ok);
+        if (ok) removeGestureListeners();
+      });
+    }
+    if (wanted) {
+      soundOnRef.current = true;
+      setSoundOn(true);
+      setAudioBlocked(true);
+      events.forEach((name) => window.addEventListener(name, unlock, { passive: true }));
+    }
+    return () => {
+      removeGestureListeners();
+      stopListening();
+      bell.dispose();
+      bellRef.current = null;
+    };
+  }, []);
 
   /* Relógio dos cronômetros (só estado local, sem rede). */
   useEffect(() => {
@@ -206,21 +286,37 @@ export function KdsBoard({
     void Promise.allSettled(pending.map((o) => advanceOrder({ orderId: o.id }))).then(() => refresh());
   }, [autoAccept, orders, refresh]);
 
-  function toggleSound() {
+  function setSoundPref(on: boolean) {
+    try {
+      window.localStorage.setItem(SOUND_PREF_KEY, on ? "1" : "0");
+    } catch {
+      /* ignora */
+    }
+  }
+
+  async function toggleSound() {
+    // Bloqueado (som querido mas o navegador travou o áudio): o clique só destrava, não desliga.
+    if (soundOn && audioBlocked) {
+      const ok = (await bellRef.current?.unlock()) ?? false;
+      setAudioBlocked(!ok);
+      if (ok) void bellRef.current?.ring();
+      return;
+    }
     if (soundOn) {
       soundOnRef.current = false;
       setSoundOn(false);
+      setAudioBlocked(false);
+      setSoundPref(false);
       return;
     }
-    // O navegador só libera áudio após um gesto do usuário: o AudioContext nasce neste clique.
-    if (!audioRef.current) {
-      const Ctor =
-        window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      audioRef.current = new Ctor();
-    }
+    // O navegador só libera áudio após um gesto do usuário: o áudio é destravado neste clique.
     soundOnRef.current = true;
     setSoundOn(true);
-    beep(); // confirma que o som está funcionando
+    setSoundPref(true);
+    const ok = (await bellRef.current?.unlock()) ?? false;
+    setAudioBlocked(!ok);
+    if (ok) void bellRef.current?.ring(); // confirma que o som está funcionando
+    void ensureNotificationPermission(); // permite avisar com a aba em segundo plano
   }
 
   function toggleAutoAccept(checked: boolean) {
@@ -314,7 +410,7 @@ export function KdsBoard({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2" title="Atualiza sozinho a cada 8 segundos">
+        <div className="flex flex-wrap items-center gap-2" title={soundOn ? "Atualiza sozinho a cada 3 segundos (som ligado)" : "Atualiza sozinho a cada 8 segundos"}>
           <button
             type="button"
             aria-pressed={detailed}
@@ -340,14 +436,20 @@ export function KdsBoard({
             type="button"
             onClick={toggleSound}
             aria-pressed={soundOn}
-            title={soundOn ? "Silenciar som" : "Ativar som"}
+            title={audioBlocked ? "O navegador bloqueou o som: toque para liberar" : soundOn ? "Silenciar som" : "Ativar som"}
             className={cn(
               "inline-flex h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition",
-              soundOn ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+              audioBlocked
+                ? "animate-pulse border-amber-300 bg-amber-50 text-amber-800"
+                : soundOn
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
             )}
           >
             {soundOn ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
-            <span className="hidden xl:inline">{soundOn ? "Som ligado" : "Ativar Som"}</span>
+            <span className={audioBlocked ? "" : "hidden xl:inline"}>
+              {audioBlocked ? "Toque p/ liberar o som" : soundOn ? "Som ligado" : "Ativar Som"}
+            </span>
           </button>
           <button
             type="button"

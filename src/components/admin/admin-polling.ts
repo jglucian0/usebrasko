@@ -22,8 +22,8 @@ export function markAdminActivity(now = Date.now()) {
  * Pode consultar o servidor agora? Nunca com a aba oculta. Com a loja aberta segue sempre (a cozinha precisa
  * dos pedidos novos mesmo sem ninguém tocar na tela); com a loja fechada só enquanto houver atividade recente.
  */
-export function shouldPoll(visible: boolean, now = Date.now()): boolean {
-  if (!visible) return false;
+export function shouldPoll(visible: boolean, now = Date.now(), allowHidden = false): boolean {
+  if (!visible && !allowHidden) return false;
   if (state.storeOpen !== false) return true;
   return now - state.lastActivity < IDLE_TIMEOUT_MS;
 }
@@ -35,11 +35,37 @@ export function resetAdminPollingState(now = Date.now()) {
 }
 
 /**
+ * Relógio do polling. Em segundo plano o navegador atrasa os timers da página (até 1 vez por minuto), e com isso o alerta
+ * de pedido novo chegava tarde; o timer de um Worker não sofre esse atraso. Sem Worker, cai no setInterval normal.
+ */
+function startTicker(intervalMs: number, onTick: () => void, background: boolean): () => void {
+  if (background && typeof Worker !== "undefined") {
+    try {
+      const worker = new Worker("/admin-ticker.js");
+      worker.onmessage = () => onTick();
+      worker.postMessage(intervalMs);
+      return () => worker.terminate();
+    } catch {
+      /* Worker indisponível: usa o timer da página */
+    }
+  }
+  const timer = window.setInterval(onTick, intervalMs);
+  return () => window.clearInterval(timer);
+}
+
+/**
  * Polling GET do admin: roda `fn` a cada `intervalMs` só quando `shouldPoll` permite, e consulta de novo
  * assim que a aba volta a ficar visível ou o operador volta a mexer depois de um período parado.
  * Nunca use para Server Actions (POST): só para endpoints de leitura.
+ * `background`: continua consultando com a aba oculta/minimizada e sem atraso (para quem precisa do alerta de pedido novo).
  */
-export function useAdminPolling(fn: () => void | Promise<void>, intervalMs: number, enabled = true) {
+export function useAdminPolling(
+  fn: () => void | Promise<void>,
+  intervalMs: number,
+  enabled = true,
+  options: { background?: boolean } = {},
+) {
+  const background = options.background ?? false;
   const fnRef = useRef(fn);
   useEffect(() => {
     fnRef.current = fn;
@@ -52,7 +78,7 @@ export function useAdminPolling(fn: () => void | Promise<void>, intervalMs: numb
     const run = () => void fnRef.current();
 
     const tick = () => {
-      if (shouldPoll(document.visibilityState === "visible")) {
+      if (shouldPoll(document.visibilityState === "visible", Date.now(), background)) {
         sleeping = false;
         run();
       } else {
@@ -72,13 +98,13 @@ export function useAdminPolling(fn: () => void | Promise<void>, intervalMs: numb
       if (document.visibilityState === "visible") wake();
     };
 
-    const timer = window.setInterval(tick, intervalMs);
+    const stopTicker = startTicker(intervalMs, tick, background);
     document.addEventListener("visibilitychange", onVisibility);
     for (const name of ACTIVITY_EVENTS) window.addEventListener(name, wake, { passive: true });
     return () => {
-      window.clearInterval(timer);
+      stopTicker();
       document.removeEventListener("visibilitychange", onVisibility);
       for (const name of ACTIVITY_EVENTS) window.removeEventListener(name, wake);
     };
-  }, [intervalMs, enabled]);
+  }, [intervalMs, enabled, background]);
 }
