@@ -27,6 +27,17 @@ export type JobName = keyof typeof WINDOW_PROFILES;
 
 const MIN = 60_000;
 
+/**
+ * Loja aberta AGORA e ainda aberta daqui a `marginMin` minutos (sobra tempo para o cliente ler e pedir antes de fechar).
+ * Aberta à força vale sem limite; fechada à força vale como fechada. Pura: o horário vem do cache.
+ */
+export function isOpenWithMargin(schedule: OperatingSchedule, now: Date, marginMin: number): boolean {
+  const openNow = getStoreStatus({ openingHours: schedule.openingHours, isOpenOverride: schedule.isOpenOverride, now }).isOpen;
+  if (!openNow) return false;
+  if (schedule.isOpenOverride === true) return true;
+  return getStoreStatus({ openingHours: schedule.openingHours, isOpenOverride: null, now: new Date(now.getTime() + marginMin * MIN) }).isOpen;
+}
+
 export function isInOperatingWindow(schedule: OperatingSchedule, now: Date, profile: WindowProfile): boolean {
   // Aberta à força (ex.: dono abriu numa terça): tudo liga. Fechada à força não encurta: segue o horário cadastrado.
   if (schedule.isOpenOverride === true) return true;

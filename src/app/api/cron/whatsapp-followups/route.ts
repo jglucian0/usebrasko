@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { OUTSIDE_HOURS_BODY } from "@/lib/cron/business-hours";
-import { isJobWithinOperatingWindow } from "@/lib/cron/guard";
+import { isJobWithinOperatingWindow, isStoreOpenNow } from "@/lib/cron/guard";
 import { runPaymentRecovery } from "@/infra/marketing/payment-recovery";
 import { runWinbackCampaign } from "@/infra/marketing/campaigns";
 import { dispatchDueFollowups } from "@/infra/whatsapp/followups";
@@ -33,12 +33,19 @@ export async function GET(request: NextRequest) {
   if (!(await isJobWithinOperatingWindow("whatsappFollowups"))) return NextResponse.json(OUTSIDE_HOURS_BODY);
   // Primeiro, atendimentos que ficaram sem resposta por falha momentânea (reenvio silencioso).
   const retried = await retryStalledInbox().catch(() => 0);
-  const summary = await dispatchDueFollowups();
+  /* Loja fechada (horário em cache): a fila de retornos e as campanhas só enviam com a loja aberta, então nem abrem o Neon. */
+  const storeOpen = await isStoreOpenNow();
+  const queueOff = storeOpen === false;
+  const summary = queueOff
+    ? { storeOpen: false, due: 0, sent: 0, cancelled: 0, skipped: 0, failed: 0 }
+    : await dispatchDueFollowups();
   // Mesmo agendador: depois dos retornos, roda a campanha de resgate (desligada por padrão).
-  const campaign = await runWinbackCampaign().catch((error) => {
-    console.error("[marketing] campanha falhou:", error instanceof Error ? error.message : "erro");
-    return { ran: false, reason: "ERROR" };
-  });
+  const campaign = queueOff
+    ? { ran: false, reason: "STORE_CLOSED" }
+    : await runWinbackCampaign().catch((error) => {
+        console.error("[marketing] campanha falhou:", error instanceof Error ? error.message : "erro");
+        return { ran: false, reason: "ERROR" };
+      });
   const paymentRecovery = await runPaymentRecovery().catch(() => ({ sent: 0, skipped: 0 }));
   const ratings = await runRatingRequests().catch(() => ({ sent: 0, skipped: 0 }));
   return NextResponse.json({ ok: true, retried, ...summary, campaign, paymentRecovery, ratings }, { headers: { "Cache-Control": "no-store" } });

@@ -3,7 +3,7 @@ import { getCachedOperatingSchedule } from "@/lib/cache/store-cache";
 import { getTenantRef } from "@/infra/tenant/resolve";
 
 import { CRON_WINDOWS, isWithinBrtWindow } from "./business-hours";
-import { isInOperatingWindow, WINDOW_PROFILES, type JobName } from "./operating-window";
+import { isInOperatingWindow, isOpenWithMargin, WINDOW_PROFILES, type JobName } from "./operating-window";
 
 /**
  * O job precisa do banco acordado agora? Segue o horário cadastrado pelo dono (lido de cache, sem consultar o
@@ -20,6 +20,22 @@ export async function isJobWithinOperatingWindow(job: JobName, now: Date = new D
     /* sem cache/banco agora: janela fixa */
   }
   return isWithinBrtWindow(now, CRON_WINDOWS[job]);
+}
+
+/**
+ * A loja está aberta agora E ainda ficará aberta por `marginMin` minutos? Lê só o horário em cache (nunca o Neon).
+ * null = não deu para saber: quem chama segue para a checagem normal.
+ */
+export async function isStoreOpenWithMargin(marginMin: number, now: Date = new Date()): Promise<boolean | null> {
+  try {
+    const ref = await getTenantRef();
+    if (!ref) return null;
+    const schedule = await getCachedOperatingSchedule(ref.id);
+    if (!schedule) return null;
+    return isOpenWithMargin(schedule, now, marginMin);
+  } catch {
+    return null;
+  }
 }
 
 /**

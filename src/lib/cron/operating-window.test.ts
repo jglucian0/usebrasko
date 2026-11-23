@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { OpeningHours } from "@/core/store/opening-hours";
 
-import { isInOperatingWindow, WINDOW_PROFILES } from "./operating-window";
+import { isInOperatingWindow, isOpenWithMargin, WINDOW_PROFILES } from "./operating-window";
 
 const day = (open: string, close: string) => ({ enabled: true, open, close });
 const closed = { enabled: false, open: "18:00", close: "23:00" };
@@ -77,3 +77,29 @@ describe("isInOperatingWindow", () => {
   });
 });
 
+
+describe("isOpenWithMargin", () => {
+  const hours = (open: string, close: string) =>
+    Object.fromEntries(Array.from({ length: 7 }, (_, d) => [String(d), { enabled: true, open, close }])) as never;
+  // 2026-01-07 (quarta) em Brasília = UTC-3
+  const at = (hhmm: string) => new Date(`2026-01-07T${hhmm}:00-03:00`);
+  const schedule = { openingHours: hours("18:00", "23:00"), isOpenOverride: null };
+
+  it("aberta com folga de sobra", () => {
+    expect(isOpenWithMargin(schedule, at("20:00"), 30)).toBe(true);
+  });
+
+  it("faltando menos de 30 min para fechar não vale", () => {
+    expect(isOpenWithMargin(schedule, at("22:40"), 30)).toBe(false);
+    expect(isOpenWithMargin(schedule, at("22:29"), 30)).toBe(true);
+  });
+
+  it("fechada não vale", () => {
+    expect(isOpenWithMargin(schedule, at("15:00"), 30)).toBe(false);
+  });
+
+  it("aberta à força vale sem limite; fechada à força não vale", () => {
+    expect(isOpenWithMargin({ ...schedule, isOpenOverride: true }, at("22:55"), 30)).toBe(true);
+    expect(isOpenWithMargin({ ...schedule, isOpenOverride: false }, at("20:00"), 30)).toBe(false);
+  });
+});
