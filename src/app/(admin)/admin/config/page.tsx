@@ -4,6 +4,8 @@ import { getAdminBotKnowledge, getAdminBotMessages, getAdminPrintSettings, getAd
 import { AdminShell } from "@/components/admin/admin-shell";
 import { BotKnowledgeForm } from "@/components/admin/bot-knowledge-form";
 import { BotMessagesForm } from "@/components/admin/bot-messages-form";
+import { CourierManager } from "@/components/admin/courier-manager";
+import { getAdminCouriers } from "@/actions/couriers-admin";
 import { PrintSettingsForm } from "@/components/admin/print-settings-form";
 import { StoreSettingsForm } from "@/components/admin/store-settings-form";
 import { TeamManager } from "@/components/admin/team-manager";
@@ -15,13 +17,14 @@ export const dynamic = "force-dynamic";
 export default async function AdminConfigPage() {
   const session = await requireOwner();
 
-  const [settings, team, botMessages, knowledge, printSettings, printAgent] = await Promise.all([
+  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers] = await Promise.all([
     getAdminStoreSettings(),
     getAdminTeam(),
     getAdminBotMessages(),
     getAdminBotKnowledge(),
     getAdminPrintSettings(),
     getPrintAgentStatus(),
+    getAdminCouriers(),
   ]);
 
   return (
@@ -39,6 +42,7 @@ export default async function AdminConfigPage() {
               etaMinutes={settings.estimatedDeliveryMinutes ?? 40}
             />
           ) : null}
+          {session.role === "OWNER" ? <CourierManager couriers={couriers} /> : null}
           {session.role === "OWNER" ? <TeamManager members={team} currentUserId={session.userId} /> : null}
         </StoreSettingsForm>
       ) : (

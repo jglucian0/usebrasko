@@ -37,6 +37,7 @@ const MIGRATIONS = [
   "admin-session",
   "abandoned-carts",
   "print",
+  "courier",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

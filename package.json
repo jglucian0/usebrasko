@@ -27,6 +27,7 @@
     "db:migrate-all": "node scripts/migrate-all.mjs .env.local",
     "db:migrate-all:prod": "node scripts/migrate-all.mjs .env.production.local",
     "db:migrate-new": "npm run db:migrate-coupons && npm run db:migrate-followups && npm run db:migrate-marketing && npm run db:migrate-miles",
+    "db:migrate-courier": "tsx --env-file=.env.local src/infra/db/migrate-courier.ts",
     "db:migrate-print": "tsx --env-file=.env.local src/infra/db/migrate-print.ts",
     "db:migrate-abandoned-carts": "tsx --env-file=.env.local src/infra/db/migrate-abandoned-carts.ts",
     "db:migrate-miles": "tsx --env-file=.env.local src/infra/db/migrate-miles.ts",

@@ -22,7 +22,7 @@ export function isOperationalRole(role: unknown): role is AdminRole {
   return role === "OWNER" || role === "KITCHEN";
 }
 
-type TokenKind = "admin";
+type TokenKind = "admin" | "courier";
 
 function getSecret(): Uint8Array {
   const secret = process.env.AUTH_SECRET;
@@ -32,7 +32,7 @@ function getSecret(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-async function sign(
+export async function sign(
   kind: TokenKind,
   subject: string,
   claims: Record<string, unknown>,
@@ -46,7 +46,7 @@ async function sign(
     .sign(getSecret());
 }
 
-async function verify(kind: TokenKind, token: string | undefined) {
+export async function verify(kind: TokenKind, token: string | undefined) {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, getSecret(), { algorithms: ["HS256"] });

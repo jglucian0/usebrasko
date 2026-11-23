@@ -6,6 +6,7 @@ import { expireAbandonedOrders } from "@/infra/payments/expire-orders";
 
 import { db } from "./index";
 import {
+  couriers,
   customers,
   orderItems,
   orders,
@@ -42,6 +43,9 @@ export type AdminOrderView = {
   saiposCancelStatus: SaiposCancelStatus;
   /** Envio ao Saipos (PENDING/SYNCED/FAILED/DISABLED) e quando a comanda saiu na impressora (nulo = ainda não). */
   saiposSyncStatus: SaiposSyncStatus;
+  /** Entregador próprio que pegou a entrega (id e nome); nulo = ainda disponível. */
+  courierId: string | null;
+  courierName: string | null;
   printedAt: string | null;
   reconciledAt: string | null;
   reconciledBy: string | null;
@@ -98,6 +102,7 @@ export async function loadAdminOrders(
         financialAlertType: orders.financialAlertType,
         saiposCancelStatus: orders.saiposCancelStatus,
         saiposSyncStatus: orders.saiposSyncStatus,
+        courierId: orders.courierId,
         printedAt: orders.printedAt,
         reconciledAt: orders.reconciledAt,
         reconciledBy: orders.reconciledBy,
@@ -107,9 +112,11 @@ export async function loadAdminOrders(
       },
       customerName: customers.name,
       customerPhone: customers.phone,
+      courierName: couriers.name,
     })
     .from(orders)
     .innerJoin(customers, eq(customers.id, orders.customerId))
+    .leftJoin(couriers, eq(couriers.id, orders.courierId))
     .where(
       options.ids
         ? and(eq(orders.tenantId, tenantId), inArray(orders.id, options.ids))
@@ -181,7 +188,7 @@ export async function loadAdminOrders(
   const orderNumberOf = (customerId: string, createdAt: Date) =>
     Math.max(1, (historyByCustomer.get(customerId) ?? []).filter((t) => t <= createdAt.getTime()).length);
 
-  return rows.map(({ order: o, customerName, customerPhone }) => ({
+  return rows.map(({ order: o, customerName, customerPhone, courierName }) => ({
     customerOrderNumber: orderNumberOf(o.customerId, o.createdAt),
     id: o.id,
     orderNumber: o.orderNumber,
@@ -199,6 +206,8 @@ export async function loadAdminOrders(
     financialAlertType: o.financialAlertType,
     saiposCancelStatus: o.saiposCancelStatus,
     saiposSyncStatus: o.saiposSyncStatus,
+    courierId: o.courierId,
+    courierName: courierName ?? null,
     printedAt: o.printedAt?.toISOString() ?? null,
     reconciledAt: o.reconciledAt?.toISOString() ?? null,
     reconciledBy: o.reconciledBy,

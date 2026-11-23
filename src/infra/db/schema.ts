@@ -496,6 +496,9 @@ export const orders = pgTable(
       .notNull()
       .default("PENDING"),
     saiposLastError: text("saipos_last_error"),
+    /** Entregador próprio que pegou a entrega (nulo = ainda disponível) e quando. */
+    courierId: uuid("courier_id").references(() => couriers.id, { onDelete: "set null" }),
+    courierClaimedAt: timestamp("courier_claimed_at", { withTimezone: true }),
     /** Comanda impressa automaticamente: quando e por quê (ALL, SAIPOS_FAILED...). Garante uma impressão só. */
     printedAt: timestamp("printed_at", { withTimezone: true }),
     printReason: text("print_reason"),
@@ -1140,6 +1143,30 @@ export const milesMissionAwards = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("miles_mission_awards_uq").on(t.missionId, t.customerId, t.periodKey)],
+);
+
+/* ------------------------------------------------------------------ */
+/* entregadores próprios (app do entregador)                            */
+/* ------------------------------------------------------------------ */
+
+/** Entregador próprio: conta separada do painel (entra só no app /entregador; nunca vê cardápio, finanças ou config). */
+export const couriers = pgTable(
+  "couriers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Celular (DDD + número, só dígitos): é o usuário do login. */
+    phone: text("phone").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    /** Sobe a cada logout/troca de senha: derruba as sessões antigas. */
+    tokenVersion: integer("token_version").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("couriers_tenant_phone_uq").on(t.tenantId, t.phone)],
 );
 
 /* ------------------------------------------------------------------ */

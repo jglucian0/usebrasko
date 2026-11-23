@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { phoneInput } from "./auth";
 import {
   centsSchema,
   deliveryTypeSchema,
@@ -151,6 +152,20 @@ export const teamMemberInputSchema = z.object({
   email: z.string().trim().toLowerCase().email("E-mail inválido."),
   password: z.string().min(8, "A senha deve ter ao menos 8 caracteres.").max(100),
   role: z.enum(["OWNER", "KITCHEN"]),
+});
+
+/** Entregador próprio: celular é o usuário; a senha é combinada com a loja (mínimo 6). */
+export const courierInputSchema = z.object({
+  name: z.string().trim().min(2, "Informe o nome.").max(80),
+  phone: phoneInput,
+  password: z.string().min(6, "A senha deve ter ao menos 6 caracteres.").max(100),
+});
+
+export const courierActiveSchema = z.object({ id: uuidSchema, isActive: z.boolean() });
+
+export const courierPasswordSchema = z.object({
+  id: uuidSchema,
+  password: z.string().min(6, "A senha deve ter ao menos 6 caracteres.").max(100),
 });
 
 export const setTeamMemberActiveSchema = z.object({

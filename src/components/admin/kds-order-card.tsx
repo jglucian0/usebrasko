@@ -231,6 +231,17 @@ export function KdsOrderCard({
         </a>
       </div>
 
+      {isDelivery && order.status === "OUT_FOR_DELIVERY" ? (
+        <p
+          className={cn(
+            "inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold",
+            order.courierName ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600",
+          )}
+        >
+          <Bike className="h-3 w-3" /> {order.courierName ? `Com ${order.courierName}` : "Aguardando entregador"}
+        </p>
+      ) : null}
+
       {isDelivery && address ? (
         <div className="flex items-start justify-between gap-2 rounded-lg bg-surface-2 px-2 py-1.5 text-xs">
           <p className={detailed ? undefined : "line-clamp-2"}>

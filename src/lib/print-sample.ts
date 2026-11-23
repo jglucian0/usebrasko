@@ -20,6 +20,8 @@ export function sampleOrderForPrint(now: Date = new Date()): AdminOrderView {
     financialAlertType: null,
     saiposCancelStatus: "NOT_APPLICABLE",
     saiposSyncStatus: "SYNCED",
+    courierId: null,
+    courierName: null,
     printedAt: null,
     reconciledAt: null,
     reconciledBy: null,
