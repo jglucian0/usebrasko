@@ -123,8 +123,12 @@ export function RecoveryCard({ recovery }: { recovery: RecoveryReport }) {
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-100 p-4">
           <p className="text-xs uppercase text-slate-500">Lembretes de carrinho</p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900">{recovery.cartInvites}</p>
-          <p className="mt-1 text-xs text-slate-500">Mensagem para quem abriu o checkout e não finalizou.</p>
+          <p className="mt-1 text-2xl font-extrabold text-slate-900">
+            {recovery.cartRecovered} <span className="text-sm font-medium text-slate-500">pedidos de {recovery.cartInvites} lembretes</span>
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {brl(recovery.cartRecoveredCents)} em pedidos feitos até 24 h depois do lembrete para quem abriu o checkout e não finalizou.
+          </p>
         </div>
         <div className="rounded-xl border border-slate-100 p-4">
           <p className="text-xs uppercase text-slate-500">Convites a quem não pediu</p>
