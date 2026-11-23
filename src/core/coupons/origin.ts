@@ -10,7 +10,7 @@ export const ORIGIN_LABELS: Record<PersonalCouponOrigin, string> = {
 
 export function personalCouponOrigin(code: string): PersonalCouponOrigin {
   const c = code.toUpperCase();
-  if (c.startsWith("VOLTA-") || c.startsWith("FAMILIA-")) return "CAMPAIGN";
+  if (/^(VOLTA|FAMILIA|SEGUNDO|BORA)-/.test(c)) return "CAMPAIGN";
   if (c.startsWith("CARRINHO-")) return "CART";
   if (c.startsWith("MILHAS-") || c.startsWith("BENEF-")) return "MILES";
   return "OTHER";

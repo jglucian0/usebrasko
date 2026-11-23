@@ -6,6 +6,8 @@ describe("personalCouponOrigin", () => {
   it("reconhece os prefixos gerados pelo sistema", () => {
     expect(personalCouponOrigin("VOLTA-7K2QX")).toBe("CAMPAIGN");
     expect(personalCouponOrigin("FAMILIA-9TR4M")).toBe("CAMPAIGN");
+    expect(personalCouponOrigin("SEGUNDO-AB12C")).toBe("CAMPAIGN");
+    expect(personalCouponOrigin("BORA-AB12C")).toBe("CAMPAIGN");
     expect(personalCouponOrigin("CARRINHO-AB12C")).toBe("CART");
     expect(personalCouponOrigin("MILHAS-XYZ")).toBe("MILES");
     expect(personalCouponOrigin("BENEF-A-2026-11-AB")).toBe("MILES");
