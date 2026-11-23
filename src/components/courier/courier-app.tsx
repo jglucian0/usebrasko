@@ -284,7 +284,7 @@ export function CourierApp({ name, initial }: { name: string; initial: CourierBo
   const list = tab === "mine" ? mine : available;
 
   return (
-    <main className="mx-auto max-w-md space-y-4 px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
+    <main className="mx-auto max-w-md space-y-4 px-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] pt-[calc(env(safe-area-inset-top)+1.75rem)]">
       <header className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-lg font-extrabold">Olá, {name.split(" ")[0]}!</p>
