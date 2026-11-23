@@ -12,6 +12,11 @@ function originOf(value: string | undefined): string | null {
   }
 }
 
+/* Upload direto do navegador ao R2 (PUT na URL pré-assinada): precisa estar no connect-src. */
+const r2UploadOrigin = process.env.R2_ACCOUNT_ID
+  ? `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
+  : "https://*.r2.cloudflarestorage.com";
+
 const imageOrigins = [
   originOf(process.env.R2_PUBLIC_URL),
   originOf(process.env.NEXT_PUBLIC_MAP_TILES_URL) ?? "https://tile.openstreetmap.org",
@@ -39,7 +44,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${imageOrigins.join(" ")} ${adImages.join(" ")}`.trim(),
   "font-src 'self' data:",
-  `connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com ${adConnect.join(" ")}${isDev ? " ws: wss:" : ""}`,
+  `connect-src 'self' ${r2UploadOrigin} https://challenges.cloudflare.com https://cloudflareinsights.com ${adConnect.join(" ")}${isDev ? " ws: wss:" : ""}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

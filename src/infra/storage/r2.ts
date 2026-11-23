@@ -1,5 +1,4 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { AwsClient } from "aws4fetch";
 
 export const ALLOWED_IMAGE_TYPES = {
   "image/jpeg": "jpg",
@@ -28,7 +27,7 @@ export type CreatePresignedUploadInput = {
   folder?: "products" | "logo";
 };
 
-let client: S3Client | null = null;
+let client: AwsClient | null = null;
 
 function requireEnv(name: string): string {
   const value = process.env[name];
@@ -36,15 +35,14 @@ function requireEnv(name: string): string {
   return value;
 }
 
-function getClient(): S3Client {
+/* aws4fetch assina só com fetch/WebCrypto: o AWS SDK v3 tenta ler arquivos de config (fs) e quebra no Worker. */
+function getClient(): AwsClient {
   if (!client) {
-    client = new S3Client({
+    client = new AwsClient({
+      accessKeyId: requireEnv("R2_ACCESS_KEY_ID"),
+      secretAccessKey: requireEnv("R2_SECRET_ACCESS_KEY"),
+      service: "s3",
       region: "auto",
-      endpoint: `https://${requireEnv("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com`,
-      credentials: {
-        accessKeyId: requireEnv("R2_ACCESS_KEY_ID"),
-        secretAccessKey: requireEnv("R2_SECRET_ACCESS_KEY"),
-      },
     });
   }
   return client;
@@ -67,16 +65,17 @@ export async function createPresignedUpload(
   const extension = ALLOWED_IMAGE_TYPES[input.contentType];
   const key = `${input.tenantId}/${input.folder ?? "products"}/${crypto.randomUUID()}.${extension}`;
 
-  const command = new PutObjectCommand({
-    Bucket: requireEnv("R2_BUCKET_NAME"),
-    Key: key,
-    ContentType: input.contentType,
-    ContentLength: input.sizeBytes,
-  });
+  const target = new URL(
+    `https://${requireEnv("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com/${requireEnv("R2_BUCKET_NAME")}/${key}`,
+  );
+  target.searchParams.set("X-Amz-Expires", String(PRESIGN_EXPIRES_SECONDS));
 
-  const uploadUrl = await getSignedUrl(getClient(), command, {
-    expiresIn: PRESIGN_EXPIRES_SECONDS,
+  const signed = await getClient().sign(target.toString(), {
+    method: "PUT",
+    headers: { "Content-Type": input.contentType, "Content-Length": String(input.sizeBytes) },
+    aws: { signQuery: true },
   });
+  const uploadUrl = signed.url;
 
   const publicBase = requireEnv("R2_PUBLIC_URL").replace(/\/+$/, "");
 
