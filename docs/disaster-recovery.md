@@ -75,4 +75,4 @@ O `secret put` já publica uma nova versão do Worker. Depois:
 
 ## Secrets necessários no GitHub
 
-`NEON_DATABASE_URL` (conexão **direta**, sem `-pooler`), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`.
+`NEON_DATABASE_URL` (conexão **direta**, sem `-pooler`), `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY`, `BACKUP_R2_ENDPOINT`.
