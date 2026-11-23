@@ -39,8 +39,8 @@ const IMAGES: Record<string, string> = {
   "pudim de leite no copo americano (aprox. 150g / 190ml)":
     "/lanches/outros/pudim-de-leite-no-copo-americano-aprox-150g-190ml.webp",
   // Bebidas
-  "coca-cola original 350 ml": "/bebidas/cocacola-350-normal.webp",
-  "refrigerante sem acucar coca-cola 350 ml": "/bebidas/cocacola-350-zero.webp",
+  "coca-cola original 350 ml": "/bebidas/coca-cola-350-normal.webp",
+  "refrigerante sem acucar coca-cola 350 ml": "/bebidas/coca-cola-350-zero.webp",
   "heineken long neck": "/bebidas/heineken-long-neck.webp",
   "kuat guarana 350 ml": "/bebidas/kuat-350-normal.webp",
   "sprite original 350 ml": "/bebidas/sprite-350-normal.webp",
