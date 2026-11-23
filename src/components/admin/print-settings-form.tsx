@@ -318,6 +318,30 @@ export function PrintSettingsForm({
             <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">--kiosk-printing</code> (senão abre a janela de impressão a cada pedido) e a aba
             aberta o tempo todo. Com o agente online, o navegador não imprime (não duplica).
           </p>
+          <ol className="space-y-3 rounded-lg border border-slate-200 p-3">
+            <Step n={1}>
+              <b>Instale a impressora no Windows</b> do computador da cozinha, com o driver do fabricante. Por <b>USB</b>: ligue o cabo e instale o driver. Por{" "}
+              <b>Wi-Fi/rede</b>: em Configurações → Impressoras, adicione pelo IP. Deixe como <b>impressora padrão</b>, com o papel certo (58 ou 80 mm).
+            </Step>
+            <Step n={2}>
+              <b>Feche todas as janelas do Chrome</b> e, na Área de Trabalho, clique com o botão direito → <b>Novo → Atalho</b>. No campo &quot;Local do item&quot;,
+              cole (ajuste o caminho do Chrome se for diferente):
+              <code className="mt-1 block break-all rounded bg-slate-100 p-2 text-xs">
+                &quot;C:Program FilesGoogleChromeApplicationchrome.exe&quot; --kiosk-printing --user-data-dir=&quot;C:ChromeCozinha&quot; https://passaporteburguer.com.br/admin/pedidos
+              </code>
+              Dê o nome &quot;Painel da Cozinha&quot;. Se preferir usar um atalho do Chrome que já existe: botão direito → Propriedades → Destino, e acrescente{" "}
+              <code className="rounded bg-slate-100 px-1 text-xs">--kiosk-printing</code> depois das aspas finais.
+            </Step>
+            <Step n={3}>
+              <b>Abra sempre o painel por esse atalho.</b> O <code className="rounded bg-slate-100 px-1 text-xs">--kiosk-printing</code> manda para a impressora padrão sem abrir a janela
+              &quot;Imprimir&quot; a cada pedido. O <code className="rounded bg-slate-100 px-1 text-xs">--user-data-dir</code> faz o Chrome da cozinha ser separado: assim, abrir outro Chrome
+              normal não atrapalha. Por ser um Chrome separado, <b>entre no painel de novo</b> nele uma única vez.
+            </Step>
+            <Step n={4}>
+              Nesse Chrome, abra <b>Pedidos</b>, ligue a chave abaixo e clique em <b>Imprimir teste (navegador)</b>. Saiu direto na impressora, sem janela? Está certo. Se abriu a janela
+              de impressão, o atalho não foi usado: feche todos os Chromes e abra de novo pelo atalho. Deixe a aba de Pedidos aberta durante o expediente.
+            </Step>
+          </ol>
           <div className="flex items-start justify-between gap-4 rounded-lg bg-slate-50 p-3">
             <div>
               <p className="font-bold text-slate-900">Este computador imprime as comandas (navegador)</p>
