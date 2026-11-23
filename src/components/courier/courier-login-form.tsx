@@ -27,7 +27,7 @@ export function CourierLoginForm() {
   return (
     <form action={formAction} className="w-full max-w-sm space-y-6">
       <div className="flex flex-col items-center gap-3 text-center">
-        <Image src="/entregador/icon-192.png" alt="Passaporte Burguer" width={88} height={88} priority className="h-[88px] w-[88px] rounded-full" />
+        <Image src="/entregador/icon-192.png" alt="Passaporte Burguer" width={88} height={88} priority className="h-[88px] w-[88px] rounded-2xl" />
         <h1 className="text-2xl font-extrabold">App do Entregador</h1>
         <p className="text-sm text-white/60">Entre com o seu celular e a senha que a loja passou.</p>
       </div>
