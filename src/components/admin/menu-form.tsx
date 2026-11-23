@@ -99,7 +99,6 @@ export function ProductForm({
   const [imageUrl, setImageUrl] = useState<string | null>(product?.imageUrl ?? null);
   const [isAvailable, setIsAvailable] = useState(product?.isAvailable ?? true);
   const [isFeatured, setIsFeatured] = useState(product?.isFeatured ?? false);
-  const [sortOrder, setSortOrder] = useState(String(product?.sortOrder ?? 0));
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -119,7 +118,7 @@ export function ProductForm({
           imageUrl,
           isAvailable,
           isFeatured,
-          sortOrder: Number(sortOrder) || 0,
+          sortOrder: product?.sortOrder ?? 0,
         }),
       (data) => onSaved(data.id),
     );
@@ -143,14 +142,9 @@ export function ProductForm({
       <Field label="Descrição">
         <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={400} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Preço (R$)">
-          <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="35,90" required />
-        </Field>
-        <Field label="Ordem">
-          <Input type="number" min={0} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
-        </Field>
-      </div>
+      <Field label="Preço (R$)">
+        <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="35,90" required />
+      </Field>
       <Field label="Categoria">
         <select
           value={categoryId}

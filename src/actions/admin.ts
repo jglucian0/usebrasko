@@ -33,6 +33,7 @@ import {
   addonInputSchema,
   categoryInputSchema,
   productInputSchema,
+  reorderProductsSchema,
   toggleAvailabilitySchema,
   type CatalogDeliveryZone,
 } from "@/core/schemas/product";
@@ -583,12 +584,50 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
       return success({ id });
     }
 
+    /* Produto novo entra no fim da categoria; depois a ordem se ajusta arrastando na lista. */
+    const [last] = await db
+      .select({ value: max(products.sortOrder) })
+      .from(products)
+      .where(and(eq(products.categoryId, values.categoryId), eq(products.tenantId, session.tenantId)));
     const [row] = await db
       .insert(products)
-      .values({ tenantId: session.tenantId, ...values })
+      .values({ tenantId: session.tenantId, ...values, sortOrder: (last?.value ?? 0) + 1 })
       .returning({ id: products.id });
     revalidateStoreCache(CACHE_TAGS.menu);
     return success({ id: row.id });
+  });
+}
+
+/** Grava a ordem dos produtos de uma categoria conforme a lista arrastada (somente OWNER). */
+export async function reorderProducts(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const parsed = reorderProductsSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const { categoryId, orderedIds } = parsed.data;
+    if (new Set(orderedIds).size !== orderedIds.length) return failure("Lista de produtos inválida.");
+
+    const owned = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(
+        and(
+          eq(products.tenantId, session.tenantId),
+          eq(products.categoryId, categoryId),
+          inArray(products.id, orderedIds),
+        ),
+      );
+    if (owned.length !== orderedIds.length) return failure("Produto não encontrado nesta categoria.");
+
+    await Promise.all(
+      orderedIds.map((id, index) =>
+        db
+          .update(products)
+          .set({ sortOrder: index + 1 })
+          .where(and(eq(products.id, id), eq(products.tenantId, session.tenantId))),
+      ),
+    );
+    revalidateStoreCache(CACHE_TAGS.menu);
+    return success(null);
   });
 }
 

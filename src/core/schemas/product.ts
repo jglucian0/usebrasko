@@ -109,3 +109,9 @@ export type CatalogDeliveryZone = {
   estimatedMinutes: number;
   isActive: boolean;
 };
+
+/** Nova ordem dos produtos de uma categoria (do primeiro ao último), vinda do arrastar-e-soltar. */
+export const reorderProductsSchema = z.object({
+  categoryId: uuidSchema,
+  orderedIds: z.array(uuidSchema).min(1).max(300),
+});

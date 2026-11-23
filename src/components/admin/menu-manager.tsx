@@ -1,10 +1,21 @@
 "use client";
 
-import { Pencil, Plus } from "lucide-react";
-import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import { GripVertical, Pencil, Plus } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 
-import { toggleProductAvailability } from "@/actions/admin";
+import { reorderProducts, toggleProductAvailability } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
@@ -22,11 +33,27 @@ type Editing =
   | { kind: "product"; productId: string | null; categoryId: string }
   | null;
 
-function ProductRow({ product, onEdit }: { product: CatalogProduct; onEdit: () => void }) {
+function ProductRow({
+  product,
+  onEdit,
+  dragDisabled,
+}: {
+  product: CatalogProduct;
+  onEdit: () => void;
+  dragDisabled: boolean;
+}) {
   const { run, isPending, error } = useRunAction();
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id: product.id,
+    disabled: dragDisabled,
+  });
 
   return (
-    <li className="space-y-1 py-3">
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform ? { ...transform, x: 0 } : null), transition }}
+      className={cn("relative space-y-1 bg-surface py-3", isDragging && "z-10 rounded-xl shadow-lg")}
+    >
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className={cn("truncate font-semibold", !product.isAvailable && "text-muted line-through")}>
@@ -49,10 +76,88 @@ function ProductRow({ product, onEdit }: { product: CatalogProduct; onEdit: () =
           <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Editar ${product.name}`} onClick={onEdit}>
             <Pencil className="h-4 w-4" />
           </Button>
+          <button
+            type="button"
+            ref={setActivatorNodeRef}
+            aria-label={`Arrastar para reordenar ${product.name}`}
+            title="Arraste para mudar a ordem"
+            disabled={dragDisabled}
+            className="flex h-9 w-7 cursor-grab touch-none items-center justify-center rounded-md text-muted hover:bg-surface-2 active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
+            {...attributes}
+            {...listeners}
+          >
+            <GripVertical className="h-5 w-5" />
+          </button>
         </div>
       </div>
       {error ? <p className="text-xs text-red-600">{error}</p> : null}
     </li>
+  );
+}
+
+/** Lista de produtos de uma categoria; arrastar pela alça reordena e grava a nova ordem. */
+function CategoryProducts({
+  categoryId,
+  products,
+  onEdit,
+}: {
+  categoryId: string;
+  products: CatalogProduct[];
+  onEdit: (productId: string) => void;
+}) {
+  const router = useRouter();
+  const [items, setItems] = useState(products);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  /* Quando a tela revalida (router.refresh), volta a refletir o que está no servidor. */
+  useEffect(() => setItems(products), [products]);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  async function handleDragEnd({ active, over }: DragEndEvent) {
+    if (!over || active.id === over.id) return;
+    const from = items.findIndex((p) => p.id === active.id);
+    const to = items.findIndex((p) => p.id === over.id);
+    if (from < 0 || to < 0) return;
+
+    const previous = items;
+    const next = arrayMove(items, from, to);
+    setItems(next);
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await reorderProducts({ categoryId, orderedIds: next.map((p) => p.id) });
+      if (!result.ok) {
+        setItems(previous);
+        setError(result.error);
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setItems(previous);
+      setError("Não foi possível salvar a nova ordem. Tente novamente.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        <SortableContext items={items.map((p) => p.id)} strategy={verticalListSortingStrategy}>
+          <ul className="divide-y divide-border px-4">
+            {items.map((product) => (
+              <ProductRow key={product.id} product={product} dragDisabled={saving} onEdit={() => onEdit(product.id)} />
+            ))}
+          </ul>
+        </SortableContext>
+      </DndContext>
+      {error ? <p className="px-4 pb-3 text-xs text-red-600">{error}</p> : null}
+    </>
   );
 }
 
@@ -134,17 +239,11 @@ export function MenuManager({ categories }: { categories: CatalogCategoryWithSta
           {category.products.length === 0 ? (
             <p className="p-4 text-xs text-muted">Sem produtos nesta categoria.</p>
           ) : (
-            <ul className="divide-y divide-border px-4">
-              {category.products.map((product) => (
-                <ProductRow
-                  key={product.id}
-                  product={product}
-                  onEdit={() =>
-                    setEditing({ kind: "product", productId: product.id, categoryId: category.id })
-                  }
-                />
-              ))}
-            </ul>
+            <CategoryProducts
+              categoryId={category.id}
+              products={category.products}
+              onEdit={(productId) => setEditing({ kind: "product", productId, categoryId: category.id })}
+            />
           )}
         </section>
       ))}
@@ -179,21 +278,16 @@ export function MenuManager({ categories }: { categories: CatalogCategoryWithSta
               product={editingProduct}
               defaultCategoryId={editing.categoryId}
               categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-              // Após criar, mantém o painel aberto no produto novo para cadastrar adicionais.
-              onSaved={(id) =>
-                setEditing((prev) =>
-                  prev?.kind === "product" && !prev.productId
-                    ? { kind: "product", productId: id, categoryId: prev.categoryId }
-                    : prev,
-                )
-              }
+              // Após criar, fecha o painel: reabrir o produto recém-criado antes da lista atualizar deixava o
+              // formulário em branco e o botão "Salvar" sem efeito. Ao editar, o painel segue aberto.
+              onSaved={() => setEditing((prev) => (prev?.kind === "product" && !prev.productId ? null : prev))}
               onDeleted={close}
             />
             {editingProduct ? (
               <AddonManager key={`addons-${editingProduct.id}`} product={editingProduct} />
             ) : (
               <p className="border-t border-border p-4 text-xs text-muted">
-                Salve o produto para cadastrar grupos de adicionais.
+                Salve o produto e abra-o novamente para cadastrar grupos de adicionais.
               </p>
             )}
           </div>
