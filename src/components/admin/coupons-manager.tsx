@@ -1,6 +1,6 @@
 "use client";
 
-import { Pause, Play, Plus, Trash2 } from "lucide-react";
+import { Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { deleteCoupon, saveCoupon, setCouponActive, type AdminCoupon } from "@/actions/admin";
@@ -10,7 +10,7 @@ import { formatMinute, formatWeekdays, WEEKDAY_LABELS } from "@/core/coupons/rul
 import { cn, formatCents } from "@/lib/utils";
 
 import { FormField } from "./form-field";
-import { reaisToCents } from "./money";
+import { centsToReais, reaisToCents } from "./money";
 import { useRunAction } from "./use-run-action";
 
 export type CouponProduct = { id: string; name: string };
@@ -38,7 +38,7 @@ function rulesSummary(c: AdminCoupon): string[] {
 
 const expired = (c: AdminCoupon) => !!c.expiresAt && new Date(c.expiresAt).getTime() <= Date.now();
 
-function CouponRow({ coupon }: { coupon: AdminCoupon }) {
+function CouponRow({ coupon, onEdit }: { coupon: AdminCoupon; onEdit: () => void }) {
   const { run, isPending, error } = useRunAction();
   const exhausted = coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses;
 
@@ -86,6 +86,12 @@ function CouponRow({ coupon }: { coupon: AdminCoupon }) {
           {coupon.isActive ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
           {coupon.isActive ? "Pausar" : "Ativar"}
         </Button>
+        {coupon.personal ? null : (
+          <Button variant="outline" size="sm" disabled={isPending} onClick={onEdit} aria-label={`Editar cupom ${coupon.code}`}>
+            <Pencil className="h-4 w-4" />
+            Editar
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -109,21 +115,29 @@ const toMinute = (hhmm: string): number | null => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
 
-function NewCouponForm({ onDone, products }: { onDone: () => void; products: CouponProduct[] }) {
+const toHHMM = (minute: number | null): string =>
+  minute == null ? "" : `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
+/** Cria um cupom novo ou, com `coupon`, edita um existente (o contador de usos e o estado ativo são preservados). */
+function CouponForm({ onDone, products, coupon }: { onDone: () => void; products: CouponProduct[]; coupon?: AdminCoupon }) {
   const { run, isPending, error, setError } = useRunAction();
-  const [code, setCode] = useState("");
-  const [type, setType] = useState<"PERCENT" | "FIXED">("PERCENT");
-  const [value, setValue] = useState("");
-  const [minOrder, setMinOrder] = useState("");
-  const [maxUses, setMaxUses] = useState("");
-  const [expiresOn, setExpiresOn] = useState("");
-  const [firstOrderOnly, setFirstOrderOnly] = useState(false);
-  const [perCustomer, setPerCustomer] = useState("");
-  const [weekdays, setWeekdays] = useState<number[]>([]);
-  const [fromTime, setFromTime] = useState("");
-  const [toTime, setToTime] = useState("");
-  const [freeShipping, setFreeShipping] = useState(false);
-  const [giftId, setGiftId] = useState("");
+  const [code, setCode] = useState(coupon?.code ?? "");
+  const [type, setType] = useState<"PERCENT" | "FIXED">(coupon?.type ?? "PERCENT");
+  const [value, setValue] = useState(
+    !coupon || coupon.value === 0 ? "" : coupon.type === "PERCENT" ? String(coupon.value) : centsToReais(coupon.value),
+  );
+  const [minOrder, setMinOrder] = useState(coupon && coupon.minOrderCents > 0 ? centsToReais(coupon.minOrderCents) : "");
+  const [maxUses, setMaxUses] = useState(coupon?.maxUses != null ? String(coupon.maxUses) : "");
+  const [expiresOn, setExpiresOn] = useState(
+    coupon?.expiresAt ? new Date(coupon.expiresAt).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : "",
+  );
+  const [firstOrderOnly, setFirstOrderOnly] = useState(coupon?.firstOrderOnly ?? false);
+  const [perCustomer, setPerCustomer] = useState(coupon?.maxUsesPerCustomer != null ? String(coupon.maxUsesPerCustomer) : "");
+  const [weekdays, setWeekdays] = useState<number[]>(coupon?.validWeekdays ?? []);
+  const [fromTime, setFromTime] = useState(toHHMM(coupon?.validFromMinute ?? null));
+  const [toTime, setToTime] = useState(toHHMM(coupon?.validToMinute ?? null));
+  const [freeShipping, setFreeShipping] = useState(coupon?.freeShipping ?? false);
+  const [giftId, setGiftId] = useState(coupon?.freeProductId ?? "");
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -159,12 +173,13 @@ function NewCouponForm({ onDone, products }: { onDone: () => void; products: Cou
     run(
       () =>
         saveCoupon({
+          ...(coupon ? { id: coupon.id } : {}),
           code,
           type,
           value: type === "PERCENT" ? Math.round(numeric) : numeric,
           minOrderCents,
           maxUses: uses,
-          isActive: true,
+          isActive: coupon?.isActive ?? true,
           expiresAt,
           firstOrderOnly,
           maxUsesPerCustomer: limitPerCustomer,
@@ -296,7 +311,7 @@ function NewCouponForm({ onDone, products }: { onDone: () => void; products: Cou
           Cancelar
         </Button>
         <Button type="submit" size="sm" disabled={isPending}>
-          Criar cupom
+          {coupon ? "Salvar alterações" : "Criar cupom"}
         </Button>
       </div>
     </form>
@@ -316,19 +331,33 @@ export function CouponsManager({
   creating: boolean;
   onCreatingChange: (creating: boolean) => void;
 }) {
+  const [editingId, setEditingId] = useState<string | null>(null);
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="font-extrabold">Cupons promocionais</h2>
       </div>
-      {creating ? <NewCouponForm products={products} onDone={() => onCreatingChange(false)} /> : null}
+      {creating ? <CouponForm products={products} onDone={() => onCreatingChange(false)} /> : null}
       {coupons.length === 0 && !creating ? (
         <p className="py-8 text-center text-sm text-muted">Nenhum cupom criado ainda.</p>
       ) : (
         <ul className="divide-y divide-slate-200">
-          {coupons.map((coupon) => (
-            <CouponRow key={coupon.id} coupon={coupon} />
-          ))}
+          {coupons.map((coupon) =>
+            editingId === coupon.id ? (
+              <li key={coupon.id} className="py-3">
+                <CouponForm coupon={coupon} products={products} onDone={() => setEditingId(null)} />
+              </li>
+            ) : (
+              <CouponRow
+                key={coupon.id}
+                coupon={coupon}
+                onEdit={() => {
+                  onCreatingChange(false);
+                  setEditingId(coupon.id);
+                }}
+              />
+            ),
+          )}
         </ul>
       )}
     </section>
