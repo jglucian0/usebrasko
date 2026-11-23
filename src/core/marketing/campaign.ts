@@ -130,3 +130,25 @@ export function winbackMessage(input: WinbackCopyInput, variant: number): string
       ];
   return variants[((variant % variants.length) + variants.length) % variants.length];
 }
+
+/**
+ * Variáveis do corpo dos templates aprovados na Meta, na ordem de {{1}}, {{2}}…
+ * - Segundo pedido: {{1}} nome, {{2}} atendente, {{3}} lanche, {{4}} desconto, {{5}} validade.
+ * - Resgate: {{1}} nome, {{2}} lanche, {{3}} desconto, {{4}} validade (sem atendente).
+ */
+export function campaignTemplateParams(input: {
+  isSecondOrder: boolean;
+  nome: string;
+  atendente: string;
+  lanche: string;
+  desconto: string;
+  validade: string;
+}): string[] {
+  const { nome, atendente, lanche, desconto, validade } = input;
+  return input.isSecondOrder ? [nome, atendente, lanche, desconto, validade] : [nome, lanche, desconto, validade];
+}
+
+/** Aviso de loja aberta: {{1}} nome, {{2}} atendente. */
+export function reopenTemplateParams(nome: string, atendente: string): string[] {
+  return [nome, atendente];
+}

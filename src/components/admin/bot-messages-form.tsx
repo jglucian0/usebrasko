@@ -25,6 +25,7 @@ const textareaCls =
   "min-h-24 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand disabled:opacity-60";
 
 type Draft = {
+  attendantName: string;
   closedEnabled: boolean;
   closedText: string;
   reopenEnabled: boolean;
@@ -38,6 +39,7 @@ type Draft = {
   cartEnabled: boolean;
   cartText: string;
   cartDelayMin: string;
+  cartDelayMaxMin: string;
   cartCouponPercent: string;
   cartCouponValidHours: string;
   ratingEnabled: boolean;
@@ -53,6 +55,7 @@ const toDraft = (m: BotMessages): Draft => ({
   abandonedDelayMinMin: String(m.abandonedDelayMinMin),
   abandonedDelayMaxMin: String(m.abandonedDelayMaxMin),
   cartDelayMin: String(m.cartDelayMin),
+  cartDelayMaxMin: String(m.cartDelayMaxMin),
   cartCouponPercent: String(m.cartCouponPercent),
   cartCouponValidHours: String(m.cartCouponValidHours),
   ratingDelayMin: String(m.ratingDelayMin),
@@ -108,6 +111,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
       abandonedDelayMinMin: num(draft.abandonedDelayMinMin),
       abandonedDelayMaxMin: num(draft.abandonedDelayMaxMin),
       cartDelayMin: num(draft.cartDelayMin),
+      cartDelayMaxMin: num(draft.cartDelayMaxMin),
       cartCouponPercent: num(draft.cartCouponPercent),
       cartCouponValidHours: num(draft.cartCouponValidHours),
       ratingDelayMin: num(draft.ratingDelayMin),
@@ -120,6 +124,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
         payload.abandonedDelayMinMin,
         payload.abandonedDelayMaxMin,
         payload.cartDelayMin,
+        payload.cartDelayMaxMin,
         payload.cartCouponPercent,
         payload.cartCouponValidHours,
         payload.ratingDelayMin,
@@ -135,7 +140,10 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
     );
   }
 
-  const delayFields = (minKey: "reopenDelayMinMin" | "abandonedDelayMinMin", maxKey: "reopenDelayMaxMin" | "abandonedDelayMaxMin") => (
+  const delayFields = (
+    minKey: "reopenDelayMinMin" | "abandonedDelayMinMin" | "cartDelayMin",
+    maxKey: "reopenDelayMaxMin" | "abandonedDelayMaxMin" | "cartDelayMaxMin",
+  ) => (
     <div className="grid items-start gap-4 sm:grid-cols-2">
       <FormField label="Espera mínima" suffix="min">
         <Input className={inputCls} inputMode="numeric" value={draft[minKey]} onChange={(e) => set(minKey, digits(e.target.value))} />
@@ -155,8 +163,20 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
         </h2>
         <p className="mt-1 text-xs text-slate-500">
           Deixe o texto em branco para usar a mensagem padrão. Use <b>{"{nome}"}</b> para o primeiro nome do cliente
-          {" "}e <b>{"{abertura}"}</b> para o próximo horário de abertura.
+          , <b>{"{atendente}"}</b> para o nome da atendente e <b>{"{abertura}"}</b> para o próximo horário de abertura.
         </p>
+      </div>
+
+      <div className="max-w-sm">
+        <FormField label="Nome da atendente" hint="Como a IA se apresenta e o que {atendente} vira nos textos. Vazio = Bia.">
+          <Input
+            className={inputCls}
+            value={draft.attendantName}
+            maxLength={30}
+            placeholder="Bia"
+            onChange={(e) => set("attendantName", e.target.value)}
+          />
+        </FormField>
       </div>
 
       <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-4">
@@ -233,9 +253,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
               placeholder={`${DEFAULT_CART_TEXT} (com cupom: ${DEFAULT_CART_COUPON_TEXT})`}
             />
           </FormField>
-          <FormField label="Espera após abrir o checkout" suffix="min">
-            <Input className={inputCls} inputMode="numeric" value={draft.cartDelayMin} onChange={(e) => set("cartDelayMin", digits(e.target.value))} />
-          </FormField>
+          {delayFields("cartDelayMin", "cartDelayMaxMin")}
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <FormField label="Cupom de desconto" suffix="%" hint="0 = lembrete sem cupom. Máximo 50%.">
               <Input

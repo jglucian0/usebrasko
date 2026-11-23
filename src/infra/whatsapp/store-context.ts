@@ -18,6 +18,8 @@ export type StoreContext = {
   milesText?: string;
   /** Base de conhecimento escrita pela loja no painel (uma linha por informação); ausente = vazia. */
   knowledgeText?: string;
+  /** Nome da atendente configurado no painel (ausente = "Bia"). */
+  attendantName?: string;
   /** Aviso de loja fechada configurado no painel (ausente = padrão da casa). */
   closedMessage?: { enabled: boolean; text: string; /** Frase com o horário normal de abertura ("Por enquanto abrimos hoje às 18h."), se houver. */ opens?: string };
 };
@@ -144,6 +146,7 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
   const knowledge = renderKnowledge(settings.botKnowledge);
   return {
     statusText: describeStoreStatus(settings, now),
+    attendantName: settings.botMessages.attendantName,
     closedMessage: {
       enabled: settings.botMessages.closedEnabled,
       text: settings.botMessages.closedText,

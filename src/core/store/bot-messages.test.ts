@@ -52,3 +52,31 @@ describe("carrinho abandonado", () => {
     expect(resolveBotMessages({ cartCouponPercent: 90 })).toEqual(DEFAULT_BOT_MESSAGES);
   });
 });
+
+describe("{atendente}", () => {
+  it("troca pelo nome configurado e cai em Bia quando vazio", () => {
+    expect(renderBotText("Aqui é a {atendente}!", { atendente: "Duda" })).toBe("Aqui é a Duda!");
+    expect(renderBotText("Aqui é a {atendente}!", {})).toBe("Aqui é a Bia!");
+  });
+
+  it("nome vazio no painel volta ao padrão", () => {
+    expect(resolveBotMessages({ attendantName: "   " }).attendantName).toBe("Bia");
+    expect(resolveBotMessages({ attendantName: " Duda " }).attendantName).toBe("Duda");
+  });
+});
+
+describe("espera do carrinho (10–15 min)", () => {
+  it("padrão 10–15 e sorteio dentro da faixa", () => {
+    expect(DEFAULT_BOT_MESSAGES.cartDelayMin).toBe(10);
+    expect(DEFAULT_BOT_MESSAGES.cartDelayMaxMin).toBe(15);
+    expect(randomDelayMs(10, 15, () => 0)).toBe(10 * 60_000);
+    expect(randomDelayMs(10, 15, () => 0.999)).toBeLessThanOrEqual(15 * 60_000);
+  });
+
+  it("configuração antiga (só o mínimo) não volta tudo ao padrão", () => {
+    const m = resolveBotMessages({ cartDelayMin: 30, reopenText: "Oi" });
+    expect(m.cartDelayMin).toBe(30);
+    expect(m.cartDelayMaxMin).toBe(30);
+    expect(m.reopenText).toBe("Oi");
+  });
+});

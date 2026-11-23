@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  campaignTemplateParams,
+  reopenTemplateParams,
   couponCodeFor,
   DEFAULT_MARKETING_CONFIG,
   formatCouponDeadline,
@@ -73,5 +75,21 @@ describe("frequentMessage", () => {
     expect(text).toContain("X-Bacon");
     expect(text).toContain("5%");
     expect(text).toContain("sexta, 21/11 às 21h");
+  });
+});
+
+describe("variáveis dos templates", () => {
+  const base = { nome: "Ana", atendente: "Bia", lanche: "Tokyo", desconto: "10%", validade: "25/11" };
+
+  it("segundo pedido leva a atendente em {{2}} (5 variáveis)", () => {
+    expect(campaignTemplateParams({ ...base, isSecondOrder: true })).toEqual(["Ana", "Bia", "Tokyo", "10%", "25/11"]);
+  });
+
+  it("resgate segue com 4 variáveis, sem atendente", () => {
+    expect(campaignTemplateParams({ ...base, isSecondOrder: false })).toEqual(["Ana", "Tokyo", "10%", "25/11"]);
+  });
+
+  it("loja aberta: nome e atendente", () => {
+    expect(reopenTemplateParams("Ana", "Bia")).toEqual(["Ana", "Bia"]);
   });
 });

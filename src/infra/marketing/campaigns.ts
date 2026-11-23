@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import {
+  campaignTemplateParams,
   couponCodeFor,
   formatCouponDeadline,
   frequentMessage,
@@ -277,9 +278,16 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
           const { url } = generateQuickMenuLink(session.phone, MENU_LINK_MINUTES);
           await deps.cta(session.phone, body, "Ver cardápio", url, photo);
         } else {
-          // {{1}} nome, {{2}} lanche, {{3}} desconto, {{4}} validade
+          // Segundo pedido: {{1}} nome, {{2}} atendente, {{3}} lanche, {{4}} desconto, {{5}} validade. Resgate: sem atendente.
           body = (isNew ? secondOrderMessage : winbackMessage)(copy, 0);
-          const bodyParams = [profile.firstName, favoriteName ?? "burger", `${percent}%`, deadline];
+          const bodyParams = campaignTemplateParams({
+            isSecondOrder: isNew,
+            nome: profile.firstName,
+            atendente: store.botMessages.attendantName,
+            lanche: favoriteName ?? "burger",
+            desconto: `${percent}%`,
+            validade: deadline,
+          });
           if (templateHasHeaderImage()) {
             // Foto do lanche favorito; sem foto, a imagem da marca (o cabeçalho do template é obrigatório).
             await deps.template(session.phone, template!.name, template!.language, bodyParams, photo ?? `${appUrl()}/og-image.jpg`);

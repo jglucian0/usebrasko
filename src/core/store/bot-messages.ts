@@ -4,9 +4,12 @@ import { z } from "zod";
  * Mensagens automáticas do bot de WhatsApp configuráveis no painel (Configurações).
  * Textos vazios usam as mensagens padrão da casa. Atrasos em minutos.
  *
- * Variáveis aceitas nos textos: {nome} (primeiro nome do cliente) e {abertura} (próxima abertura, só no aviso de loja fechada).
+ * Variáveis aceitas nos textos: {nome} (primeiro nome do cliente), {atendente} (nome da atendente, ex.: "Bia") e
+ * {abertura} (próxima abertura, só no aviso de loja fechada).
  */
 export type BotMessages = {
+  /** Nome da atendente: assina as mensagens ({atendente}) e é como a IA se apresenta. */
+  attendantName: string;
   /** Avisa "estamos fechados" quando o cliente chama com a loja fechada. */
   closedEnabled: boolean;
   closedText: string;
@@ -24,8 +27,9 @@ export type BotMessages = {
   /** Carrinho abandonado: o cliente chegou ao checkout, não pediu e recebe um lembrete. */
   cartEnabled: boolean;
   cartText: string;
-  /** Espera (min) depois de abrir o checkout antes de lembrar. */
+  /** Espera (min) depois de abrir o checkout antes de lembrar: sorteada entre o mínimo e o máximo. */
   cartDelayMin: number;
+  cartDelayMaxMin: number;
   /** Desconto (%) do cupom pessoal enviado junto; 0 = lembrete sem cupom. */
   cartCouponPercent: number;
   cartCouponValidHours: number;
@@ -38,7 +42,10 @@ export type BotMessages = {
   ratingGoogleMin: number;
 };
 
+export const DEFAULT_ATTENDANT_NAME = "Bia";
+
 export const DEFAULT_BOT_MESSAGES: BotMessages = {
+  attendantName: DEFAULT_ATTENDANT_NAME,
   closedEnabled: true,
   closedText: "",
   reopenEnabled: true,
@@ -52,6 +59,7 @@ export const DEFAULT_BOT_MESSAGES: BotMessages = {
   cartEnabled: true,
   cartText: "",
   cartDelayMin: 10,
+  cartDelayMaxMin: 15,
   cartCouponPercent: 0,
   cartCouponValidHours: 24,
   ratingEnabled: true,
@@ -77,6 +85,12 @@ const minutes = (max: number) => z.number().int().min(0).max(max);
 
 export const botMessagesSchema = z
   .object({
+    /** Vazio volta para o nome padrão (a atendente nunca fica sem nome). */
+    attendantName: z
+      .string()
+      .trim()
+      .max(30)
+      .transform((v) => v.replace(/\s+/g, " ") || DEFAULT_ATTENDANT_NAME),
     closedEnabled: z.boolean(),
     closedText: text,
     reopenEnabled: z.boolean(),
@@ -90,6 +104,7 @@ export const botMessagesSchema = z
     cartEnabled: z.boolean(),
     cartText: text,
     cartDelayMin: minutes(240),
+    cartDelayMaxMin: minutes(240),
     cartCouponPercent: z.number().int().min(0).max(50),
     cartCouponValidHours: z.number().int().min(1).max(168),
     ratingEnabled: z.boolean(),
@@ -101,6 +116,10 @@ export const botMessagesSchema = z
     message: "No aviso de abertura, o tempo mínimo não pode ser maior que o máximo.",
     path: ["reopenDelayMaxMin"],
   })
+  .refine((v) => v.cartDelayMin <= v.cartDelayMaxMin, {
+    message: "No carrinho, o tempo mínimo não pode ser maior que o máximo.",
+    path: ["cartDelayMaxMin"],
+  })
   .refine((v) => v.abandonedDelayMinMin <= v.abandonedDelayMaxMin, {
     message: "No convite, o tempo mínimo não pode ser maior que o máximo.",
     path: ["abandonedDelayMaxMin"],
@@ -109,6 +128,10 @@ export const botMessagesSchema = z
 /** Completa o que veio do banco (nulo/parcial/inválido) com os padrões. */
 export function resolveBotMessages(raw: unknown): BotMessages {
   const merged = { ...DEFAULT_BOT_MESSAGES, ...(raw && typeof raw === "object" ? (raw as object) : {}) };
+  /* Configuração antiga (só o mínimo do carrinho): o máximo nunca fica abaixo dele, senão tudo voltaria ao padrão. */
+  if (!raw || typeof raw !== "object" || (raw as { cartDelayMaxMin?: unknown }).cartDelayMaxMin === undefined) {
+    merged.cartDelayMaxMin = Math.max(merged.cartDelayMin, DEFAULT_BOT_MESSAGES.cartDelayMaxMin);
+  }
   const parsed = botMessagesSchema.safeParse(merged);
   return parsed.success ? parsed.data : { ...DEFAULT_BOT_MESSAGES };
 }
@@ -120,12 +143,13 @@ export function randomDelayMs(minMin: number, maxMin: number, random: () => numb
   return Math.round((lo + random() * (hi - lo)) * 60_000);
 }
 
-/** Troca {nome} e {abertura}; sem nome some junto com o espaço antes dele ("Oi {nome}!" -> "Oi!"). */
+/** Troca {nome}, {atendente}, {abertura}…; sem nome some junto com o espaço antes dele ("Oi {nome}!" -> "Oi!"). */
 export function renderBotText(
   template: string,
-  vars: { nome?: string | null; abertura?: string | null; cupom?: string | null; desconto?: string | null },
+  vars: { nome?: string | null; atendente?: string | null; abertura?: string | null; cupom?: string | null; desconto?: string | null },
 ): string {
   return template
+    .replace(/\{atendente\}/gi, vars.atendente?.trim() || DEFAULT_ATTENDANT_NAME)
     .replace(/\s*\{nome\}/gi, vars.nome ? ` ${vars.nome}` : "")
     .replace(/\{abertura\}/gi, vars.abertura ?? "")
     .replace(/\{cupom\}/gi, vars.cupom ?? "")

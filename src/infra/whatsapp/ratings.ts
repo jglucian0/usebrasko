@@ -128,7 +128,7 @@ export async function runRatingRequests(
         .returning({ id: orders.id });
       if (claimed.length === 0) continue;
 
-      const body = renderBotText(bm.ratingText.trim() || DEFAULT_RATING_TEXT, { nome: firstNameOf(customer.name) });
+      const body = renderBotText(bm.ratingText.trim() || DEFAULT_RATING_TEXT, { nome: firstNameOf(customer.name), atendente: bm.attendantName });
       try {
         await deps.list(
           session.phone,
