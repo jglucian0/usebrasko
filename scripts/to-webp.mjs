@@ -4,7 +4,7 @@
  * Uso:
  *   npm run img:webp                      # converte tudo em public/, mantém os originais
  *   npm run img:webp -- public/lanches    # só uma pasta
- *   npm run img:webp -- --delete          # apaga o original depois de converter
+ *   npm run img:webp -- --delete          # apaga o original depois de converter (`npm run img:webp --delete` também funciona)
  *   npm run img:webp -- --quality 80 --max 800 --force
  *
  * Opções:
@@ -23,10 +23,18 @@ import sharp from "sharp";
 const EXT = new Set([".png", ".jpg", ".jpeg", ".jfif", ".gif", ".tif", ".tiff", ".avif", ".bmp", ".heic", ".heif"]);
 
 const args = process.argv.slice(2);
-const flag = (name) => args.includes(`--${name}`);
+/* `npm run img:webp --delete` (sem o `--` extra) NÃO repassa a flag ao script: o npm a consome e só a expõe
+   como variável npm_config_*. Por isso as opções também são lidas de lá. */
+const npmFlag = (name) => {
+  const v = process.env[`npm_config_${name}`];
+  return v !== undefined && v !== "" && v !== "false";
+};
+const flag = (name) => args.includes(`--${name}`) || npmFlag(name);
 const value = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
-  return i >= 0 && args[i + 1] ? Number(args[i + 1]) : fallback;
+  if (i >= 0 && args[i + 1]) return Number(args[i + 1]);
+  const env = Number(process.env[`npm_config_${name}`]);
+  return Number.isFinite(env) && env > 0 ? env : fallback;
 };
 const valueArgs = new Set(["--quality", "--max"]);
 const target = args.find((a, i) => !a.startsWith("--") && !valueArgs.has(args[i - 1])) ?? "public";
