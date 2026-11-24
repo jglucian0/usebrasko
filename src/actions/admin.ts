@@ -127,11 +127,6 @@ export async function getAdminMenu(): Promise<CatalogCategoryWithStatus[]> {
   return loadCatalog(session.tenantId, { includeInactiveCategories: true });
 }
 
-export async function getAdminDeliveryZones(): Promise<CatalogDeliveryZone[]> {
-  const session = await requireSession();
-  return loadDeliveryZones(session.tenantId, { includeInactive: true });
-}
-
 export type AdminStoreSettings = {
   name: string;
   slug: string;
@@ -820,51 +815,6 @@ export async function toggleAddonAvailability(input: unknown): Promise<ActionRes
       .returning({ id: addons.id });
     if (updated.length === 0) return failure("Adicional não encontrado.");
     revalidateStoreCache(CACHE_TAGS.menu);
-    return success(null);
-  });
-}
-
-/* ------------------------------------------------------------------ */
-/* Bairros e taxas                                                     */
-/* ------------------------------------------------------------------ */
-
-export async function saveDeliveryZone(input: unknown): Promise<ActionResult<{ id: string }>> {
-  return guardOwner(async (session) => {
-    const parsed = deliveryZoneInputSchema.safeParse(input);
-    if (!parsed.success) return fromZod(parsed.error);
-    const { id, ...values } = parsed.data;
-
-    if (id) {
-      const updated = await db
-        .update(deliveryZones)
-        .set(values)
-        .where(and(eq(deliveryZones.id, id), eq(deliveryZones.tenantId, session.tenantId)))
-        .returning({ id: deliveryZones.id });
-      if (updated.length === 0) return failure("Bairro não encontrado.");
-      revalidateStoreCache(CACHE_TAGS.deliveryRules);
-      return success({ id });
-    }
-
-    const [row] = await db
-      .insert(deliveryZones)
-      .values({ tenantId: session.tenantId, ...values })
-      .returning({ id: deliveryZones.id });
-    revalidateStoreCache(CACHE_TAGS.deliveryRules);
-    return success({ id: row.id });
-  });
-}
-
-export async function deleteDeliveryZone(input: unknown): Promise<ActionResult> {
-  return guardOwner(async (session) => {
-    const parsed = idInputSchema.safeParse(input);
-    if (!parsed.success) return fromZod(parsed.error);
-
-    const deleted = await db
-      .delete(deliveryZones)
-      .where(and(eq(deliveryZones.id, parsed.data.id), eq(deliveryZones.tenantId, session.tenantId)))
-      .returning({ id: deliveryZones.id });
-    if (deleted.length === 0) return failure("Bairro não encontrado.");
-    revalidateStoreCache(CACHE_TAGS.deliveryRules);
     return success(null);
   });
 }

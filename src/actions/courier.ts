@@ -248,28 +248,3 @@ export async function saveCourierPush(input: unknown): Promise<ActionResult> {
   });
 }
 
-export async function removeCourierPush(input: unknown): Promise<ActionResult> {
-  const parsed = z.object({ endpoint: z.string().url().max(1000) }).safeParse(input);
-  if (!parsed.success) return fromZod(parsed.error);
-  return guardSession(async ({ tenantId, courierId }) => {
-    await db
-      .delete(courierPushSubscriptions)
-      .where(and(eq(courierPushSubscriptions.endpoint, parsed.data.endpoint), eq(courierPushSubscriptions.courierId, courierId), eq(courierPushSubscriptions.tenantId, tenantId)));
-    return success(null);
-  });
-}
-
-/** Botão "enviar aviso de teste": devolve o resultado do envio para o entregador saber se o aparelho recebe. */
-export async function testCourierPush(): Promise<ActionResult<{ message: string }>> {
-  return guardSession(async ({ tenantId, courierId }) => {
-    const problem = pushConfigProblem();
-    if (problem) return success({ message: `Configuração do servidor: ${problem}` });
-    const results = await sendTestPush(tenantId, courierId);
-    if (results.length === 0) return success({ message: "Este aparelho não está inscrito. Desative e ative os avisos de novo." });
-    const ok = results.filter((r) => r.ok).length;
-    if (ok > 0) return success({ message: "Teste enviado. Se não apareceu nada, veja as configurações de notificação do celular (e do app instalado)." });
-    const first = results[0];
-    const where = first.host ? ` (${first.host})` : "";
-    return success({ message: `O serviço de push${where} recusou o envio: código ${first.status ?? "sem resposta"}${first.detail ? ` — ${first.detail}` : ""}` });
-  });
-}

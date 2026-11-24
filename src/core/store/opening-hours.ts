@@ -86,15 +86,6 @@ export function getStoreStatus(params: {
   return { isOpen: false, reason: "OUTSIDE_HOURS" };
 }
 
-export function isStoreOpen(params: {
-  openingHours: OpeningHours;
-  isOpenOverride: boolean | null;
-  now?: Date;
-  timeZone?: string;
-}): boolean {
-  return getStoreStatus(params).isOpen;
-}
-
 /**
  * Próximo instante de abertura segundo o horário semanal (null se nenhum dia está habilitado).
  * O Brasil não tem horário de verão, então somar minutos ao relógio local é seguro.
