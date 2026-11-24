@@ -49,6 +49,13 @@ describe("estimateRoute", () => {
     const legs = estimateRoute(store, [stop("a", null, null)]);
     expect(legs[0]).toMatchObject({ id: "a", distanceKm: null, etaMinutes: null });
   });
+
+  it("parada sem coordenada no começo não apaga a estimativa das seguintes", () => {
+    const legs = estimateRoute(store, [stop("sem", null, null), stop("b", -23.4239, -51.9378)]);
+    expect(legs[0].distanceKm).toBeNull();
+    expect(legs[1].distanceKm).toBeGreaterThan(1);
+    expect(legs[1].cumulativeMinutes).toBeGreaterThan(0);
+  });
 });
 
 describe("moveStop", () => {

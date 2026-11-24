@@ -61,11 +61,13 @@ export type RouteLeg = {
 
 /** Distância (estimativa urbana) e tempo de cada trecho, na ordem recebida. */
 export function estimateRoute(origin: Origin, stops: readonly Stop[]): RouteLeg[] {
-  let cur: Origin | null = origin;
+  let cur: Origin = origin;
   let acc = 0;
   return stops.map((s) => {
-    if (!hasPoint(s) || !cur) {
-      cur = null;
+    // Parada sem ponto no mapa não tem trecho estimado, mas também não interrompe as seguintes:
+    // o cálculo segue do último ponto conhecido (a parada ainda gasta o tempo de entrega).
+    if (!hasPoint(s)) {
+      acc += STOP_MINUTES;
       return { id: s.id, distanceKm: null, etaMinutes: null, cumulativeMinutes: null };
     }
     const km = Math.round(haversineKm(cur.lat, cur.lon, s.lat, s.lon) * URBAN_FACTOR * 10) / 10;

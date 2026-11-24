@@ -100,7 +100,7 @@ export function RoutePanel({ stops, origin }: { stops: CourierOrderView[]; origi
                   #{o.orderNumber} {o.address?.neighborhood ?? o.address?.line}
                 </p>
                 <p className="text-xs text-white/60">
-                  {leg.distanceKm !== null ? `${leg.distanceKm.toFixed(1).replace(".", ",")} km • ~${leg.etaMinutes} min (chega em ~${leg.cumulativeMinutes} min)` : "sem pino no mapa: siga o endereço (fica no fim da ordem automática)"}
+                  {leg.distanceKm !== null ? `${leg.distanceKm.toFixed(1).replace(".", ",")} km • ~${leg.etaMinutes} min (chega em ~${leg.cumulativeMinutes} min)` : "sem pino no mapa: siga o endereço"}
                 </p>
               </div>
             </li>
