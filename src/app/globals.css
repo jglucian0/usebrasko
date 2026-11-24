@@ -42,6 +42,16 @@ html {
   overflow-x: clip;
 }
 
+/* Modal/drawer aberto (Radix marca o body com data-scroll-locked e põe overflow: hidden nele).
+   Esse overflow no body o transforma em container de rolagem e o header sticky some no topo do documento.
+   Travamos a rolagem no viewport (html) e deixamos o body sem overflow, preservando o sticky. */
+html:has(body[data-scroll-locked]) {
+  overflow-y: hidden;
+}
+html body[data-scroll-locked] {
+  overflow: clip !important;
+}
+
 body {
   overflow-x: clip;
   @apply bg-background font-sans text-foreground antialiased;
