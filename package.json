@@ -29,6 +29,8 @@
     "db:migrate-new": "npm run db:migrate-coupons && npm run db:migrate-followups && npm run db:migrate-marketing && npm run db:migrate-miles",
     "db:migrate-map-usage": "tsx --env-file=.env.local src/infra/db/migrate-map-usage.ts",
     "db:migrate-courier": "tsx --env-file=.env.local src/infra/db/migrate-courier.ts",
+    "db:migrate-auth-base": "tsx --env-file=.env.local src/infra/db/migrate-auth-base.ts",
+    "db:migrate-customer-crm": "tsx --env-file=.env.local src/infra/db/migrate-customer-crm.ts",
     "db:migrate-print": "tsx --env-file=.env.local src/infra/db/migrate-print.ts",
     "db:migrate-abandoned-carts": "tsx --env-file=.env.local src/infra/db/migrate-abandoned-carts.ts",
     "db:migrate-miles": "tsx --env-file=.env.local src/infra/db/migrate-miles.ts",

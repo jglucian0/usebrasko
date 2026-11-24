@@ -335,6 +335,10 @@ export const customers = pgTable(
     failedLoginAttempts: integer("failed_login_attempts").notNull().default(0),
     /** Login bloqueado até este instante (anti-brute force). */
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    /** Observação interna da equipe (CRM); nunca aparece para o cliente. */
+    internalNote: text("internal_note"),
+    /** Cliente bloqueado pela loja: não consegue fazer novos pedidos. */
+    isBlocked: boolean("is_blocked").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

@@ -231,6 +231,7 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
     .where(and(eq(customers.id, session.customerId), eq(customers.tenantId, tenantId)))
     .limit(1);
   if (!customer) return { ok: false, error: "Cliente não encontrado." };
+  if (customer.isBlocked) return { ok: false, error: "Não foi possível concluir o pedido. Fale com a loja pelo WhatsApp." };
 
   if (!online) {
     const limitError = await openOfflineOrdersLimitError(tenantId, customer.id);

@@ -17,6 +17,7 @@ if (!existsSync(envFile)) {
 }
 
 const MIGRATIONS = [
+  "auth-base",
   "store-settings",
   "map-usage",
   "kds",
@@ -39,6 +40,7 @@ const MIGRATIONS = [
   "abandoned-carts",
   "print",
   "courier",
+  "customer-crm",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

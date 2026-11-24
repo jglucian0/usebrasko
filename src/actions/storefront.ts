@@ -282,6 +282,8 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
     return failure("Valide seu WhatsApp e conclua seu cadastro (nome e CPF) antes de pedir.");
   }
 
+  if (customer.isBlocked) return failure("Não foi possível concluir o pedido. Fale com a loja pelo WhatsApp.");
+
   /* Pagar na entrega não tem barreira de pagamento: teto de pedidos abertos por cliente. */
   if (!isOnlinePaymentMethod(data.paymentMethod)) {
     const limitError = await openOfflineOrdersLimitError(tenant.id, customer.id);
