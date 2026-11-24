@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { notifyCouriersNewDelivery } from "@/infra/push/courier-push";
 
 import { and, eq, or } from "drizzle-orm";
 import { after, NextResponse, type NextRequest } from "next/server";
@@ -171,6 +172,7 @@ export async function POST(request: NextRequest) {
 
   if (updated.length > 0 && target === "OUT_FOR_DELIVERY") {
     after(() => notifyOutForDelivery(order.id));
+    after(() => notifyCouriersNewDelivery(order.id));
   }
   if (updated.length > 0 && target === "READY_FOR_PICKUP") {
     after(() => notifyReadyForPickup(order.id));

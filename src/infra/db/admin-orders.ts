@@ -46,6 +46,8 @@ export type AdminOrderView = {
   /** Entregador próprio que pegou a entrega (id e nome); nulo = ainda disponível. */
   courierId: string | null;
   courierName: string | null;
+  /** Ocorrência registrada pelo entregador na rua (nulo = nenhuma). */
+  deliveryIssue: string | null;
   printedAt: string | null;
   reconciledAt: string | null;
   reconciledBy: string | null;
@@ -103,6 +105,7 @@ export async function loadAdminOrders(
         saiposCancelStatus: orders.saiposCancelStatus,
         saiposSyncStatus: orders.saiposSyncStatus,
         courierId: orders.courierId,
+        deliveryIssue: orders.deliveryIssue,
         printedAt: orders.printedAt,
         reconciledAt: orders.reconciledAt,
         reconciledBy: orders.reconciledBy,
@@ -208,6 +211,7 @@ export async function loadAdminOrders(
     saiposSyncStatus: o.saiposSyncStatus,
     courierId: o.courierId,
     courierName: courierName ?? null,
+    deliveryIssue: o.deliveryIssue,
     printedAt: o.printedAt?.toISOString() ?? null,
     reconciledAt: o.reconciledAt?.toISOString() ?? null,
     reconciledBy: o.reconciledBy,

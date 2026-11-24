@@ -4,7 +4,7 @@ import { and, asc, count, eq, gte, isNull, or } from "drizzle-orm";
 
 import { db } from "@/infra/db";
 import { loadAdminOrders, startOfStoreDay } from "@/infra/db/admin-orders";
-import { orders } from "@/infra/db/schema";
+import { couriers, orders } from "@/infra/db/schema";
 import { toCourierOrder, type CourierOrderView } from "@/lib/courier-order";
 
 export type CourierBoard = {
@@ -65,4 +65,14 @@ export async function loadCourierBoard(tenantId: string, courierId: string, know
   // As do entregador primeiro (já em rota com ele); depois as disponíveis, da mais antiga para a mais nova.
   list.sort((a, b) => Number(b.mine) - Number(a.mine) || a.readySince.localeCompare(b.readySince));
   return { orders: list, deliveredToday: delivered?.n ?? 0, signature };
+}
+
+/** Estado do turno do entregador (uma leitura pontual ao abrir o app). */
+export async function loadCourierShift(tenantId: string, courierId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ isOnline: couriers.isOnline })
+    .from(couriers)
+    .where(and(eq(couriers.id, courierId), eq(couriers.tenantId, tenantId)))
+    .limit(1);
+  return row?.isOnline ?? false;
 }

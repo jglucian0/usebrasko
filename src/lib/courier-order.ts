@@ -1,3 +1,4 @@
+import { calculateChange } from "@/core/courier/settlement";
 import type { AdminOrderView } from "@/infra/db/admin-orders";
 
 import { chargeMethodLabel, formatCep, isPaidOnline, parseTicketNotes, ticketNeighborhood, ticketPaymentLabel } from "./order-ticket-format";
@@ -33,6 +34,15 @@ export type CourierOrderView = {
   };
   mapsUrl: string | null;
   wazeUrl: string | null;
+  /** Ponto confirmado do endereço (null = sem coordenada; a rota cai para o endereço escrito). */
+  lat: number | null;
+  lon: number | null;
+  /** Endereço em texto para busca no Waze quando não há coordenada. */
+  addressText: string | null;
+  /** Taxa de entrega do pedido (repasse do entregador). */
+  feeCents: number;
+  /** Ocorrência registrada na rua (a entrega voltou à fila). */
+  issue: string | null;
 };
 
 /** Link de rota. Com o ponto confirmado (lat/lon) a rota é exata; senão usa o endereço escrito. */
@@ -59,8 +69,7 @@ export function toCourierOrder(order: AdminOrderView, courierId: string): Courie
   const { obs, onsiteCard } = parseTicketNotes(order.notes, order.items);
   const paidOnline = isPaidOnline(order.paymentMethod);
   const a = order.addressSnapshot;
-  const change =
-    order.paymentMethod === "CASH" && order.changeForCents && order.changeForCents > order.totalCents ? order.changeForCents - order.totalCents : null;
+  const change = order.paymentMethod === "CASH" ? calculateChange(order.totalCents, order.changeForCents) : null;
   const { mapsUrl, wazeUrl } = routeUrls(
     a ? { street: a.street, number: a.number, neighborhood: ticketNeighborhood(a), city: a.city ?? null } : null,
     order.latitude,
@@ -99,5 +108,10 @@ export function toCourierOrder(order: AdminOrderView, courierId: string): Courie
     },
     mapsUrl,
     wazeUrl,
+    lat: order.latitude,
+    lon: order.longitude,
+    addressText: a ? [a.street, a.number, ticketNeighborhood(a), a.city ?? "Maringá", "PR"].filter(Boolean).join(", ") : null,
+    feeCents: order.deliveryFeeCents,
+    issue: order.deliveryIssue,
   };
 }

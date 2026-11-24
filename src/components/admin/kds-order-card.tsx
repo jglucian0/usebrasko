@@ -242,6 +242,12 @@ export function KdsOrderCard({
         </p>
       ) : null}
 
+      {isDelivery && order.status === "OUT_FOR_DELIVERY" && order.deliveryIssue ? (
+        <p className="inline-flex w-fit items-center gap-1 rounded-md bg-red-500/15 px-1.5 py-0.5 text-[11px] font-bold text-red-600">
+          Ocorrência na rua: {order.deliveryIssue}
+        </p>
+      ) : null}
+
       {isDelivery && address ? (
         <div className="flex items-start justify-between gap-2 rounded-lg bg-surface-2 px-2 py-1.5 text-xs">
           <p className={detailed ? undefined : "line-clamp-2"}>

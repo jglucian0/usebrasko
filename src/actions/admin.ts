@@ -1,6 +1,7 @@
 "use server";
 
 import { knowledgeSchema, type KnowledgeEntry } from "@/core/store/bot-knowledge";
+import { notifyCouriersNewDelivery } from "@/infra/push/courier-push";
 import { botMessagesSchema, type BotMessages } from "@/core/store/bot-messages";
 import { DEFAULT_PRINT_SETTINGS, printSettingsSchema, type PrintSettings } from "@/core/store/print-settings";
 import { getAgentStatus, getPrintJob, queueTestPrint, rotateAgentKey, type AgentStatus } from "@/infra/printing/agent";
@@ -256,6 +257,7 @@ export async function advanceOrder(input: unknown): Promise<ActionResult<{ statu
 
     if (next === "OUT_FOR_DELIVERY") {
       after(() => notifyOutForDelivery(order.id));
+      after(() => notifyCouriersNewDelivery(order.id));
     }
     if (next === "READY_FOR_PICKUP") {
       after(() => notifyReadyForPickup(order.id));

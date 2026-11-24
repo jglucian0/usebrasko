@@ -43,6 +43,7 @@ const SECTIONS: readonly { title: string; items: readonly NavItem[] }[] = [
     items: [
       { id: "pedidos", href: "/admin/pedidos", label: "Pedidos", icon: ShoppingBag, badge: "newOrders" },
       { id: "cardapio", href: "/admin/cardapio", label: "Cardápio", icon: UtensilsCrossed },
+      { id: "despacho", href: "/admin/despacho", label: "Despacho", icon: Bike },
     ],
   },
   {
