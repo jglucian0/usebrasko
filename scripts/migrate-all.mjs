@@ -18,6 +18,7 @@ if (!existsSync(envFile)) {
 
 const MIGRATIONS = [
   "store-settings",
+  "map-usage",
   "kds",
   "delivery-team",
   "coupons",

@@ -41,6 +41,9 @@ export type DeliveryRules = {
   city: string;
   maxRadiusKm: number;
   baseAddress: string;
+  /** Ponto exato da loja (marcado no mapa em Config → Entregas). Nulo/ausente = usa o ponto padrão do código. */
+  baseLatitude?: number | null;
+  baseLongitude?: number | null;
   bands: DeliveryBand[];
 };
 
@@ -499,6 +502,11 @@ export const orders = pgTable(
     /** Entregador próprio que pegou a entrega (nulo = ainda disponível) e quando. */
     courierId: uuid("courier_id").references(() => couriers.id, { onDelete: "set null" }),
     courierClaimedAt: timestamp("courier_claimed_at", { withTimezone: true }),
+    /** Acerto do entregador: quando a loja marcou esta entrega como acertada (nulo = pendente). */
+    courierSettledAt: timestamp("courier_settled_at", { withTimezone: true }),
+    /** Ocorrência na rua (cliente ausente, endereço não localizado...) e quando. */
+    deliveryIssue: text("delivery_issue"),
+    deliveryIssueAt: timestamp("delivery_issue_at", { withTimezone: true }),
     /** Comanda impressa automaticamente: quando e por quê (ALL, SAIPOS_FAILED...). Garante uma impressão só. */
     printedAt: timestamp("printed_at", { withTimezone: true }),
     printReason: text("print_reason"),
@@ -1164,6 +1172,8 @@ export const couriers = pgTable(
     isActive: boolean("is_active").notNull().default(true),
     /** Sobe a cada logout/troca de senha: derruba as sessões antigas. */
     tokenVersion: integer("token_version").notNull().default(0),
+    /** Turno: true só enquanto ele está disponível para receber entregas. */
+    isOnline: boolean("is_online").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("couriers_tenant_phone_uq").on(t.tenantId, t.phone)],
@@ -1251,4 +1261,38 @@ export const abandonedCarts = pgTable(
     uniqueIndex("abandoned_carts_customer_uq").on(t.customerId),
     uniqueIndex("abandoned_carts_token_uq").on(t.token),
   ],
+);
+
+/** Aparelho do entregador inscrito em notificações push (um entregador pode ter vários). */
+export const courierPushSubscriptions = pgTable(
+  "courier_push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    courierId: uuid("courier_id")
+      .notNull()
+      .references(() => couriers.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("courier_push_endpoint_uq").on(t.endpoint), index("courier_push_courier_idx").on(t.courierId)],
+);
+
+/** Consumo mensal estimado de tiles do mapa de satélite (informado pelos navegadores): base do orçamento que aciona o fallback. */
+export const mapUsage = pgTable(
+  "map_usage",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    /** Mês de cobrança em UTC, ex.: "2026-11". */
+    month: text("month").notNull(),
+    tiles: integer("tiles").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("map_usage_tenant_month_uq").on(t.tenantId, t.month)],
 );
