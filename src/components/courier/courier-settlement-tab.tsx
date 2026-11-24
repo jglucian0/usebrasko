@@ -70,7 +70,7 @@ export function CourierSettlementTab() {
         ))}
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.04]">
+      <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#0F1A2E]">
         <div className="flex items-start justify-between gap-3 p-4">
           <div>
             <p className="text-xs font-bold uppercase text-white/60">Você ganhou</p>
@@ -114,7 +114,7 @@ export function CourierSettlementTab() {
       {lines.length === 0 ? (
         <p className="p-6 text-center text-sm text-white/60">{period === "pending" ? "Nada pendente com a loja." : "Nenhuma entrega neste período."}</p>
       ) : (
-        <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.04] px-4 text-sm">
+        <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-[#0F1A2E] px-4 text-sm">
           {lines.map((l) => (
             <li key={l.orderNumber} className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">
