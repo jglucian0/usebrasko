@@ -100,3 +100,15 @@ export function getCachedDeliveryZones(tenantId: string): Promise<CatalogDeliver
     revalidate: CACHE_TTL_SECONDS.deliveryRules,
   })();
 }
+
+/** Ponto exato da loja (Config → Entregas); null = ainda não marcado (quem chama usa o ponto padrão). */
+export function getCachedStoreOrigin(tenantId: string): Promise<{ lat: number; lon: number } | null> {
+  return unstable_cache(
+    async () => {
+      const rules = (await loadStoreSettings(tenantId))?.deliveryRules;
+      return typeof rules?.baseLatitude === "number" && typeof rules.baseLongitude === "number" ? { lat: rules.baseLatitude, lon: rules.baseLongitude } : null;
+    },
+    ["store-origin", tenantId],
+    { tags: [CACHE_TAGS.deliveryRules], revalidate: CACHE_TTL_SECONDS.deliveryRules },
+  )();
+}

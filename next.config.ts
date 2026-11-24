@@ -18,6 +18,7 @@ const r2UploadOrigin = process.env.R2_ACCOUNT_ID
   : "https://*.r2.cloudflarestorage.com";
 
 const imageOrigins = [
+  "https://ibasemaps-api.arcgis.com",
   originOf(process.env.R2_PUBLIC_URL),
   originOf(process.env.NEXT_PUBLIC_MAP_TILES_URL) ?? "https://tile.openstreetmap.org",
 ].filter((o): o is string => o !== null);
@@ -71,7 +72,7 @@ const nextConfig: NextConfig = {
           {
             key: "Permissions-Policy",
             value:
-              "geolocation=(self), camera=(), microphone=(), payment=(), usb=(), interest-cohort=()",
+              "geolocation=(self), camera=(self), microphone=(), payment=(), usb=(), interest-cohort=()",
           },
         ],
       },

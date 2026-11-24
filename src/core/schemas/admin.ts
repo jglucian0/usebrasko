@@ -121,6 +121,8 @@ export const deliveryRulesSchema = z
     city: z.string().trim().min(2, "Informe a cidade.").max(80),
     maxRadiusKm: z.number().min(0.5, "Raio mínimo: 0,5 km.").max(100),
     baseAddress: z.string().trim().min(5, "Informe o endereço base.").max(200),
+    baseLatitude: z.number().min(-90).max(90).nullable().optional(),
+    baseLongitude: z.number().min(-180).max(180).nullable().optional(),
     bands: z
       .array(
         z.object({

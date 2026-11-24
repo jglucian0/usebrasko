@@ -1,12 +1,14 @@
 "use client";
 
 import { MapPin, Plus, Route, Trash2 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useCallback, useState } from "react";
 
 import { saveDeliveryRules } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { STORE_ORIGIN } from "@/core/delivery/quote";
 import type { DeliveryRules } from "@/core/store/delivery-rules";
 
 import { FormField } from "./form-field";
@@ -15,6 +17,11 @@ import { PageHeader } from "./page-header";
 import { isFormDirty, StickySaveBar } from "./sticky-save-bar";
 import { Toast, type ToastState } from "./toast";
 import { useRunAction } from "./use-run-action";
+
+const AddressMap = dynamic(() => import("@/components/storefront/address-map"), {
+  ssr: false,
+  loading: () => <div className="h-64 animate-pulse rounded-xl bg-slate-100" />,
+});
 
 const inputCls = "border-slate-300 bg-white text-slate-900";
 
@@ -39,14 +46,18 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
     city: rules.city,
     radius: fmtKm(rules.maxRadiusKm),
     baseAddress: rules.baseAddress,
+    baseLat: rules.baseLatitude ?? null,
+    baseLon: rules.baseLongitude ?? null,
     bands: rules.bands.map((b) => ({ maxKm: fmtKm(b.maxKm), fee: centsToReais(b.feeCents) })),
   };
   const [restrictToCity, setRestrictToCity] = useState(saved.restrictToCity);
   const [city, setCity] = useState(saved.city);
   const [radius, setRadius] = useState(saved.radius);
   const [baseAddress, setBaseAddress] = useState(saved.baseAddress);
+  const [basePoint, setBasePoint] = useState<{ lat: number; lon: number } | null>(saved.baseLat !== null && saved.baseLon !== null ? { lat: saved.baseLat, lon: saved.baseLon } : null);
+  const [picking, setPicking] = useState(false);
   const [bands, setBands] = useState<BandDraft[]>(saved.bands);
-  const isDirty = isFormDirty({ restrictToCity, city, radius, baseAddress, bands }, saved);
+  const isDirty = isFormDirty({ restrictToCity, city, radius, baseAddress, baseLat: basePoint?.lat ?? null, baseLon: basePoint?.lon ?? null, bands }, saved);
 
   function discard() {
     setError(null);
@@ -87,7 +98,7 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
     }
 
     run(
-      () => saveDeliveryRules({ restrictToCity, city, maxRadiusKm, baseAddress, bands: parsedBands }),
+      () => saveDeliveryRules({ restrictToCity, city, maxRadiusKm, baseAddress, baseLatitude: basePoint?.lat ?? null, baseLongitude: basePoint?.lon ?? null, bands: parsedBands }),
       () => setToast({ kind: "success", message: "Regras de entrega salvas." }),
     );
   }
@@ -130,6 +141,29 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
             <FormField label="Endereço base da loja" hint="Origem usada para medir o raio e calcular o frete.">
               <Input className={inputCls} value={baseAddress} onChange={(e) => setBaseAddress(e.target.value)} maxLength={200} />
             </FormField>
+            <div className="space-y-2 rounded-xl bg-slate-50 p-3">
+              <p className="text-sm font-semibold text-slate-900">Ponto exato da loja no mapa</p>
+              <p className="text-xs text-slate-500">
+                {basePoint ? `Marcado: ${basePoint.lat.toFixed(5)}, ${basePoint.lon.toFixed(5)}. É daqui que o app do entregador parte a rota.` : "Ainda não marcado: o app do entregador usa um ponto aproximado. Marque a entrada da loja para a rota sair do lugar certo."}
+              </p>
+              {picking ? (
+                <AddressMap
+                  storeMode
+                  lat={basePoint?.lat ?? STORE_ORIGIN.lat}
+                  lon={basePoint?.lon ?? STORE_ORIGIN.lon}
+                  city={city}
+                  onConfirm={(lat, lon) => {
+                    setBasePoint({ lat, lon });
+                    setPicking(false);
+                  }}
+                  onCancel={() => setPicking(false)}
+                />
+              ) : (
+                <Button type="button" variant="outline" onClick={() => setPicking(true)} className="border-slate-300 bg-white text-slate-900">
+                  <MapPin className="mr-1.5 h-4 w-4" /> {basePoint ? "Ajustar no mapa" : "Marcar no mapa"}
+                </Button>
+              )}
+            </div>
           </div>
         </section>
 
