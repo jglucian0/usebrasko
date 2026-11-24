@@ -25,7 +25,7 @@ const oswald = Oswald({
 const poppins = Poppins({
   subsets: ["latin"],
   variable: "--font-poppins",
-  weight: ["700", "800", "900"],
+  weight: ["800"],
   display: "swap",
 });
 

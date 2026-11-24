@@ -1,6 +1,7 @@
 "use client";
 
 import { BadgeCheck, Globe2, Search, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FunnelVisit } from "@/components/analytics/funnel-visit";
 import { funnelEvent } from "@/lib/track";
@@ -20,7 +21,10 @@ import { FeaturedCarousel } from "./featured-carousel";
 import { pickFeatured } from "./featured";
 import { PassportStamp } from "./passport-stamp";
 import { ProductCard } from "./product-card";
-import { ProductModal } from "./product-modal";
+
+/* Fora do JS inicial: o modal só monta ao tocar num produto (chunk pré-buscado quando o navegador está ocioso). */
+const loadProductModal = () => import("./product-modal").then((m) => m.ProductModal);
+const ProductModal = dynamic(loadProductModal, { ssr: false });
 import { pickBestSellers, pickUpsells } from "./upsell";
 
 /** Combos: separa por número de pessoas (1, 2 ou 4) pelo nome. Outras categorias não mudam. */
@@ -50,6 +54,10 @@ export function Menu({
   belowFold?: boolean;
 }) {
   const { lines } = useCart();
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 2500));
+    idle(() => void loadProductModal());
+  }, []);
   const [selected, setSelected] = useState<CatalogProduct | null>(null);
   const [active, setActive] = useState<string>("all");
   const [query, setQuery] = useState("");
@@ -444,7 +452,7 @@ export function Menu({
             key={category.id}
             id={`cat-${category.id}`}
             data-cat={category.id}
-            className="scroll-mt-16 space-y-3 md:scroll-mt-64"
+            className="scroll-mt-16 space-y-3 md:scroll-mt-64 [contain-intrinsic-size:auto_640px] [content-visibility:auto]"
           >
             <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#0A2540]">
               {category.name}

@@ -11,7 +11,10 @@ import type { StoreStatus } from "@/core/store/opening-hours";
 import { brandStyle, cn, formatCents } from "@/lib/utils";
 import { scrollToElement } from "@/lib/smooth-scroll";
 
-import { CartDrawer } from "./cart-drawer";
+import dynamic from "next/dynamic";
+
+/* Gaveta da sacola fora do JS inicial: carrega logo após a hidratação e não bloqueia o primeiro paint. */
+const CartDrawer = dynamic(() => import("./cart-drawer").then((m) => m.CartDrawer), { ssr: false });
 import { CartProvider, useCart } from "./cart-provider";
 import { ACTIVE_ORDER_KEY, ORDER_PLACED_FLAG } from "./cart-storage";
 import { useCustomerFirstName } from "./use-customer";
