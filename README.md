@@ -1,4 +1,4 @@
-<h1 align="center" style="font-weight: bold;">Passaporte Burguer — Delivery, Digital Menu & Admin Panel 🍔</h1>
+<h1 align="center" style="font-weight: bold;">Passaporte Burguer — Delivery, Digital Menu & Admin Panel ✈️</h1>
 
 <p align="center">
   <a href="#-english">English</a> • 
@@ -84,14 +84,14 @@ flowchart LR
 
 **Architecture (layers under `src/`):**
 
-| Layer | Path | Responsibility |
-| ----- | ---- | -------------- |
-| Pages / API | `src/app/**` | Route groups `(storefront)`, `(customer)`, `(admin)/admin`, `(legal)`, plus `entregador`, `cardapio-rapido`, `carrinho/[token]`, `completar-cadastro`, `links` and `api/*` |
-| Pure business rules | `src/core/**` | No Next/Drizzle imports; fully unit-tested (`cart`, `coupons`, `courier`, `customers`, `delivery`, `failures`, `maps`, `marketing`, `menu`, `miles`, `orders`, `schemas`, `store`, `validation`) |
-| Server Actions | `src/actions/*.ts` | `storefront`, `admin`, `auth`, `courier`, `couriers-admin`, `customers-admin`, `dispatch-admin`, `miles`, `whatsapp-admin` |
-| Infrastructure | `src/infra/**` | `db`, `auth`, `payments`, `whatsapp`, `marketing`, `miles`, `orders`, `printing`, `push`, `security`, `storage`, `tenant`, `maps` |
-| Helpers | `src/lib/**` | `cache`, `cron`, `health`, Saipos client, ESC/POS builders, attribution, campaign links |
-| Edge entry | `worker.ts`, `src/middleware.ts` | Worker `fetch` + `scheduled`; CSRF/auth/tenant headers |
+| Layer               | Path                             | Responsibility                                                                                                                                                                                   |
+| ------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Pages / API         | `src/app/**`                     | Route groups `(storefront)`, `(customer)`, `(admin)/admin`, `(legal)`, plus `entregador`, `cardapio-rapido`, `carrinho/[token]`, `completar-cadastro`, `links` and `api/*`                       |
+| Pure business rules | `src/core/**`                    | No Next/Drizzle imports; fully unit-tested (`cart`, `coupons`, `courier`, `customers`, `delivery`, `failures`, `maps`, `marketing`, `menu`, `miles`, `orders`, `schemas`, `store`, `validation`) |
+| Server Actions      | `src/actions/*.ts`               | `storefront`, `admin`, `auth`, `courier`, `couriers-admin`, `customers-admin`, `dispatch-admin`, `miles`, `whatsapp-admin`                                                                       |
+| Infrastructure      | `src/infra/**`                   | `db`, `auth`, `payments`, `whatsapp`, `marketing`, `miles`, `orders`, `printing`, `push`, `security`, `storage`, `tenant`, `maps`                                                                |
+| Helpers             | `src/lib/**`                     | `cache`, `cron`, `health`, Saipos client, ESC/POS builders, attribution, campaign links                                                                                                          |
+| Edge entry          | `worker.ts`, `src/middleware.ts` | Worker `fetch` + `scheduled`; CSRF/auth/tenant headers                                                                                                                                           |
 
 **Business and platform highlights (all verified in code):**
 
@@ -114,27 +114,27 @@ flowchart LR
 
 The database only wakes up when it is really needed:
 
-| Mechanism | File | Behaviour |
-| --------- | ---- | --------- |
-| Cached public reads | `src/lib/cache/store-cache.ts` | `getCachedMenu`, `getCachedStoreConfig`, `getCachedDeliveryZones`, `getCachedStoreOrigin`, `getCachedOperatingSchedule` use `unstable_cache`, persisted in the R2 incremental cache by OpenNext (`open-next.config.ts`) |
-| Tags + TTLs | `src/lib/cache/cache-tags.ts` | Tags `menu`, `store-config`, `delivery-rules`; TTL `menu` 14 400 s, `storeConfig` 14 400 s, `deliveryRules` 43 200 s, `operatingSchedule` 86 400 s. `revalidateStoreCache(...)` is called by admin mutations and never throws |
-| Tag invalidation | `wrangler.jsonc`, `open-next.config.ts` | Durable Object `DOShardedTagCache` (`doShardedTagCache({ baseShardSize: 4 })`) so `revalidateTag` reaches the R2 cache |
-| Tenant resolution | `src/infra/tenant/resolve.ts` | `getTenantRef()` cached 86 400 s (tag `tenant`); middleware only sets `x-tenant-host` / `x-tenant-slug`, the DB is never queried at the edge |
-| Operating windows | `src/lib/cron/operating-window.ts` | `WINDOW_PROFILES`: `health` (15 min before open, 0 after), `saiposRetry` (+60 min), `printAgent` (+60), `whatsappFollowups` (+90), `track` (60 before / 30 after), `orderTracking` (+120) |
-| Guards | `src/lib/cron/guard.ts` | `isJobWithinOperatingWindow`, `isStoreOpenWithMargin`, `isStoreOpenNow` read only the cached schedule; fallback to fixed windows (`business-hours.ts`) |
-| Keep-alive | `src/app/api/health/route.ts` | `SELECT 1` only in production **and** inside the real window; otherwise answers `skipped` without opening a connection |
-| Cheap polling | `/api/admin/orders/ping`, `/api/courier/orders?sig=`, `/api/print-agent/jobs` | Return `idle`/`unchanged` without touching Neon outside hours or when nothing changed |
+| Mechanism           | File                                                                          | Behaviour                                                                                                                                                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cached public reads | `src/lib/cache/store-cache.ts`                                                | `getCachedMenu`, `getCachedStoreConfig`, `getCachedDeliveryZones`, `getCachedStoreOrigin`, `getCachedOperatingSchedule` use `unstable_cache`, persisted in the R2 incremental cache by OpenNext (`open-next.config.ts`)       |
+| Tags + TTLs         | `src/lib/cache/cache-tags.ts`                                                 | Tags `menu`, `store-config`, `delivery-rules`; TTL `menu` 14 400 s, `storeConfig` 14 400 s, `deliveryRules` 43 200 s, `operatingSchedule` 86 400 s. `revalidateStoreCache(...)` is called by admin mutations and never throws |
+| Tag invalidation    | `wrangler.jsonc`, `open-next.config.ts`                                       | Durable Object `DOShardedTagCache` (`doShardedTagCache({ baseShardSize: 4 })`) so `revalidateTag` reaches the R2 cache                                                                                                        |
+| Tenant resolution   | `src/infra/tenant/resolve.ts`                                                 | `getTenantRef()` cached 86 400 s (tag `tenant`); middleware only sets `x-tenant-host` / `x-tenant-slug`, the DB is never queried at the edge                                                                                  |
+| Operating windows   | `src/lib/cron/operating-window.ts`                                            | `WINDOW_PROFILES`: `health` (15 min before open, 0 after), `saiposRetry` (+60 min), `printAgent` (+60), `whatsappFollowups` (+90), `track` (60 before / 30 after), `orderTracking` (+120)                                     |
+| Guards              | `src/lib/cron/guard.ts`                                                       | `isJobWithinOperatingWindow`, `isStoreOpenWithMargin`, `isStoreOpenNow` read only the cached schedule; fallback to fixed windows (`business-hours.ts`)                                                                        |
+| Keep-alive          | `src/app/api/health/route.ts`                                                 | `SELECT 1` only in production **and** inside the real window; otherwise answers `skipped` without opening a connection                                                                                                        |
+| Cheap polling       | `/api/admin/orders/ping`, `/api/courier/orders?sig=`, `/api/print-agent/jobs` | Return `idle`/`unchanged` without touching Neon outside hours or when nothing changed                                                                                                                                         |
 
 <h3 id="cron">⏱️ Cron Triggers (`wrangler.jsonc` + `src/lib/cron/jobs.ts`)</h3>
 
 `worker.ts#scheduled` calls `GET {APP_URL}{path}` with `Authorization: Bearer $CRON_SECRET`. Triggers are only a wide envelope (UTC); each route decides if it should run.
 
-| Cron (UTC) | BRT window | Route | Purpose |
-| ---------- | ---------- | ----- | ------- |
+| Cron (UTC)            | BRT window  | Route                          | Purpose                                                                                    |
+| --------------------- | ----------- | ------------------------------ | ------------------------------------------------------------------------------------------ |
 | `*/5 13-23,0-6 * * *` | 10:00–03:59 | `/api/cron/whatsapp-followups` | Follow-up queue, win-back campaign, payment recovery, rating requests, stalled-inbox retry |
-| `*/2 18-23,0-6 * * *` | 15:00–03:59 | `/api/cron/saipos-retry` | `retryPendingSaiposOrders` (limit 3, min age 45 s) |
-| `*/4 18-23,0-6 * * *` | 15:00–03:59 | `/api/health` | Neon keep-alive |
-| `0 2 * * *` | 23:00 | `/api/cron/expire-orders` | Expire unpaid orders, miles-expiry reminders, monthly tier benefits |
+| `*/2 18-23,0-6 * * *` | 15:00–03:59 | `/api/cron/saipos-retry`       | `retryPendingSaiposOrders` (limit 3, min age 45 s)                                         |
+| `*/4 18-23,0-6 * * *` | 15:00–03:59 | `/api/health`                  | Neon keep-alive                                                                            |
+| `0 2 * * *`           | 23:00       | `/api/cron/expire-orders`      | Expire unpaid orders, miles-expiry reminders, monthly tier benefits                        |
 
 <h2 id="started">🚀 Getting started</h2>
 
@@ -289,33 +289,33 @@ Other scripts: `npm run lint`, `img:webp`, `db:sync-images`, `db:sync-descriptio
 
 <h3>Security (summary)</h3>
 
-| Topic | Implementation |
-| ----- | -------------- |
-| Headers / CSP | `next.config.ts`: `X-Frame-Options: DENY`, `nosniff`, HSTS, `frame-ancestors 'none'`, `object-src 'none'`, `Permissions-Policy`; CSP origins for R2, Turnstile, Esri/OSM tiles and Pixel/GA4 only when configured |
-| CSRF | `src/middleware.ts`: `Origin` must equal host on `POST/PUT/PATCH/DELETE` to `/api/*`, except `/api/webhooks/*` and `/api/print-agent/*` (server-to-server) |
-| Admin auth | JWT HS256 (`jose`, `kind: "admin"`, 8 h) in cookie `__Host-admin_token` (prod); middleware protects `/admin/*`, `/api/admin/*`, `/api/upload/*`; `getActiveAdminSession` re-checks the user in the DB (30 s isolate cache) and `admin_users.token_version` revokes tokens; roles `OWNER` / `KITCHEN` |
-| Customer auth | Server-side sessions (`sessions`, only SHA-256 of the token), cookie `customer_token` (HttpOnly, SameSite=Lax, 30 days); passwordless login by WhatsApp code `PASS-XXXX` (`whatsapp_otps`, 5 min TTL, 5 wrong attempts) |
-| Courier auth | Separate table `couriers` (phone + bcrypt), JWT `kind: "courier"` in `__Host-courier_token` (30 days); isolation covered by `src/infra/auth/courier-isolation.test.ts` |
-| Rate limiting | Table `rate_limits` (`checkRateLimit`, one atomic UPSERT, fixed window, opportunistic cleanup, optional fail-closed); IP from `cf-connecting-ip` (never the first `x-forwarded-for` item). Examples: `admin:login-ip` 10/5 min, `admin:login-email` 5/15 min, `orders` 6/10 min, `pay` 30/10 min, `pay-card` 5/10 min (fail-closed), `miles-redeem` 8/10 min (fail-closed), `address` 30/min, `track` 240/10 min, `bot-turn-phone` 40/h |
-| OTP cost control | `src/infra/auth/otp-guard.ts`: cooldown 60 s, 3 sends/h per phone, 10/h per IP, global daily cap (fail-closed) + Turnstile verified before any paid call |
-| Webhooks | Asaas: `asaas-access-token` compared in constant time + idempotent `payment_events` + paid value must equal `orders.total_cents`; WhatsApp: `x-hub-signature-256` (`verifyMetaSignature`, fail-closed) and `hub.verify_token` handshake; Saipos: `SAIPOS_WEBHOOK_SECRET` (query, `x-webhook-secret` or Bearer) |
-| Crons / health | `Authorization: Bearer $CRON_SECRET` only (`?secret=` is no longer accepted); disabled when the secret is missing |
-| Privacy | CPF/phone masked on token-based order views (`order-privacy.ts`, `mask.ts`); logs carry only ids/status |
-| Tests | `src/security/*.test.ts` (pricing and limits, admin release) plus suites per module |
+| Topic            | Implementation                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Headers / CSP    | `next.config.ts`: `X-Frame-Options: DENY`, `nosniff`, HSTS, `frame-ancestors 'none'`, `object-src 'none'`, `Permissions-Policy`; CSP origins for R2, Turnstile, Esri/OSM tiles and Pixel/GA4 only when configured                                                                                                                                                                                                                       |
+| CSRF             | `src/middleware.ts`: `Origin` must equal host on `POST/PUT/PATCH/DELETE` to `/api/*`, except `/api/webhooks/*` and `/api/print-agent/*` (server-to-server)                                                                                                                                                                                                                                                                              |
+| Admin auth       | JWT HS256 (`jose`, `kind: "admin"`, 8 h) in cookie `__Host-admin_token` (prod); middleware protects `/admin/*`, `/api/admin/*`, `/api/upload/*`; `getActiveAdminSession` re-checks the user in the DB (30 s isolate cache) and `admin_users.token_version` revokes tokens; roles `OWNER` / `KITCHEN`                                                                                                                                    |
+| Customer auth    | Server-side sessions (`sessions`, only SHA-256 of the token), cookie `customer_token` (HttpOnly, SameSite=Lax, 30 days); passwordless login by WhatsApp code `PASS-XXXX` (`whatsapp_otps`, 5 min TTL, 5 wrong attempts)                                                                                                                                                                                                                 |
+| Courier auth     | Separate table `couriers` (phone + bcrypt), JWT `kind: "courier"` in `__Host-courier_token` (30 days); isolation covered by `src/infra/auth/courier-isolation.test.ts`                                                                                                                                                                                                                                                                  |
+| Rate limiting    | Table `rate_limits` (`checkRateLimit`, one atomic UPSERT, fixed window, opportunistic cleanup, optional fail-closed); IP from `cf-connecting-ip` (never the first `x-forwarded-for` item). Examples: `admin:login-ip` 10/5 min, `admin:login-email` 5/15 min, `orders` 6/10 min, `pay` 30/10 min, `pay-card` 5/10 min (fail-closed), `miles-redeem` 8/10 min (fail-closed), `address` 30/min, `track` 240/10 min, `bot-turn-phone` 40/h |
+| OTP cost control | `src/infra/auth/otp-guard.ts`: cooldown 60 s, 3 sends/h per phone, 10/h per IP, global daily cap (fail-closed) + Turnstile verified before any paid call                                                                                                                                                                                                                                                                                |
+| Webhooks         | Asaas: `asaas-access-token` compared in constant time + idempotent `payment_events` + paid value must equal `orders.total_cents`; WhatsApp: `x-hub-signature-256` (`verifyMetaSignature`, fail-closed) and `hub.verify_token` handshake; Saipos: `SAIPOS_WEBHOOK_SECRET` (query, `x-webhook-secret` or Bearer)                                                                                                                          |
+| Crons / health   | `Authorization: Bearer $CRON_SECRET` only (`?secret=` is no longer accepted); disabled when the secret is missing                                                                                                                                                                                                                                                                                                                       |
+| Privacy          | CPF/phone masked on token-based order views (`order-privacy.ts`, `mask.ts`); logs carry only ids/status                                                                                                                                                                                                                                                                                                                                 |
+| Tests            | `src/security/*.test.ts` (pricing and limits, admin release) plus suites per module                                                                                                                                                                                                                                                                                                                                                     |
 
 <h3 id="whatsapp-window">💬 WhatsApp: inside vs. outside the 24 h window</h3>
 
-| Message | Outside 24 h | Where to configure |
-| ------- | ------------ | ------------------ |
-| Store-open notice (same day) | discarded | Config → Bot messages |
-| Invitation to who chatted but did not order | ignored | Config → Bot messages |
-| Abandoned cart reminder (~10 min after checkout) | **template** `WHATSAPP_TEMPLATE_CART` (needs a saved cart) | Config → Bot messages |
-| Pending payment reminder | ignored | automatic |
-| Post-delivery rating request | ignored | Config → Bot messages |
-| Loyal customer reminder | ignored | Marketing → Automatic win-back |
-| Win-back (at risk/lost) | **template** `WHATSAPP_TEMPLATE_WINBACK` | Marketing → Automatic win-back |
-| Second-order invitation | **template** `WHATSAPP_TEMPLATE_SECOND_ORDER` | Marketing → Automatic win-back |
-| Miles expiring | **template** `WHATSAPP_TEMPLATE_MILES_EXPIRY` | env |
+| Message                                          | Outside 24 h                                               | Where to configure             |
+| ------------------------------------------------ | ---------------------------------------------------------- | ------------------------------ |
+| Store-open notice (same day)                     | discarded                                                  | Config → Bot messages          |
+| Invitation to who chatted but did not order      | ignored                                                    | Config → Bot messages          |
+| Abandoned cart reminder (~10 min after checkout) | **template** `WHATSAPP_TEMPLATE_CART` (needs a saved cart) | Config → Bot messages          |
+| Pending payment reminder                         | ignored                                                    | automatic                      |
+| Post-delivery rating request                     | ignored                                                    | Config → Bot messages          |
+| Loyal customer reminder                          | ignored                                                    | Marketing → Automatic win-back |
+| Win-back (at risk/lost)                          | **template** `WHATSAPP_TEMPLATE_WINBACK`                   | Marketing → Automatic win-back |
+| Second-order invitation                          | **template** `WHATSAPP_TEMPLATE_SECOND_ORDER`              | Marketing → Automatic win-back |
+| Miles expiring                                   | **template** `WHATSAPP_TEMPLATE_MILES_EXPIRY`              | env                            |
 
 All of them respect opt-out ("PARAR"), bot paused by human attendance and (when applicable) an open store.
 
@@ -323,55 +323,55 @@ All of them respect opt-out ("PARAR"), bot paused by human attendance and (when 
 
 **Courier app (`/entregador`)** — installable PWA (`public/entregador.webmanifest`, scope `/entregador`; the only service worker is `public/entregador/sw.js`, push only, no cache).
 
-1. **Install:** the owner creates the courier in *Config → Equipe & Entregadores* (`src/actions/couriers-admin.ts`); the courier opens `/entregador`, logs in with phone + password and installs the PWA (on iPhone it must be on the home screen for push).
+1. **Install:** the owner creates the courier in _Config → Equipe & Entregadores_ (`src/actions/couriers-admin.ts`); the courier opens `/entregador`, logs in with phone + password and installs the PWA (on iPhone it must be on the home screen for push).
 2. **Go online:** the ONLINE/OFFLINE switch (`setCourierShift`); OFFLINE does not poll nor build the queue.
 3. **Work:** "Available" and "Mine" lists (`claimDelivery` is an atomic `UPDATE ... WHERE courier_id IS NULL`), "Scan order" (`claimDeliveryByCode`, QR `PB:<number>` printed on the ticket), multi-stop route by nearest neighbour with manual reordering and a full Google Maps link (`src/core/courier/route.ts`, `nav-urls.ts`), "Could not deliver" (`reportDeliveryIssue`), `completeDelivery` (DELIVERED + miles) and the settlement tab (`getMySettlement`).
 4. **Charging rules:** the app shows only what the courier needs (address, route, call/WhatsApp, paid online or amount to collect, card machine, change, bag) and never CPF or internal values (`src/lib/courier-order.ts`). Courier payout = the order's delivery fee; cash collected goes back to the store's cash (`src/core/courier/settlement.ts`).
 5. **Polling and push:** `GET /api/courier/orders?sig=` every ~6 s only with a visible screen; Web Push (`src/infra/push/courier-push.ts`) notifies ONLINE couriers when an order becomes "waiting for delivery" and only the owner when the panel assigns one. Requires `VAPID_*` (`npm run push:keys`).
 6. **Back-office:** `/admin/despacho` (batch assignment, settlement per courier, "mark as settled" for the owner only — `src/actions/dispatch-admin.ts`, `src/infra/db/courier-settlement.ts`).
 
-**Print agent** — Node.js program with no dependencies (`public/print-agent/agente-impressao.mjs` + `instalar.bat`, downloaded in *Config → Impressão*): starts with Windows, polls `GET /api/print-agent/jobs` every ~4 s (key `pba_...` as Bearer; only the hash is stored in `print_agents`), prints raw ESC/POS through the Windows spooler (any USB driver) or network `IP:9100`, and reports `POST /api/print-agent/jobs/[id]/result`. The server applies the rule (`printReasonFor` in `src/core/store/print-settings.ts`: OFF / FALLBACK / ALL), reserves `orders.printed_at` and stores ready bytes in `print_jobs` (`src/lib/escpos-ticket.ts`); jobs return to the queue after 90 s without an answer, up to 3 attempts. Without an agent, the browser of the kitchen computer can print (`AutoTicketPrinter`, `window.print()`), claiming the order first (`claimOrderPrint`) so two screens never print the same ticket.
+**Print agent** — Node.js program with no dependencies (`public/print-agent/agente-impressao.mjs` + `instalar.bat`, downloaded in _Config → Impressão_): starts with Windows, polls `GET /api/print-agent/jobs` every ~4 s (key `pba_...` as Bearer; only the hash is stored in `print_agents`), prints raw ESC/POS through the Windows spooler (any USB driver) or network `IP:9100`, and reports `POST /api/print-agent/jobs/[id]/result`. The server applies the rule (`printReasonFor` in `src/core/store/print-settings.ts`: OFF / FALLBACK / ALL), reserves `orders.printed_at` and stores ready bytes in `print_jobs` (`src/lib/escpos-ticket.ts`); jobs return to the queue after 90 s without an answer, up to 3 attempts. Without an agent, the browser of the kitchen computer can print (`AutoTicketPrinter`, `window.print()`), claiming the order first (`claimOrderPrint`) so two screens never print the same ticket.
 
 <h2 id="routes">📍 Routes & Endpoints</h2>
 
 **Pages**
 
-| route | description |
-| ----- | ----------- |
-| <kbd>/</kbd> `(storefront)` | Landing page |
-| <kbd>/cardapio</kbd> | Digital menu (cached read, `getStorefrontData`) |
-| <kbd>/checkout</kbd> | Checkout (address map, freight, coupon, payment choice) |
-| <kbd>/pagamento/[orderId]</kbd>, <kbd>/pedido/[orderId]/pagamento</kbd> | Pix / card payment screen |
-| <kbd>/meus-pedidos</kbd>, <kbd>/milhas</kbd> | Customer area (orders and miles) |
-| <kbd>/cardapio-rapido</kbd> | Quick Menu opened by the signed WhatsApp link |
-| <kbd>/carrinho/[token]</kbd> | Restores a saved cart (abandoned-cart recovery) |
-| <kbd>/completar-cadastro</kbd> | Post-WhatsApp registration (name, CPF, password) |
-| <kbd>/links</kbd>, <kbd>/termos</kbd>, <kbd>/privacidade</kbd> | Bio links page and legal pages |
-| <kbd>/admin</kbd> + `login`, `pedidos`, `cardapio`, `cardapio/gerenciar`, `cupons`, `entregas`, `despacho`, `clientes`, `financeiro`, `marketing`, `milhas`, `falhas`, `config` | Admin panel (OWNER/KITCHEN; some screens owner-only) |
-| <kbd>/entregador</kbd>, <kbd>/entregador/login</kbd> | Courier PWA |
+| route                                                                                                                                                                           | description                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| <kbd>/</kbd> `(storefront)`                                                                                                                                                     | Landing page                                            |
+| <kbd>/cardapio</kbd>                                                                                                                                                            | Digital menu (cached read, `getStorefrontData`)         |
+| <kbd>/checkout</kbd>                                                                                                                                                            | Checkout (address map, freight, coupon, payment choice) |
+| <kbd>/pagamento/[orderId]</kbd>, <kbd>/pedido/[orderId]/pagamento</kbd>                                                                                                         | Pix / card payment screen                               |
+| <kbd>/meus-pedidos</kbd>, <kbd>/milhas</kbd>                                                                                                                                    | Customer area (orders and miles)                        |
+| <kbd>/cardapio-rapido</kbd>                                                                                                                                                     | Quick Menu opened by the signed WhatsApp link           |
+| <kbd>/carrinho/[token]</kbd>                                                                                                                                                    | Restores a saved cart (abandoned-cart recovery)         |
+| <kbd>/completar-cadastro</kbd>                                                                                                                                                  | Post-WhatsApp registration (name, CPF, password)        |
+| <kbd>/links</kbd>, <kbd>/termos</kbd>, <kbd>/privacidade</kbd>                                                                                                                  | Bio links page and legal pages                          |
+| <kbd>/admin</kbd> + `login`, `pedidos`, `cardapio`, `cardapio/gerenciar`, `cupons`, `entregas`, `despacho`, `clientes`, `financeiro`, `marketing`, `milhas`, `falhas`, `config` | Admin panel (OWNER/KITCHEN; some screens owner-only)    |
+| <kbd>/entregador</kbd>, <kbd>/entregador/login</kbd>                                                                                                                            | Courier PWA                                             |
 
 **API routes (`src/app/api`)**
 
-| route | description |
-| ----- | ----------- |
-| <kbd>GET /api/health</kbd> | Neon keep-alive (Bearer `CRON_SECRET`; production + operating window only) |
-| <kbd>GET /api/cron/whatsapp-followups</kbd> · <kbd>saipos-retry</kbd> · <kbd>expire-orders</kbd> | Scheduled jobs (Bearer `CRON_SECRET`) |
-| <kbd>POST /api/auth/whatsapp/init</kbd> · <kbd>GET /api/auth/whatsapp/check</kbd> | WhatsApp OTP login (Turnstile + rate limits) |
-| <kbd>POST /api/auth/check-account</kbd> · <kbd>register</kbd> · <kbd>GET me</kbd> · <kbd>POST logout</kbd> | Customer account |
-| <kbd>GET/POST /api/orders/[orderId]/payment</kbd> | Payment status / create Pix, card, hosted invoice, cancel Pix |
-| <kbd>GET /api/orders/live</kbd> | Light polling of "Meu Passaporte" (customer order status) |
-| <kbd>GET /api/address/search</kbd> · <kbd>geocode</kbd> · <kbd>reverse</kbd> | Address autocomplete/geocoding (30/min per IP) |
-| <kbd>POST /api/track</kbd> | Anonymous menu funnel events |
-| <kbd>GET /api/maps/provider</kbd> · <kbd>POST /api/maps/usage</kbd> | Satellite/OSM provider decision and tile usage reporting |
-| <kbd>GET /api/marketing/photo</kbd> | Menu photo as JPEG for WhatsApp template headers (public: Meta fetches it) |
-| <kbd>POST /api/upload/presigned</kbd> | R2 presigned upload (admin; jpeg/png/webp/avif, max 5 MB, 5 min) |
-| <kbd>GET /api/admin/orders</kbd> · <kbd>orders/poll</kbd> · <kbd>orders/ping</kbd> · <kbd>store-status</kbd> · <kbd>whatsapp-chats</kbd> · <kbd>financeiro/export</kbd> | Admin data/polling endpoints (middleware-protected) |
-| <kbd>GET /api/courier/orders</kbd> | Courier queue (session + `sig`) |
-| <kbd>GET /api/print-agent/jobs</kbd> · <kbd>POST /api/print-agent/jobs/[id]/result</kbd> | Print agent (Bearer `pba_...`) |
-| <kbd>POST /api/whatsapp/cart-submit</kbd> · <kbd>quick-coupon</kbd> · <kbd>complete-registration</kbd> | Quick Menu cart submission, coupon preview, registration (HMAC-signed token) |
-| <kbd>GET/POST /api/webhooks/whatsapp</kbd> | Meta webhook (handshake + signed messages) |
-| <kbd>POST /api/webhooks/asaas</kbd> | Asaas payment events |
-| <kbd>POST /api/webhooks/saipos</kbd> | Saipos status events (`CONFIRMED`, `READY_TO_DELIVER`, `DISPATCHED`, `CONCLUDED`, `CANCELLED`) |
+| route                                                                                                                                                                   | description                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| <kbd>GET /api/health</kbd>                                                                                                                                              | Neon keep-alive (Bearer `CRON_SECRET`; production + operating window only)                     |
+| <kbd>GET /api/cron/whatsapp-followups</kbd> · <kbd>saipos-retry</kbd> · <kbd>expire-orders</kbd>                                                                        | Scheduled jobs (Bearer `CRON_SECRET`)                                                          |
+| <kbd>POST /api/auth/whatsapp/init</kbd> · <kbd>GET /api/auth/whatsapp/check</kbd>                                                                                       | WhatsApp OTP login (Turnstile + rate limits)                                                   |
+| <kbd>POST /api/auth/check-account</kbd> · <kbd>register</kbd> · <kbd>GET me</kbd> · <kbd>POST logout</kbd>                                                              | Customer account                                                                               |
+| <kbd>GET/POST /api/orders/[orderId]/payment</kbd>                                                                                                                       | Payment status / create Pix, card, hosted invoice, cancel Pix                                  |
+| <kbd>GET /api/orders/live</kbd>                                                                                                                                         | Light polling of "Meu Passaporte" (customer order status)                                      |
+| <kbd>GET /api/address/search</kbd> · <kbd>geocode</kbd> · <kbd>reverse</kbd>                                                                                            | Address autocomplete/geocoding (30/min per IP)                                                 |
+| <kbd>POST /api/track</kbd>                                                                                                                                              | Anonymous menu funnel events                                                                   |
+| <kbd>GET /api/maps/provider</kbd> · <kbd>POST /api/maps/usage</kbd>                                                                                                     | Satellite/OSM provider decision and tile usage reporting                                       |
+| <kbd>GET /api/marketing/photo</kbd>                                                                                                                                     | Menu photo as JPEG for WhatsApp template headers (public: Meta fetches it)                     |
+| <kbd>POST /api/upload/presigned</kbd>                                                                                                                                   | R2 presigned upload (admin; jpeg/png/webp/avif, max 5 MB, 5 min)                               |
+| <kbd>GET /api/admin/orders</kbd> · <kbd>orders/poll</kbd> · <kbd>orders/ping</kbd> · <kbd>store-status</kbd> · <kbd>whatsapp-chats</kbd> · <kbd>financeiro/export</kbd> | Admin data/polling endpoints (middleware-protected)                                            |
+| <kbd>GET /api/courier/orders</kbd>                                                                                                                                      | Courier queue (session + `sig`)                                                                |
+| <kbd>GET /api/print-agent/jobs</kbd> · <kbd>POST /api/print-agent/jobs/[id]/result</kbd>                                                                                | Print agent (Bearer `pba_...`)                                                                 |
+| <kbd>POST /api/whatsapp/cart-submit</kbd> · <kbd>quick-coupon</kbd> · <kbd>complete-registration</kbd>                                                                  | Quick Menu cart submission, coupon preview, registration (HMAC-signed token)                   |
+| <kbd>GET/POST /api/webhooks/whatsapp</kbd>                                                                                                                              | Meta webhook (handshake + signed messages)                                                     |
+| <kbd>POST /api/webhooks/asaas</kbd>                                                                                                                                     | Asaas payment events                                                                           |
+| <kbd>POST /api/webhooks/saipos</kbd>                                                                                                                                    | Saipos status events (`CONFIRMED`, `READY_TO_DELIVER`, `DISPATCHED`, `CONCLUDED`, `CANCELLED`) |
 
 **Server Actions** (`src/actions`): `createOrder`, `validateCoupon`, `registerCartIntent`, `syncCartSnapshot`, `getCheckoutCustomer`, `getCustomerOrders`, `cancelCustomerOrder` (storefront); `advanceOrder`, `cancelOrder`, `createManualOrder`, `reconcileSaiposAdjustment`, `save*` / `delete*` for menu, coupons, miles, marketing, bot, print, team (admin); `loginAdmin`; `loginCourier`, `claimDelivery`, `releaseDelivery`, `completeDelivery`, `setCourierShift`, `claimDeliveryByCode`, `reportDeliveryIssue`, `saveCourierPush` (courier); `assignOrdersToCourier`, `settleCourier` (dispatch); `saveCustomerCrm`; `redeemMilesReward`, `redeemMilesCashback`; `takeOverWhatsAppChat`, `resumeWhatsAppBot`.
 
@@ -379,16 +379,16 @@ All of them respect opt-out ("PARAR"), bot paused by human attendance and (when 
 
 Enums: `admin_role` (`OWNER`, `KITCHEN`), `order_status`, `delivery_type` (`DELIVERY`, `PICKUP`), `payment_method` (`PIX`, `CREDIT_CARD`, `CARD_ON_DELIVERY`, `CASH`), `coupon_type`.
 
-| Domain | Tables |
-| ------ | ------ |
+| Domain            | Tables                                                                                                                                                      |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tenant / settings | `tenants` (unique slug and custom domain), `store_settings` (1 per tenant: opening hours, override, delivery rules, bot messages/knowledge, print settings) |
-| Access | `admin_users`, `customers`, `sessions`, `password_resets`, `whatsapp_otps`, `rate_limits`, `couriers` |
-| Catalog | `categories`, `products`, `addon_groups`, `addons`, `delivery_zones` |
-| Orders / payments | `orders`, `order_items`, `customer_addresses`, `coupons`, `payments`, `payment_events`, `order_timeline_events` |
-| WhatsApp | `whatsapp_sessions`, `whatsapp_messages`, `whatsapp_inbox_buffer`, `whatsapp_followups` |
-| Marketing | `marketing_settings`, `marketing_sends`, `funnel_events`, `abandoned_carts` |
-| Miles | `miles_settings`, `miles_rewards`, `miles_ledger`, `miles_missions`, `miles_mission_awards` |
-| Operations | `print_agents`, `print_jobs`, `courier_push_subscriptions`, `map_usage` |
+| Access            | `admin_users`, `customers`, `sessions`, `password_resets`, `whatsapp_otps`, `rate_limits`, `couriers`                                                       |
+| Catalog           | `categories`, `products`, `addon_groups`, `addons`, `delivery_zones`                                                                                        |
+| Orders / payments | `orders`, `order_items`, `customer_addresses`, `coupons`, `payments`, `payment_events`, `order_timeline_events`                                             |
+| WhatsApp          | `whatsapp_sessions`, `whatsapp_messages`, `whatsapp_inbox_buffer`, `whatsapp_followups`                                                                     |
+| Marketing         | `marketing_settings`, `marketing_sends`, `funnel_events`, `abandoned_carts`                                                                                 |
+| Miles             | `miles_settings`, `miles_rewards`, `miles_ledger`, `miles_missions`, `miles_mission_awards`                                                                 |
+| Operations        | `print_agents`, `print_jobs`, `courier_push_subscriptions`, `map_usage`                                                                                     |
 
 Money columns are `integer` cents. Business tables carry `tenant_id` with `ON DELETE CASCADE`. Operational tables keyed by phone or customer (`whatsapp_*`, `rate_limits`, `sessions`, `payments`, `order_timeline_events`) are scoped through their phone/customer/order relation and have no direct `tenant_id` column.
 
@@ -488,14 +488,14 @@ flowchart LR
 
 **Arquitetura (camadas em `src/`):**
 
-| Camada | Caminho | Responsabilidade |
-| ------ | ------- | ---------------- |
-| Páginas / API | `src/app/**` | Grupos `(storefront)`, `(customer)`, `(admin)/admin`, `(legal)`, mais `entregador`, `cardapio-rapido`, `carrinho/[token]`, `completar-cadastro`, `links` e `api/*` |
-| Regra de negócio pura | `src/core/**` | Sem imports de Next/Drizzle; totalmente testada (`cart`, `coupons`, `courier`, `customers`, `delivery`, `failures`, `maps`, `marketing`, `menu`, `miles`, `orders`, `schemas`, `store`, `validation`) |
-| Server Actions | `src/actions/*.ts` | `storefront`, `admin`, `auth`, `courier`, `couriers-admin`, `customers-admin`, `dispatch-admin`, `miles`, `whatsapp-admin` |
-| Infraestrutura | `src/infra/**` | `db`, `auth`, `payments`, `whatsapp`, `marketing`, `miles`, `orders`, `printing`, `push`, `security`, `storage`, `tenant`, `maps` |
-| Helpers | `src/lib/**` | `cache`, `cron`, `health`, cliente Saipos, ESC/POS, atribuição, links de campanha |
-| Entrada de borda | `worker.ts`, `src/middleware.ts` | `fetch` + `scheduled` do Worker; CSRF/autenticação/headers de tenant |
+| Camada                | Caminho                          | Responsabilidade                                                                                                                                                                                      |
+| --------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Páginas / API         | `src/app/**`                     | Grupos `(storefront)`, `(customer)`, `(admin)/admin`, `(legal)`, mais `entregador`, `cardapio-rapido`, `carrinho/[token]`, `completar-cadastro`, `links` e `api/*`                                    |
+| Regra de negócio pura | `src/core/**`                    | Sem imports de Next/Drizzle; totalmente testada (`cart`, `coupons`, `courier`, `customers`, `delivery`, `failures`, `maps`, `marketing`, `menu`, `miles`, `orders`, `schemas`, `store`, `validation`) |
+| Server Actions        | `src/actions/*.ts`               | `storefront`, `admin`, `auth`, `courier`, `couriers-admin`, `customers-admin`, `dispatch-admin`, `miles`, `whatsapp-admin`                                                                            |
+| Infraestrutura        | `src/infra/**`                   | `db`, `auth`, `payments`, `whatsapp`, `marketing`, `miles`, `orders`, `printing`, `push`, `security`, `storage`, `tenant`, `maps`                                                                     |
+| Helpers               | `src/lib/**`                     | `cache`, `cron`, `health`, cliente Saipos, ESC/POS, atribuição, links de campanha                                                                                                                     |
+| Entrada de borda      | `worker.ts`, `src/middleware.ts` | `fetch` + `scheduled` do Worker; CSRF/autenticação/headers de tenant                                                                                                                                  |
 
 **Destaques de negócio e plataforma (todos verificados no código):**
 
@@ -518,27 +518,27 @@ flowchart LR
 
 O banco só acorda quando é realmente necessário:
 
-| Mecanismo | Arquivo | Comportamento |
-| --------- | ------- | ------------- |
-| Leituras públicas em cache | `src/lib/cache/store-cache.ts` | `getCachedMenu`, `getCachedStoreConfig`, `getCachedDeliveryZones`, `getCachedStoreOrigin`, `getCachedOperatingSchedule` usam `unstable_cache`, persistido no cache incremental em R2 pelo OpenNext (`open-next.config.ts`) |
-| Tags + TTLs | `src/lib/cache/cache-tags.ts` | Tags `menu`, `store-config`, `delivery-rules`; TTL `menu` 14.400 s, `storeConfig` 14.400 s, `deliveryRules` 43.200 s, `operatingSchedule` 86.400 s. `revalidateStoreCache(...)` é chamado pelas mutações do painel e nunca lança erro |
-| Invalidação por tag | `wrangler.jsonc`, `open-next.config.ts` | Durable Object `DOShardedTagCache` (`doShardedTagCache({ baseShardSize: 4 })`) para o `revalidateTag` chegar ao cache em R2 |
-| Resolução de tenant | `src/infra/tenant/resolve.ts` | `getTenantRef()` em cache por 86.400 s (tag `tenant`); o middleware só grava `x-tenant-host` / `x-tenant-slug`, o banco nunca é consultado na borda |
-| Janelas de operação | `src/lib/cron/operating-window.ts` | `WINDOW_PROFILES`: `health` (15 min antes de abrir, 0 depois), `saiposRetry` (+60 min), `printAgent` (+60), `whatsappFollowups` (+90), `track` (60 antes / 30 depois), `orderTracking` (+120) |
-| Travas | `src/lib/cron/guard.ts` | `isJobWithinOperatingWindow`, `isStoreOpenWithMargin`, `isStoreOpenNow` leem só o horário em cache; fallback para janelas fixas (`business-hours.ts`) |
-| Keep-alive | `src/app/api/health/route.ts` | `SELECT 1` só em produção **e** dentro da janela real; senão responde `skipped` sem abrir conexão |
-| Polling barato | `/api/admin/orders/ping`, `/api/courier/orders?sig=`, `/api/print-agent/jobs` | Respondem `idle`/`unchanged` sem tocar no Neon fora do horário ou quando nada mudou |
+| Mecanismo                  | Arquivo                                                                       | Comportamento                                                                                                                                                                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Leituras públicas em cache | `src/lib/cache/store-cache.ts`                                                | `getCachedMenu`, `getCachedStoreConfig`, `getCachedDeliveryZones`, `getCachedStoreOrigin`, `getCachedOperatingSchedule` usam `unstable_cache`, persistido no cache incremental em R2 pelo OpenNext (`open-next.config.ts`)            |
+| Tags + TTLs                | `src/lib/cache/cache-tags.ts`                                                 | Tags `menu`, `store-config`, `delivery-rules`; TTL `menu` 14.400 s, `storeConfig` 14.400 s, `deliveryRules` 43.200 s, `operatingSchedule` 86.400 s. `revalidateStoreCache(...)` é chamado pelas mutações do painel e nunca lança erro |
+| Invalidação por tag        | `wrangler.jsonc`, `open-next.config.ts`                                       | Durable Object `DOShardedTagCache` (`doShardedTagCache({ baseShardSize: 4 })`) para o `revalidateTag` chegar ao cache em R2                                                                                                           |
+| Resolução de tenant        | `src/infra/tenant/resolve.ts`                                                 | `getTenantRef()` em cache por 86.400 s (tag `tenant`); o middleware só grava `x-tenant-host` / `x-tenant-slug`, o banco nunca é consultado na borda                                                                                   |
+| Janelas de operação        | `src/lib/cron/operating-window.ts`                                            | `WINDOW_PROFILES`: `health` (15 min antes de abrir, 0 depois), `saiposRetry` (+60 min), `printAgent` (+60), `whatsappFollowups` (+90), `track` (60 antes / 30 depois), `orderTracking` (+120)                                         |
+| Travas                     | `src/lib/cron/guard.ts`                                                       | `isJobWithinOperatingWindow`, `isStoreOpenWithMargin`, `isStoreOpenNow` leem só o horário em cache; fallback para janelas fixas (`business-hours.ts`)                                                                                 |
+| Keep-alive                 | `src/app/api/health/route.ts`                                                 | `SELECT 1` só em produção **e** dentro da janela real; senão responde `skipped` sem abrir conexão                                                                                                                                     |
+| Polling barato             | `/api/admin/orders/ping`, `/api/courier/orders?sig=`, `/api/print-agent/jobs` | Respondem `idle`/`unchanged` sem tocar no Neon fora do horário ou quando nada mudou                                                                                                                                                   |
 
 <h3 id="cron-pt">⏱️ Cron Triggers (`wrangler.jsonc` + `src/lib/cron/jobs.ts`)</h3>
 
 `worker.ts#scheduled` chama `GET {APP_URL}{rota}` com `Authorization: Bearer $CRON_SECRET`. Os triggers são só um envelope largo (UTC); cada rota decide se roda.
 
-| Cron (UTC) | Janela BRT | Rota | Função |
-| ---------- | ---------- | ---- | ------ |
+| Cron (UTC)            | Janela BRT  | Rota                           | Função                                                                                                      |
+| --------------------- | ----------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `*/5 13-23,0-6 * * *` | 10:00–03:59 | `/api/cron/whatsapp-followups` | Fila de follow-ups, campanha de resgate, recuperação de pagamento, pedido de nota, reenvio de inbox travado |
-| `*/2 18-23,0-6 * * *` | 15:00–03:59 | `/api/cron/saipos-retry` | `retryPendingSaiposOrders` (limite 3, idade mínima 45 s) |
-| `*/4 18-23,0-6 * * *` | 15:00–03:59 | `/api/health` | Keep-alive do Neon |
-| `0 2 * * *` | 23:00 | `/api/cron/expire-orders` | Expira pedidos não pagos, lembretes de milhas vencendo, benefícios mensais de nível |
+| `*/2 18-23,0-6 * * *` | 15:00–03:59 | `/api/cron/saipos-retry`       | `retryPendingSaiposOrders` (limite 3, idade mínima 45 s)                                                    |
+| `*/4 18-23,0-6 * * *` | 15:00–03:59 | `/api/health`                  | Keep-alive do Neon                                                                                          |
+| `0 2 * * *`           | 23:00       | `/api/cron/expire-orders`      | Expira pedidos não pagos, lembretes de milhas vencendo, benefícios mensais de nível                         |
 
 <h2 id="started-pt">🚀 Primeiros Passos</h2>
 
@@ -693,33 +693,33 @@ Outros scripts: `npm run lint`, `img:webp`, `db:sync-images`, `db:sync-descripti
 
 <h3>Segurança (resumo)</h3>
 
-| Tema | Implementação |
-| ---- | ------------- |
-| Headers / CSP | `next.config.ts`: `X-Frame-Options: DENY`, `nosniff`, HSTS, `frame-ancestors 'none'`, `object-src 'none'`, `Permissions-Policy`; origens do CSP para R2, Turnstile, tiles Esri/OSM e Pixel/GA4 só quando configurados |
-| CSRF | `src/middleware.ts`: `Origin` precisa ser o próprio host em `POST/PUT/PATCH/DELETE` de `/api/*`, exceto `/api/webhooks/*` e `/api/print-agent/*` (servidor-a-servidor) |
-| Auth do admin | JWT HS256 (`jose`, `kind: "admin"`, 8 h) no cookie `__Host-admin_token` (prod); o middleware protege `/admin/*`, `/api/admin/*`, `/api/upload/*`; `getActiveAdminSession` revalida o usuário no banco (cache de 30 s no isolate) e `admin_users.token_version` revoga tokens; papéis `OWNER` / `KITCHEN` |
-| Auth do cliente | Sessões no servidor (`sessions`, só o SHA-256 do token), cookie `customer_token` (HttpOnly, SameSite=Lax, 30 dias); login sem senha por código de WhatsApp `PASS-XXXX` (`whatsapp_otps`, TTL 5 min, 5 erros) |
-| Auth do entregador | Tabela separada `couriers` (celular + bcrypt), JWT `kind: "courier"` em `__Host-courier_token` (30 dias); isolamento coberto por `src/infra/auth/courier-isolation.test.ts` |
-| Rate limiting | Tabela `rate_limits` (`checkRateLimit`, um UPSERT atômico, janela fixa, limpeza oportunista, falha fechada opcional); IP vem de `cf-connecting-ip` (nunca do primeiro item do `x-forwarded-for`). Exemplos: `admin:login-ip` 10/5 min, `admin:login-email` 5/15 min, `orders` 6/10 min, `pay` 30/10 min, `pay-card` 5/10 min (falha fechada), `miles-redeem` 8/10 min (falha fechada), `address` 30/min, `track` 240/10 min, `bot-turn-phone` 40/h |
-| Custo do OTP | `src/infra/auth/otp-guard.ts`: cooldown de 60 s, 3 envios/h por telefone, 10/h por IP, teto diário global (falha fechada) + Turnstile validado antes de qualquer chamada paga |
-| Webhooks | Asaas: `asaas-access-token` em tempo constante + `payment_events` idempotente + valor pago deve ser igual a `orders.total_cents`; WhatsApp: `x-hub-signature-256` (`verifyMetaSignature`, falha fechada) e handshake `hub.verify_token`; Saipos: `SAIPOS_WEBHOOK_SECRET` (query, `x-webhook-secret` ou Bearer) |
-| Crons / health | Somente `Authorization: Bearer $CRON_SECRET` (`?secret=` não é mais aceito); desligados sem o segredo |
-| Privacidade | CPF/telefone mascarados nas telas de pedido por token (`order-privacy.ts`, `mask.ts`); logs levam só ids/status |
-| Testes | `src/security/*.test.ts` (preço e limites, liberação admin) além das suítes por módulo |
+| Tema               | Implementação                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Headers / CSP      | `next.config.ts`: `X-Frame-Options: DENY`, `nosniff`, HSTS, `frame-ancestors 'none'`, `object-src 'none'`, `Permissions-Policy`; origens do CSP para R2, Turnstile, tiles Esri/OSM e Pixel/GA4 só quando configurados                                                                                                                                                                                                                              |
+| CSRF               | `src/middleware.ts`: `Origin` precisa ser o próprio host em `POST/PUT/PATCH/DELETE` de `/api/*`, exceto `/api/webhooks/*` e `/api/print-agent/*` (servidor-a-servidor)                                                                                                                                                                                                                                                                             |
+| Auth do admin      | JWT HS256 (`jose`, `kind: "admin"`, 8 h) no cookie `__Host-admin_token` (prod); o middleware protege `/admin/*`, `/api/admin/*`, `/api/upload/*`; `getActiveAdminSession` revalida o usuário no banco (cache de 30 s no isolate) e `admin_users.token_version` revoga tokens; papéis `OWNER` / `KITCHEN`                                                                                                                                           |
+| Auth do cliente    | Sessões no servidor (`sessions`, só o SHA-256 do token), cookie `customer_token` (HttpOnly, SameSite=Lax, 30 dias); login sem senha por código de WhatsApp `PASS-XXXX` (`whatsapp_otps`, TTL 5 min, 5 erros)                                                                                                                                                                                                                                       |
+| Auth do entregador | Tabela separada `couriers` (celular + bcrypt), JWT `kind: "courier"` em `__Host-courier_token` (30 dias); isolamento coberto por `src/infra/auth/courier-isolation.test.ts`                                                                                                                                                                                                                                                                        |
+| Rate limiting      | Tabela `rate_limits` (`checkRateLimit`, um UPSERT atômico, janela fixa, limpeza oportunista, falha fechada opcional); IP vem de `cf-connecting-ip` (nunca do primeiro item do `x-forwarded-for`). Exemplos: `admin:login-ip` 10/5 min, `admin:login-email` 5/15 min, `orders` 6/10 min, `pay` 30/10 min, `pay-card` 5/10 min (falha fechada), `miles-redeem` 8/10 min (falha fechada), `address` 30/min, `track` 240/10 min, `bot-turn-phone` 40/h |
+| Custo do OTP       | `src/infra/auth/otp-guard.ts`: cooldown de 60 s, 3 envios/h por telefone, 10/h por IP, teto diário global (falha fechada) + Turnstile validado antes de qualquer chamada paga                                                                                                                                                                                                                                                                      |
+| Webhooks           | Asaas: `asaas-access-token` em tempo constante + `payment_events` idempotente + valor pago deve ser igual a `orders.total_cents`; WhatsApp: `x-hub-signature-256` (`verifyMetaSignature`, falha fechada) e handshake `hub.verify_token`; Saipos: `SAIPOS_WEBHOOK_SECRET` (query, `x-webhook-secret` ou Bearer)                                                                                                                                     |
+| Crons / health     | Somente `Authorization: Bearer $CRON_SECRET` (`?secret=` não é mais aceito); desligados sem o segredo                                                                                                                                                                                                                                                                                                                                              |
+| Privacidade        | CPF/telefone mascarados nas telas de pedido por token (`order-privacy.ts`, `mask.ts`); logs levam só ids/status                                                                                                                                                                                                                                                                                                                                    |
+| Testes             | `src/security/*.test.ts` (preço e limites, liberação admin) além das suítes por módulo                                                                                                                                                                                                                                                                                                                                                             |
 
 <h3 id="whatsapp-janela">💬 WhatsApp: o que sai dentro e fora das 24 h</h3>
 
-| Disparo | Fora das 24 h | Onde configurar |
-| ------- | ------------- | --------------- |
-| Aviso de abertura (loja abriu no mesmo dia) | descartado | Config → Mensagens do bot |
-| Convite a quem puxou conversa e não pediu | ignorado | Config → Mensagens do bot |
-| Lembrete de carrinho abandonado (~10 min após o checkout) | **template** `WHATSAPP_TEMPLATE_CART` (só com carrinho salvo) | Config → Mensagens do bot |
-| Lembrete de pagamento pendente | ignorado | automático |
-| Pedido de nota pós-entrega | ignorado | Config → Mensagens do bot |
-| Lembrete de cliente fiel | ignorado | Marketing → Resgate Automático |
-| Resgate (em risco/perdido) | **template** `WHATSAPP_TEMPLATE_WINBACK` | Marketing → Resgate Automático |
-| Convite ao 2º pedido | **template** `WHATSAPP_TEMPLATE_SECOND_ORDER` | Marketing → Resgate Automático |
-| Milhas vencendo | **template** `WHATSAPP_TEMPLATE_MILES_EXPIRY` | env |
+| Disparo                                                   | Fora das 24 h                                                 | Onde configurar                |
+| --------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------ |
+| Aviso de abertura (loja abriu no mesmo dia)               | descartado                                                    | Config → Mensagens do bot      |
+| Convite a quem puxou conversa e não pediu                 | ignorado                                                      | Config → Mensagens do bot      |
+| Lembrete de carrinho abandonado (~10 min após o checkout) | **template** `WHATSAPP_TEMPLATE_CART` (só com carrinho salvo) | Config → Mensagens do bot      |
+| Lembrete de pagamento pendente                            | ignorado                                                      | automático                     |
+| Pedido de nota pós-entrega                                | ignorado                                                      | Config → Mensagens do bot      |
+| Lembrete de cliente fiel                                  | ignorado                                                      | Marketing → Resgate Automático |
+| Resgate (em risco/perdido)                                | **template** `WHATSAPP_TEMPLATE_WINBACK`                      | Marketing → Resgate Automático |
+| Convite ao 2º pedido                                      | **template** `WHATSAPP_TEMPLATE_SECOND_ORDER`                 | Marketing → Resgate Automático |
+| Milhas vencendo                                           | **template** `WHATSAPP_TEMPLATE_MILES_EXPIRY`                 | env                            |
 
 Todos respeitam opt-out ("PARAR"), bot pausado por atendimento humano e (quando aplicável) loja aberta.
 
@@ -727,55 +727,55 @@ Todos respeitam opt-out ("PARAR"), bot pausado por atendimento humano e (quando 
 
 **App do entregador (`/entregador`)** — PWA instalável (`public/entregador.webmanifest`, escopo `/entregador`; o único service worker é `public/entregador/sw.js`, só push, sem cache).
 
-1. **Instale:** o dono cria o entregador em *Config → Equipe & Entregadores* (`src/actions/couriers-admin.ts`); o entregador abre `/entregador`, entra com celular + senha e instala o PWA (no iPhone precisa estar na tela inicial para receber push).
+1. **Instale:** o dono cria o entregador em _Config → Equipe & Entregadores_ (`src/actions/couriers-admin.ts`); o entregador abre `/entregador`, entra com celular + senha e instala o PWA (no iPhone precisa estar na tela inicial para receber push).
 2. **Fique online:** chave ONLINE/OFFLINE (`setCourierShift`); OFFLINE não consulta nem monta a fila.
 3. **Trabalhe:** listas "Disponíveis" e "Minhas" (`claimDelivery` é um `UPDATE ... WHERE courier_id IS NULL` atômico), "Bipar comanda" (`claimDeliveryByCode`, QR `PB:<número>` impresso na comanda), rota multi-paradas por vizinho mais próximo com reordenação manual e link completo do Google Maps (`src/core/courier/route.ts`, `nav-urls.ts`), "Não consegui entregar" (`reportDeliveryIssue`), `completeDelivery` (DELIVERED + milhas) e aba de acerto (`getMySettlement`).
 4. **Regras de cobrança:** o app mostra só o necessário (endereço, rota, ligar/WhatsApp, pago online ou valor a cobrar, máquina, troco, sacola) e nunca CPF nem valores internos (`src/lib/courier-order.ts`). Repasse do entregador = taxa de entrega do pedido; o dinheiro cobrado na rua volta ao caixa (`src/core/courier/settlement.ts`).
 5. **Consulta e push:** `GET /api/courier/orders?sig=` a cada ~6 s só com a tela visível; Web Push (`src/infra/push/courier-push.ts`) avisa os entregadores ONLINE quando o pedido vira "aguardando entrega" e só o dono quando o painel atribui. Exige `VAPID_*` (`npm run push:keys`).
 6. **Retaguarda:** `/admin/despacho` (atribuição em lote, acerto por entregador, "Marcar como acertado" só para o dono — `src/actions/dispatch-admin.ts`, `src/infra/db/courier-settlement.ts`).
 
-**Agente de impressão** — programa Node.js sem dependências (`public/print-agent/agente-impressao.mjs` + `instalar.bat`, baixados em *Config → Impressão*): liga com o Windows, consulta `GET /api/print-agent/jobs` a cada ~4 s (chave `pba_...` em Bearer; só o hash fica em `print_agents`), imprime ESC/POS cru pelo spooler do Windows (qualquer driver USB) ou rede `IP:9100` e informa o resultado em `POST /api/print-agent/jobs/[id]/result`. O servidor aplica a regra (`printReasonFor` em `src/core/store/print-settings.ts`: OFF / FALLBACK / ALL), reserva `orders.printed_at` e grava os bytes prontos em `print_jobs` (`src/lib/escpos-ticket.ts`); jobs voltam à fila após 90 s sem resposta, até 3 tentativas. Sem agente, o navegador do computador da cozinha pode imprimir (`AutoTicketPrinter`, `window.print()`), reivindicando o pedido antes (`claimOrderPrint`) para duas telas nunca imprimirem a mesma comanda.
+**Agente de impressão** — programa Node.js sem dependências (`public/print-agent/agente-impressao.mjs` + `instalar.bat`, baixados em _Config → Impressão_): liga com o Windows, consulta `GET /api/print-agent/jobs` a cada ~4 s (chave `pba_...` em Bearer; só o hash fica em `print_agents`), imprime ESC/POS cru pelo spooler do Windows (qualquer driver USB) ou rede `IP:9100` e informa o resultado em `POST /api/print-agent/jobs/[id]/result`. O servidor aplica a regra (`printReasonFor` em `src/core/store/print-settings.ts`: OFF / FALLBACK / ALL), reserva `orders.printed_at` e grava os bytes prontos em `print_jobs` (`src/lib/escpos-ticket.ts`); jobs voltam à fila após 90 s sem resposta, até 3 tentativas. Sem agente, o navegador do computador da cozinha pode imprimir (`AutoTicketPrinter`, `window.print()`), reivindicando o pedido antes (`claimOrderPrint`) para duas telas nunca imprimirem a mesma comanda.
 
 <h2 id="routes-pt">📍 Rotas e Endpoints</h2>
 
 **Páginas**
 
-| rota | descrição |
-| ---- | --------- |
-| <kbd>/</kbd> `(storefront)` | Landing page |
-| <kbd>/cardapio</kbd> | Cardápio digital (leitura em cache, `getStorefrontData`) |
-| <kbd>/checkout</kbd> | Checkout (mapa de endereço, frete, cupom, forma de pagamento) |
-| <kbd>/pagamento/[orderId]</kbd>, <kbd>/pedido/[orderId]/pagamento</kbd> | Tela de pagamento Pix / cartão |
-| <kbd>/meus-pedidos</kbd>, <kbd>/milhas</kbd> | Área do cliente (pedidos e milhas) |
-| <kbd>/cardapio-rapido</kbd> | Cardápio Rápido aberto pelo link assinado do WhatsApp |
-| <kbd>/carrinho/[token]</kbd> | Restaura carrinho salvo (resgate de carrinho abandonado) |
-| <kbd>/completar-cadastro</kbd> | Cadastro pós-WhatsApp (nome, CPF, senha) |
-| <kbd>/links</kbd>, <kbd>/termos</kbd>, <kbd>/privacidade</kbd> | Página de links (bio) e páginas legais |
+| rota                                                                                                                                                                            | descrição                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| <kbd>/</kbd> `(storefront)`                                                                                                                                                     | Landing page                                                    |
+| <kbd>/cardapio</kbd>                                                                                                                                                            | Cardápio digital (leitura em cache, `getStorefrontData`)        |
+| <kbd>/checkout</kbd>                                                                                                                                                            | Checkout (mapa de endereço, frete, cupom, forma de pagamento)   |
+| <kbd>/pagamento/[orderId]</kbd>, <kbd>/pedido/[orderId]/pagamento</kbd>                                                                                                         | Tela de pagamento Pix / cartão                                  |
+| <kbd>/meus-pedidos</kbd>, <kbd>/milhas</kbd>                                                                                                                                    | Área do cliente (pedidos e milhas)                              |
+| <kbd>/cardapio-rapido</kbd>                                                                                                                                                     | Cardápio Rápido aberto pelo link assinado do WhatsApp           |
+| <kbd>/carrinho/[token]</kbd>                                                                                                                                                    | Restaura carrinho salvo (resgate de carrinho abandonado)        |
+| <kbd>/completar-cadastro</kbd>                                                                                                                                                  | Cadastro pós-WhatsApp (nome, CPF, senha)                        |
+| <kbd>/links</kbd>, <kbd>/termos</kbd>, <kbd>/privacidade</kbd>                                                                                                                  | Página de links (bio) e páginas legais                          |
 | <kbd>/admin</kbd> + `login`, `pedidos`, `cardapio`, `cardapio/gerenciar`, `cupons`, `entregas`, `despacho`, `clientes`, `financeiro`, `marketing`, `milhas`, `falhas`, `config` | Painel administrativo (OWNER/KITCHEN; algumas telas só do dono) |
-| <kbd>/entregador</kbd>, <kbd>/entregador/login</kbd> | PWA do entregador |
+| <kbd>/entregador</kbd>, <kbd>/entregador/login</kbd>                                                                                                                            | PWA do entregador                                               |
 
 **Rotas de API (`src/app/api`)**
 
-| rota | descrição |
-| ---- | --------- |
-| <kbd>GET /api/health</kbd> | Keep-alive do Neon (Bearer `CRON_SECRET`; só produção + janela de operação) |
-| <kbd>GET /api/cron/whatsapp-followups</kbd> · <kbd>saipos-retry</kbd> · <kbd>expire-orders</kbd> | Jobs agendados (Bearer `CRON_SECRET`) |
-| <kbd>POST /api/auth/whatsapp/init</kbd> · <kbd>GET /api/auth/whatsapp/check</kbd> | Login por código de WhatsApp (Turnstile + rate limits) |
-| <kbd>POST /api/auth/check-account</kbd> · <kbd>register</kbd> · <kbd>GET me</kbd> · <kbd>POST logout</kbd> | Conta do cliente |
-| <kbd>GET/POST /api/orders/[orderId]/payment</kbd> | Status do pagamento / criar Pix, cartão, fatura hospedada, cancelar Pix |
-| <kbd>GET /api/orders/live</kbd> | Polling leve do "Meu Passaporte" (status dos pedidos do cliente) |
-| <kbd>GET /api/address/search</kbd> · <kbd>geocode</kbd> · <kbd>reverse</kbd> | Autocomplete/geocodificação de endereço (30/min por IP) |
-| <kbd>POST /api/track</kbd> | Eventos anônimos do funil do cardápio |
-| <kbd>GET /api/maps/provider</kbd> · <kbd>POST /api/maps/usage</kbd> | Decisão satélite/OSM e relato de consumo de tiles |
-| <kbd>GET /api/marketing/photo</kbd> | Foto do lanche em JPEG para cabeçalho de template do WhatsApp (pública: a Meta busca) |
-| <kbd>POST /api/upload/presigned</kbd> | Upload pré-assinado no R2 (admin; jpeg/png/webp/avif, máx. 5 MB, 5 min) |
-| <kbd>GET /api/admin/orders</kbd> · <kbd>orders/poll</kbd> · <kbd>orders/ping</kbd> · <kbd>store-status</kbd> · <kbd>whatsapp-chats</kbd> · <kbd>financeiro/export</kbd> | Dados/polling do admin (protegidos pelo middleware) |
-| <kbd>GET /api/courier/orders</kbd> | Fila do entregador (sessão + `sig`) |
-| <kbd>GET /api/print-agent/jobs</kbd> · <kbd>POST /api/print-agent/jobs/[id]/result</kbd> | Agente de impressão (Bearer `pba_...`) |
-| <kbd>POST /api/whatsapp/cart-submit</kbd> · <kbd>quick-coupon</kbd> · <kbd>complete-registration</kbd> | Envio da sacola do Cardápio Rápido, prévia de cupom, cadastro (token assinado por HMAC) |
-| <kbd>GET/POST /api/webhooks/whatsapp</kbd> | Webhook da Meta (handshake + mensagens assinadas) |
-| <kbd>POST /api/webhooks/asaas</kbd> | Eventos de pagamento do Asaas |
-| <kbd>POST /api/webhooks/saipos</kbd> | Eventos de status do Saipos (`CONFIRMED`, `READY_TO_DELIVER`, `DISPATCHED`, `CONCLUDED`, `CANCELLED`) |
+| rota                                                                                                                                                                    | descrição                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| <kbd>GET /api/health</kbd>                                                                                                                                              | Keep-alive do Neon (Bearer `CRON_SECRET`; só produção + janela de operação)                           |
+| <kbd>GET /api/cron/whatsapp-followups</kbd> · <kbd>saipos-retry</kbd> · <kbd>expire-orders</kbd>                                                                        | Jobs agendados (Bearer `CRON_SECRET`)                                                                 |
+| <kbd>POST /api/auth/whatsapp/init</kbd> · <kbd>GET /api/auth/whatsapp/check</kbd>                                                                                       | Login por código de WhatsApp (Turnstile + rate limits)                                                |
+| <kbd>POST /api/auth/check-account</kbd> · <kbd>register</kbd> · <kbd>GET me</kbd> · <kbd>POST logout</kbd>                                                              | Conta do cliente                                                                                      |
+| <kbd>GET/POST /api/orders/[orderId]/payment</kbd>                                                                                                                       | Status do pagamento / criar Pix, cartão, fatura hospedada, cancelar Pix                               |
+| <kbd>GET /api/orders/live</kbd>                                                                                                                                         | Polling leve do "Meu Passaporte" (status dos pedidos do cliente)                                      |
+| <kbd>GET /api/address/search</kbd> · <kbd>geocode</kbd> · <kbd>reverse</kbd>                                                                                            | Autocomplete/geocodificação de endereço (30/min por IP)                                               |
+| <kbd>POST /api/track</kbd>                                                                                                                                              | Eventos anônimos do funil do cardápio                                                                 |
+| <kbd>GET /api/maps/provider</kbd> · <kbd>POST /api/maps/usage</kbd>                                                                                                     | Decisão satélite/OSM e relato de consumo de tiles                                                     |
+| <kbd>GET /api/marketing/photo</kbd>                                                                                                                                     | Foto do lanche em JPEG para cabeçalho de template do WhatsApp (pública: a Meta busca)                 |
+| <kbd>POST /api/upload/presigned</kbd>                                                                                                                                   | Upload pré-assinado no R2 (admin; jpeg/png/webp/avif, máx. 5 MB, 5 min)                               |
+| <kbd>GET /api/admin/orders</kbd> · <kbd>orders/poll</kbd> · <kbd>orders/ping</kbd> · <kbd>store-status</kbd> · <kbd>whatsapp-chats</kbd> · <kbd>financeiro/export</kbd> | Dados/polling do admin (protegidos pelo middleware)                                                   |
+| <kbd>GET /api/courier/orders</kbd>                                                                                                                                      | Fila do entregador (sessão + `sig`)                                                                   |
+| <kbd>GET /api/print-agent/jobs</kbd> · <kbd>POST /api/print-agent/jobs/[id]/result</kbd>                                                                                | Agente de impressão (Bearer `pba_...`)                                                                |
+| <kbd>POST /api/whatsapp/cart-submit</kbd> · <kbd>quick-coupon</kbd> · <kbd>complete-registration</kbd>                                                                  | Envio da sacola do Cardápio Rápido, prévia de cupom, cadastro (token assinado por HMAC)               |
+| <kbd>GET/POST /api/webhooks/whatsapp</kbd>                                                                                                                              | Webhook da Meta (handshake + mensagens assinadas)                                                     |
+| <kbd>POST /api/webhooks/asaas</kbd>                                                                                                                                     | Eventos de pagamento do Asaas                                                                         |
+| <kbd>POST /api/webhooks/saipos</kbd>                                                                                                                                    | Eventos de status do Saipos (`CONFIRMED`, `READY_TO_DELIVER`, `DISPATCHED`, `CONCLUDED`, `CANCELLED`) |
 
 **Server Actions** (`src/actions`): `createOrder`, `validateCoupon`, `registerCartIntent`, `syncCartSnapshot`, `getCheckoutCustomer`, `getCustomerOrders`, `cancelCustomerOrder` (vitrine); `advanceOrder`, `cancelOrder`, `createManualOrder`, `reconcileSaiposAdjustment`, `save*` / `delete*` de cardápio, cupons, milhas, marketing, bot, impressão, equipe (admin); `loginAdmin`; `loginCourier`, `claimDelivery`, `releaseDelivery`, `completeDelivery`, `setCourierShift`, `claimDeliveryByCode`, `reportDeliveryIssue`, `saveCourierPush` (entregador); `assignOrdersToCourier`, `settleCourier` (despacho); `saveCustomerCrm`; `redeemMilesReward`, `redeemMilesCashback`; `takeOverWhatsAppChat`, `resumeWhatsAppBot`.
 
@@ -783,16 +783,16 @@ Todos respeitam opt-out ("PARAR"), bot pausado por atendimento humano e (quando 
 
 Enums: `admin_role` (`OWNER`, `KITCHEN`), `order_status`, `delivery_type` (`DELIVERY`, `PICKUP`), `payment_method` (`PIX`, `CREDIT_CARD`, `CARD_ON_DELIVERY`, `CASH`), `coupon_type`.
 
-| Domínio | Tabelas |
-| ------- | ------- |
+| Domínio                | Tabelas                                                                                                                                                         |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Tenant / configurações | `tenants` (slug e domínio customizado únicos), `store_settings` (1 por tenant: horários, override, regras de entrega, mensagens/conhecimento do bot, impressão) |
-| Acesso | `admin_users`, `customers`, `sessions`, `password_resets`, `whatsapp_otps`, `rate_limits`, `couriers` |
-| Catálogo | `categories`, `products`, `addon_groups`, `addons`, `delivery_zones` |
-| Pedidos / pagamentos | `orders`, `order_items`, `customer_addresses`, `coupons`, `payments`, `payment_events`, `order_timeline_events` |
-| WhatsApp | `whatsapp_sessions`, `whatsapp_messages`, `whatsapp_inbox_buffer`, `whatsapp_followups` |
-| Marketing | `marketing_settings`, `marketing_sends`, `funnel_events`, `abandoned_carts` |
-| Milhas | `miles_settings`, `miles_rewards`, `miles_ledger`, `miles_missions`, `miles_mission_awards` |
-| Operação | `print_agents`, `print_jobs`, `courier_push_subscriptions`, `map_usage` |
+| Acesso                 | `admin_users`, `customers`, `sessions`, `password_resets`, `whatsapp_otps`, `rate_limits`, `couriers`                                                           |
+| Catálogo               | `categories`, `products`, `addon_groups`, `addons`, `delivery_zones`                                                                                            |
+| Pedidos / pagamentos   | `orders`, `order_items`, `customer_addresses`, `coupons`, `payments`, `payment_events`, `order_timeline_events`                                                 |
+| WhatsApp               | `whatsapp_sessions`, `whatsapp_messages`, `whatsapp_inbox_buffer`, `whatsapp_followups`                                                                         |
+| Marketing              | `marketing_settings`, `marketing_sends`, `funnel_events`, `abandoned_carts`                                                                                     |
+| Milhas                 | `miles_settings`, `miles_rewards`, `miles_ledger`, `miles_missions`, `miles_mission_awards`                                                                     |
+| Operação               | `print_agents`, `print_jobs`, `courier_push_subscriptions`, `map_usage`                                                                                         |
 
 Colunas de dinheiro são `integer` em centavos. Tabelas de negócio têm `tenant_id` com `ON DELETE CASCADE`. Tabelas operacionais chaveadas por telefone ou cliente (`whatsapp_*`, `rate_limits`, `sessions`, `payments`, `order_timeline_events`) são escopadas pela relação com telefone/cliente/pedido e não têm coluna `tenant_id` própria.
 
