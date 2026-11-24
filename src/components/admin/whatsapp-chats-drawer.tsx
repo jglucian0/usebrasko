@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Headset, Loader2, RefreshCw } from "lucide-react";
+import { Bot, Headset, Loader2, MessageCircle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import {
@@ -65,9 +65,15 @@ export function WhatsAppChatsDrawer({
   const load = useCallback(async () => {
     try {
       /* GET (não Server Action): esta lista é consultada em polling. */
-      const res = await fetch("/api/admin/whatsapp-chats", { cache: "no-store" });
+      const res = await fetch("/api/admin/whatsapp-chats", {
+        cache: "no-store",
+      });
       if (!res.ok) {
-        setError(res.status === 401 ? "Sessão expirada. Faça login novamente." : "Não foi possível carregar as conversas.");
+        setError(
+          res.status === 401
+            ? "Sessão expirada. Faça login novamente."
+            : "Não foi possível carregar as conversas.",
+        );
         return;
       }
       setError(null);
@@ -103,7 +109,12 @@ export function WhatsAppChatsDrawer({
   const pausedCount = chats?.filter((c) => c.botPausedUntil).length ?? 0;
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="Atendimentos WhatsApp" side="right">
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Atendimentos WhatsApp"
+      side="right"
+    >
       <div className="space-y-1 border-b border-slate-200 p-4 pr-14">
         <h2 className="flex items-center gap-2 text-lg font-extrabold">
           Atendimentos WhatsApp
@@ -117,12 +128,18 @@ export function WhatsAppChatsDrawer({
           </button>
         </h2>
         <p className="text-xs text-slate-500">
-          Conversas das últimas 24h. {pausedCount > 0 ? `${pausedCount} com a IA pausada.` : "A IA atende todas."}
+          Conversas das últimas 24h.{" "}
+          {pausedCount > 0
+            ? `${pausedCount} com a IA pausada.`
+            : "A IA atende todas."}
         </p>
       </div>
 
       {error ? (
-        <p role="alert" className="mx-4 mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p
+          role="alert"
+          className="mx-4 mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
           {error}
         </p>
       ) : null}
@@ -144,13 +161,19 @@ export function WhatsAppChatsDrawer({
                 key={chat.phone}
                 className={cn(
                   "space-y-2 rounded-xl border p-3 text-sm",
-                  paused ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white",
+                  paused
+                    ? "border-amber-300 bg-amber-50"
+                    : "border-slate-200 bg-white",
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate font-extrabold">{chat.customerName ?? "Cliente novo"}</p>
-                    <p className="text-xs text-slate-500">{formatWhatsAppPhone(chat.phone)}</p>
+                    <p className="truncate font-extrabold">
+                      {chat.customerName ?? "Cliente novo"}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {formatWhatsAppPhone(chat.phone)}
+                    </p>
                   </div>
                   <span
                     className={cn(
@@ -161,36 +184,52 @@ export function WhatsAppChatsDrawer({
                     {STATE_LABELS[chat.state]}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-slate-500">
                     {paused ? (
                       <span className="font-bold text-amber-700">
-                        IA pausada · {minutesLeft(chat.botPausedUntil!, now)} min
+                        IA pausada · {minutesLeft(chat.botPausedUntil!, now)}{" "}
+                        min
                       </span>
                     ) : (
                       `Última mensagem ${sinceLabel(chat.lastInteractionAt, now)}`
                     )}
                   </p>
-                  <button
-                    type="button"
-                    disabled={busy === chat.phone}
-                    onClick={() => void toggle(chat)}
-                    className={cn(
-                      "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition disabled:opacity-60",
-                      paused
-                        ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                        : "bg-[#071329] text-white hover:bg-[#0A2540]",
-                    )}
-                  >
-                    {busy === chat.phone ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : paused ? (
-                      <Bot className="h-4 w-4" />
-                    ) : (
-                      <Headset className="h-4 w-4" />
-                    )}
-                    {paused ? "Reativar IA" : "Assumir conversa (Pausar IA por 30m)"}
-                  </button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {paused ? (
+                      <a
+                        href={`https://wa.me/${chat.phone.replace(/D/g, "")}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#25D366] px-3 text-xs font-bold text-[#052e16] transition hover:brightness-95"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        Abrir conversa
+                      </a>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={busy === chat.phone}
+                      onClick={() => void toggle(chat)}
+                      className={cn(
+                        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition disabled:opacity-60",
+                        paused
+                          ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                          : "bg-[#071329] text-white hover:bg-[#0A2540]",
+                      )}
+                    >
+                      {busy === chat.phone ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : paused ? (
+                        <Bot className="h-4 w-4" />
+                      ) : (
+                        <Headset className="h-4 w-4" />
+                      )}
+                      {paused
+                        ? "Reativar IA"
+                        : "Assumir conversa (Pausar IA por 30m)"}
+                    </button>
+                  </div>
                 </div>
               </li>
             );
