@@ -4,6 +4,8 @@ import { getAdminBotKnowledge, getAdminBotMessages, getAdminPrintSettings, getAd
 import { AdminShell } from "@/components/admin/admin-shell";
 import { BotKnowledgeForm } from "@/components/admin/bot-knowledge-form";
 import { BotMessagesForm } from "@/components/admin/bot-messages-form";
+import { parseConfigTab } from "@/components/admin/config-tab-ids";
+import { ConfigTabs } from "@/components/admin/config-tabs";
 import { CourierManager } from "@/components/admin/courier-manager";
 import { getAdminCouriers } from "@/actions/couriers-admin";
 import { PrintSettingsForm } from "@/components/admin/print-settings-form";
@@ -14,8 +16,9 @@ import { requireOwner } from "@/infra/auth/admin-guard";
 export const metadata: Metadata = { title: "Configurações | Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
-export default async function AdminConfigPage() {
+export default async function AdminConfigPage({ searchParams }: { searchParams: Promise<{ aba?: string }> }) {
   const session = await requireOwner();
+  const initial = parseConfigTab((await searchParams).aba);
 
   const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers] = await Promise.all([
     getAdminStoreSettings(),
@@ -30,21 +33,33 @@ export default async function AdminConfigPage() {
   return (
     <AdminShell userName={session.name} role={session.role}>
       {settings ? (
-        <StoreSettingsForm settings={settings} role={session.role}>
-          {session.role === "OWNER" && botMessages ? <BotMessagesForm messages={botMessages} /> : null}
-          {session.role === "OWNER" ? <BotKnowledgeForm entries={knowledge} /> : null}
-          {session.role === "OWNER" ? (
-            <PrintSettingsForm
-              settings={printSettings}
-              agent={printAgent}
-              storeName={settings.name ?? "Passaporte Burguer"}
-              storePhone={settings.phoneWhatsapp ?? null}
-              etaMinutes={settings.estimatedDeliveryMinutes ?? 40}
-            />
-          ) : null}
-          {session.role === "OWNER" ? <CourierManager couriers={couriers} /> : null}
-          {session.role === "OWNER" ? <TeamManager members={team} currentUserId={session.userId} /> : null}
-        </StoreSettingsForm>
+        <ConfigTabs
+          initial={initial}
+          panels={{
+            loja: <StoreSettingsForm settings={settings} role={session.role} />,
+            bot: (
+              <>
+                {botMessages ? <BotMessagesForm messages={botMessages} /> : null}
+                <BotKnowledgeForm entries={knowledge} />
+              </>
+            ),
+            impressao: (
+              <PrintSettingsForm
+                settings={printSettings}
+                agent={printAgent}
+                storeName={settings.name ?? "Passaporte Burguer"}
+                storePhone={settings.phoneWhatsapp ?? null}
+                etaMinutes={settings.estimatedDeliveryMinutes ?? 40}
+              />
+            ),
+            equipe: (
+              <>
+                <CourierManager couriers={couriers} />
+                <TeamManager members={team} currentUserId={session.userId} />
+              </>
+            ),
+          }}
+        />
       ) : (
         <p className="py-16 text-center text-sm text-slate-500">Loja não encontrada.</p>
       )}

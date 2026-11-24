@@ -46,6 +46,12 @@ function getLocalClock(now: Date, timeZone: string): { day: number; minutes: num
   return { day: WEEKDAY_INDEX[weekday] ?? 0, minutes: hour * 60 + minute };
 }
 
+/** O fechamento cai na madrugada do dia seguinte (ex.: abre 18:00, fecha 00:30)? Dia fechado nunca "vira". */
+export function closesNextDay(day: Pick<DayOpeningHours, "enabled" | "open" | "close">): boolean {
+  if (!day.enabled || !day.open || !day.close) return false;
+  return toMinutes(day.close) < toMinutes(day.open);
+}
+
 function dayKey(day: number): keyof OpeningHours {
   return String(((day % 7) + 7) % 7) as keyof OpeningHours;
 }

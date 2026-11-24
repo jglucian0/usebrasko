@@ -13,11 +13,14 @@ import {
   DEFAULT_CLOSED_TEXT,
   DEFAULT_RATING_TEXT,
   DEFAULT_REOPEN_TEXT,
+  DEFAULT_ATTENDANT_NAME,
+  previewBotText,
   type BotMessages,
 } from "@/core/store/bot-messages";
 
 import { FormField } from "./form-field";
 import { Toast, type ToastState } from "./toast";
+import { WhatsAppPreview } from "./whatsapp-preview";
 import { useRunAction } from "./use-run-action";
 
 const inputCls = "border-slate-300 bg-white text-slate-900";
@@ -99,6 +102,11 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
   const [toast, setToast] = useState<ToastState>(null);
   const dismiss = useCallback(() => setToast(null), []);
   const [draft, setDraft] = useState<Draft>(toDraft(messages));
+
+  const attendant = draft.attendantName.trim() || DEFAULT_ATTENDANT_NAME;
+  const preview = (text: string, fallback: string, button?: string) => (
+    <WhatsAppPreview text={previewBotText(text, fallback, attendant)} attendant={attendant} button={button} />
+  );
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((prev) => ({ ...prev, [key]: value }));
 
@@ -198,6 +206,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
               placeholder={DEFAULT_CLOSED_TEXT}
             />
           </FormField>
+          {preview(draft.closedText, DEFAULT_CLOSED_TEXT)}
         </Block>
 
         <Block
@@ -215,6 +224,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
               placeholder={`${DEFAULT_REOPEN_TEXT} (em branco: alterna entre 3 mensagens da casa)`}
             />
           </FormField>
+          {draft.reopenText.trim() ? preview(draft.reopenText, DEFAULT_REOPEN_TEXT) : <p className="text-xs text-slate-500">Em branco: o bot alterna entre 3 mensagens da casa (sem prévia fixa).</p>}
           {delayFields("reopenDelayMinMin", "reopenDelayMaxMin")}
         </Block>
 
@@ -233,6 +243,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
               placeholder="Em branco: alterna entre 3 mensagens da casa"
             />
           </FormField>
+          {draft.abandonedText.trim() ? preview(draft.abandonedText, "") : <p className="text-xs text-slate-500">Em branco: o bot alterna entre 3 mensagens da casa (sem prévia fixa).</p>}
           {delayFields("abandonedDelayMinMin", "abandonedDelayMaxMin")}
         </Block>
         <Block
@@ -253,6 +264,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
               placeholder={`${DEFAULT_CART_TEXT} (com cupom: ${DEFAULT_CART_COUPON_TEXT})`}
             />
           </FormField>
+          {preview(draft.cartText, Number(draft.cartCouponPercent) > 0 ? DEFAULT_CART_COUPON_TEXT : DEFAULT_CART_TEXT, "Finalizar pedido")}
           {delayFields("cartDelayMin", "cartDelayMaxMin")}
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <FormField label="Cupom de desconto" suffix="%" hint="0 = lembrete sem cupom. Máximo 50%.">
@@ -289,6 +301,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
               placeholder={DEFAULT_RATING_TEXT}
             />
           </FormField>
+          {preview(draft.ratingText, DEFAULT_RATING_TEXT, "Escolher nota (1 a 5)")}
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <FormField label="Espera após a entrega" suffix="min">
               <Input className={inputCls} inputMode="numeric" value={draft.ratingDelayMin} onChange={(e) => set("ratingDelayMin", digits(e.target.value))} />

@@ -461,55 +461,28 @@ function PersonalCoupons({ coupons }: { coupons: AdminCoupon[] }) {
 export function CouponsManager({
   coupons,
   products,
+  view,
   creating,
   onCreatingChange,
 }: {
   coupons: AdminCoupon[];
   /** Produtos do cardápio, para escolher o brinde. */
   products: CouponProduct[];
+  /** Sub-aba ativa (controlada pelo cabeçalho da tela de Cupons). */
+  view: "promo" | "personal";
   /** O botão "+ Novo Cupom" fica no cabeçalho da tela; aqui só se exibe o formulário. */
   creating: boolean;
   onCreatingChange: (creating: boolean) => void;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [view, setView] = useState<"promo" | "personal">("promo");
   const promo = useMemo(() => coupons.filter((c) => !c.personal), [coupons]);
   const personal = useMemo(() => coupons.filter((c) => c.personal), [coupons]);
-  // O botão "+ Novo Cupom" do cabeçalho abre o formulário dos promocionais.
   useEffect(() => {
-    if (creating) setView("promo");
-  }, [creating]);
-
-  const tabs = [
-    { id: "promo" as const, label: `Promocionais (${promo.length})` },
-    { id: "personal" as const, label: `Pessoais (${personal.length})` },
-  ];
+    setEditingId(null);
+  }, [view]);
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-extrabold">{view === "promo" ? "Cupons promocionais" : "Cupons pessoais"}</h2>
-        <div role="tablist" aria-label="Tipo de cupom" className="flex rounded-xl border border-slate-200 bg-slate-50 p-1">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={view === t.id}
-              onClick={() => {
-                setView(t.id);
-                setEditingId(null);
-              }}
-              className={cn(
-                "rounded-lg px-3 py-1.5 text-sm font-semibold transition",
-                view === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800",
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      </div>
       {view === "personal" ? <PersonalCoupons coupons={personal} /> : null}
       {view === "promo" && creating ? <CouponForm products={products} onDone={() => onCreatingChange(false)} /> : null}
       {view === "personal" ? null : promo.length === 0 && !creating ? (

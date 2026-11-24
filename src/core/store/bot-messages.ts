@@ -158,3 +158,16 @@ export function renderBotText(
     .replace(/ +([!?.,])/g, "$1")
     .trim();
 }
+
+/** Valores de exemplo usados na prévia das mensagens (nada disso é enviado a clientes). */
+export const PREVIEW_SAMPLE_VARS = {
+  nome: "Maria",
+  abertura: "Por enquanto abrimos hoje às 18h.",
+  cupom: "VOLTA10",
+  desconto: "10%",
+} as const;
+
+/** Prévia de uma mensagem do bot: texto em branco usa o padrão da casa; variáveis viram valores de exemplo. */
+export function previewBotText(template: string, fallback: string, attendantName: string): string {
+  return renderBotText(template.trim() || fallback, { ...PREVIEW_SAMPLE_VARS, atendente: attendantName });
+}

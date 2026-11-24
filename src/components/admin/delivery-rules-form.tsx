@@ -1,15 +1,17 @@
 "use client";
 
-import { MapPin, Plus, Route, Trash2 } from "lucide-react";
+import { Calculator, MapPin, Plus, Route, Trash2 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { saveDeliveryRules } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { parseKmInput, simulateFreight } from "@/core/delivery/freight-simulator";
 import { STORE_ORIGIN } from "@/core/delivery/quote";
 import type { DeliveryRules } from "@/core/store/delivery-rules";
+import { formatCents } from "@/lib/utils";
 
 import { FormField } from "./form-field";
 import { centsToReais, reaisToCents } from "./money";
@@ -59,6 +61,21 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
   const [bands, setBands] = useState<BandDraft[]>(saved.bands);
   const isDirty = isFormDirty({ restrictToCity, city, radius, baseAddress, baseLat: basePoint?.lat ?? null, baseLon: basePoint?.lon ?? null, bands }, saved);
 
+  /* Simulador: usa as faixas e o raio como estão na tela (mesmo sem salvar), para testar antes de publicar. */
+  const [simKm, setSimKm] = useState("");
+  const simulation = useMemo(() => {
+    const maxRadiusKm = parseKmInput(radius);
+    if (maxRadiusKm === null) return null;
+    const draftBands = bands
+      .flatMap((b) => {
+        const maxKm = parseKmInput(b.maxKm);
+        const feeCents = reaisToCents(b.fee);
+        return maxKm === null || feeCents === null ? [] : [{ maxKm, feeCents }];
+      })
+      .sort((a, b) => a.maxKm - b.maxKm);
+    return simulateFreight({ maxRadiusKm, bands: draftBands }, parseKmInput(simKm));
+  }, [radius, bands, simKm]);
+
   function discard() {
     setError(null);
     setRestrictToCity(saved.restrictToCity);
@@ -107,7 +124,7 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
     <div className="space-y-6 pb-24">
       <Toast toast={toast} onDismiss={dismiss} />
       <PageHeader
-        title="Regras de entrega"
+        title="Áreas e Frete"
         description="Cobertura e frete calculados pela distância a partir do endereço base da loja."
       />
 
@@ -242,6 +259,34 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
                 ))}
               </tbody>
             </table>
+          </div>
+        </section>
+
+        <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-12">
+          <h2 className="flex items-center gap-2 font-bold text-slate-900">
+            <Calculator className="h-5 w-5 text-slate-400" /> Simulador de frete
+          </h2>
+          <p className="text-xs text-slate-500">Digite a distância da loja ao cliente para ver quanto seria cobrado, com as faixas acima (mesmo as ainda não salvas).</p>
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="w-full max-w-48">
+              <FormField label="Distância" suffix="km">
+                <Input className={inputCls} value={simKm} onChange={(e) => setSimKm(e.target.value)} inputMode="decimal" placeholder="4,5" aria-label="Distância para simular" />
+              </FormField>
+            </div>
+            <div aria-live="polite" className="min-w-0 flex-1 pt-6 text-sm">
+              {simKm.trim() === "" ? (
+                <p className="text-slate-500">Aguardando a distância.</p>
+              ) : simulation === null ? (
+                <p className="text-slate-500">Informe um raio máximo válido.</p>
+              ) : simulation.ok ? (
+                <p className="font-semibold text-emerald-700">
+                  Frete de {formatCents(simulation.feeCents)}{" "}
+                  <span className="font-normal text-slate-500">(faixa {simulation.bandIndex + 1}, até {fmtKm(simulation.maxKm)} km)</span>
+                </p>
+              ) : (
+                <p className="font-semibold text-rose-700">{simulation.message}</p>
+              )}
+            </div>
           </div>
         </section>
       </div>

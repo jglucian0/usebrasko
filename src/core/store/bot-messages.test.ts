@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_BOT_MESSAGES, randomDelayMs, renderBotText, resolveBotMessages } from "./bot-messages";
+import { DEFAULT_BOT_MESSAGES, previewBotText, randomDelayMs, renderBotText, resolveBotMessages } from "./bot-messages";
 
 describe("resolveBotMessages", () => {
   it("usa os padrões quando não há nada salvo", () => {
@@ -78,5 +78,19 @@ describe("espera do carrinho (10–15 min)", () => {
     expect(m.cartDelayMin).toBe(30);
     expect(m.cartDelayMaxMin).toBe(30);
     expect(m.reopenText).toBe("Oi");
+  });
+});
+
+describe("previewBotText", () => {
+  it("troca as variáveis por valores de exemplo", () => {
+    expect(previewBotText("Oi {nome}! Aqui é a {atendente}. {abertura}", "x", "Lu")).toBe(
+      "Oi Maria! Aqui é a Lu. Por enquanto abrimos hoje às 18h.",
+    );
+  });
+  it("usa o texto padrão quando está em branco", () => {
+    expect(previewBotText("   ", "Oi {nome}!", "Bia")).toBe("Oi Maria!");
+  });
+  it("sem nome da atendente cai em Bia", () => {
+    expect(previewBotText("{atendente}", "x", "")).toBe("Bia");
   });
 });

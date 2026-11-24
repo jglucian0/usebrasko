@@ -4,6 +4,8 @@ import {
   Bike,
   ExternalLink,
   AlertTriangle,
+  MapPinned,
+  Users,
   LogOut,
   Megaphone,
   Menu,
@@ -17,7 +19,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { logoutAdmin } from "@/actions/auth";
@@ -51,14 +53,15 @@ const SECTIONS: readonly { title: string; items: readonly NavItem[] }[] = [
     items: [
       { id: "marketing", href: "/admin/marketing", label: "Marketing", icon: Megaphone, ownerOnly: true },
       { id: "milhas", href: "/admin/milhas", label: "Milhas", icon: Plane, ownerOnly: true },
-      { id: "cupons", href: "/admin/cardapio?tab=cupons", label: "Cupons", icon: Ticket, ownerOnly: true },
+      { id: "cupons", href: "/admin/cupons", label: "Cupons", icon: Ticket, ownerOnly: true },
     ],
   },
   {
     title: "Gestão",
     items: [
       { id: "financeiro", href: "/admin/financeiro", label: "Financeiro", icon: Wallet, ownerOnly: true },
-      { id: "entregas", href: "/admin/entregas", label: "Entregas", icon: Bike, ownerOnly: true },
+      { id: "clientes", href: "/admin/clientes", label: "Clientes", icon: Users, ownerOnly: true },
+      { id: "entregas", href: "/admin/entregas", label: "Áreas e Frete", icon: MapPinned, ownerOnly: true },
       { id: "falhas", href: "/admin/falhas", label: "Falhas", icon: AlertTriangle, ownerOnly: true },
       { id: "config", href: "/admin/config", label: "Configurações", icon: Settings, ownerOnly: true },
     ],
@@ -68,15 +71,14 @@ const SECTIONS: readonly { title: string; items: readonly NavItem[] }[] = [
 const NEW_ORDERS_POLL_MS = 20_000;
 
 /** Qual item do menu corresponde à tela atual (Cupons e Cardápio dividem a rota /admin/cardapio). */
-function activeNavId(pathname: string, tab: string | null): string | null {
-  if (pathname.startsWith("/admin/cardapio")) return tab === "cupons" ? "cupons" : "cardapio";
+function activeNavId(pathname: string): string | null {
   const match = SECTIONS.flatMap((s) => s.items).find((item) => pathname.startsWith(item.href.split("?")[0]));
   return match?.id ?? null;
 }
 
-function pageTitle(pathname: string, tab: string | null): { section: string; title: string } {
+function pageTitle(pathname: string): { section: string; title: string } {
   if (pathname.startsWith("/admin/cardapio/gerenciar")) return { section: "Operação", title: "Gerenciar cardápio" };
-  const id = activeNavId(pathname, tab);
+  const id = activeNavId(pathname);
   for (const section of SECTIONS) {
     const item = section.items.find((i) => i.id === id);
     if (item) return { section: section.title, title: item.label };
@@ -112,8 +114,7 @@ function useNewOrdersCount(): number {
 
 function SidebarNav({ role, onNavigate }: { role: AdminRole; onNavigate: () => void }) {
   const pathname = usePathname();
-  const tab = useSearchParams().get("tab");
-  const active = activeNavId(pathname, tab);
+  const active = activeNavId(pathname);
   const newOrders = useNewOrdersCount();
 
   return (
@@ -211,8 +212,7 @@ function SidebarContent({ userName, role, onNavigate }: { userName: string; role
 
 function TopbarTitle() {
   const pathname = usePathname();
-  const tab = useSearchParams().get("tab");
-  const { section, title } = pageTitle(pathname, tab);
+  const { section, title } = pageTitle(pathname);
   return (
     <div className="min-w-0">
       <p className="hidden text-xs font-semibold uppercase tracking-wider text-slate-400 sm:block">{section}</p>

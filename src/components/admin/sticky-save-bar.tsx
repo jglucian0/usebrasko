@@ -20,6 +20,7 @@ export function StickySaveBar({
   onDiscard,
   onSave,
   saveLabel = "Salvar alterações",
+  message = "Você tem alterações não salvas",
 }: {
   isDirty: boolean;
   isPending: boolean;
@@ -27,6 +28,8 @@ export function StickySaveBar({
   onDiscard: () => void;
   onSave: () => void;
   saveLabel?: string;
+  /** Texto do aviso (ex.: indicar de qual aba são as alterações). */
+  message?: string;
 }) {
   if (!isDirty && !isPending && !error) return null;
 
@@ -45,7 +48,7 @@ export function StickySaveBar({
           ) : (
             <p className="flex items-center gap-2 text-sm font-medium text-slate-700">
               <span className="h-2 w-2 rounded-full bg-[#F59E0B]" aria-hidden />
-              Você tem alterações não salvas
+              {message}
             </p>
           )}
         </div>

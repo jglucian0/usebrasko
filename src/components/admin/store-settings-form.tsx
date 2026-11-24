@@ -1,19 +1,18 @@
 "use client";
 
 import { Clock, Store } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { saveStoreSettings, type AdminStoreSettings } from "@/actions/admin";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { AdminRole } from "@/core/schemas/common";
-import type { OpeningHours } from "@/core/store/opening-hours";
+import { closesNextDay, type OpeningHours } from "@/core/store/opening-hours";
 import { formatPhone } from "@/lib/utils";
 
 import { FormField } from "./form-field";
 import { ImageUpload } from "./image-upload";
 import { centsToReais, reaisToCents } from "./money";
-import { PageHeader } from "./page-header";
 import { isFormDirty, StickySaveBar } from "./sticky-save-bar";
 import { Toast, type ToastState } from "./toast";
 import { useRunAction } from "./use-run-action";
@@ -41,12 +40,9 @@ const ENABLE_WHITE_LABEL = false;
 export function StoreSettingsForm({
   settings,
   role,
-  children,
 }: {
   settings: AdminStoreSettings;
   role: AdminRole;
-  /** Cards adicionais (ex.: equipe) renderizados abaixo, fora do formulário. */
-  children?: React.ReactNode;
 }) {
   const { run, isPending, error, setError } = useRunAction();
   const [toast, setToast] = useState<ToastState>(null);
@@ -79,6 +75,17 @@ export function StoreSettingsForm({
     { name, phone, address, logoUrl, primaryColor, minOrder, autoAccept, etaMinutes, hours },
     saved,
   );
+
+  /* Fechar a aba/recarregar com alterações pendentes: o navegador pede confirmação. */
+  useEffect(() => {
+    if (!isDirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty]);
 
   function discard() {
     setError(null);
@@ -135,13 +142,8 @@ export function StoreSettingsForm({
   }
 
   return (
-    <div className="space-y-6 pb-24">
+    <div className="space-y-6">
       <Toast toast={toast} onDismiss={dismiss} />
-      <PageHeader
-        title="Configurações"
-        description="Dados da loja, horários de funcionamento e equipe com acesso ao painel."
-      />
-
       {readOnly ? (
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-700">
           Apenas o proprietário pode alterar as configurações abaixo.
@@ -251,7 +253,7 @@ export function StoreSettingsForm({
                     <span className="w-32 text-sm font-medium text-slate-800">{label}</span>
                   </div>
                   {hours[key].enabled ? (
-                    <div className="flex items-center gap-2 text-sm">
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
                       <Input
                         type="time"
                         value={hours[key].open}
@@ -269,6 +271,14 @@ export function StoreSettingsForm({
                         aria-label={`Fechamento ${label}`}
                         required
                       />
+                      {closesNextDay(hours[key]) ? (
+                        <span
+                          title="Fecha na madrugada do dia seguinte"
+                          className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700"
+                        >
+                          +1 dia
+                        </span>
+                      ) : null}
                     </div>
                   ) : (
                     <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-500">Fechado</span>
@@ -280,10 +290,15 @@ export function StoreSettingsForm({
         </fieldset>
       </form>
 
-      {children}
-
       {readOnly ? null : (
-        <StickySaveBar isDirty={isDirty} isPending={isPending} error={error} onDiscard={discard} onSave={handleSave} />
+        <StickySaveBar
+          isDirty={isDirty}
+          isPending={isPending}
+          error={error}
+          onDiscard={discard}
+          onSave={handleSave}
+          message="Alterações não salvas em Loja & Horários"
+        />
       )}
     </div>
   );

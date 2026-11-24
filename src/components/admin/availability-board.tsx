@@ -1,9 +1,8 @@
 "use client";
 
-import { ChevronDown, ImageOff, Pencil, Plus, Search, Settings2, Ticket, UtensilsCrossed } from "lucide-react";
+import { ChevronDown, ImageOff, Pencil, Plus, Search, Settings2, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import {
   quickEditProduct,
@@ -14,13 +13,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import type { AdminCoupon } from "@/actions/admin";
 import type { AdminRole } from "@/core/schemas/common";
 import type { CatalogAddon, CatalogAddonGroup, CatalogProduct } from "@/core/schemas/product";
 import type { CatalogCategoryWithStatus } from "@/infra/db/queries";
 import { cn, formatCents } from "@/lib/utils";
 
-import { CouponsManager } from "./coupons-manager";
 import { PageHeader } from "./page-header";
 import { centsToReais, reaisToCents } from "./money";
 import { useRunAction } from "./use-run-action";
@@ -237,25 +234,10 @@ function ProductRow({
   );
 }
 
-export function AvailabilityBoard({
-  categories,
-  role,
-  coupons,
-}: {
-  categories: CatalogCategoryWithStatus[];
-  role: AdminRole;
-  coupons: AdminCoupon[];
-}) {
-  // O atalho "Cupons" do menu lateral abre esta tela com ?tab=cupons.
-  const wantsCoupons = useSearchParams().get("tab") === "cupons" && role === "OWNER";
-  const [tab, setTab] = useState<"menu" | "coupons">(wantsCoupons ? "coupons" : "menu");
-  useEffect(() => {
-    setTab(wantsCoupons ? "coupons" : "menu");
-  }, [wantsCoupons]);
+export function AvailabilityBoard({ categories, role }: { categories: CatalogCategoryWithStatus[]; role: AdminRole }) {
   const [query, setQuery] = useState("");
   const [onlyOut, setOnlyOut] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [creatingCoupon, setCreatingCoupon] = useState(false);
 
   const visible = useMemo(() => {
     const q = normalize(query.trim());
@@ -278,48 +260,8 @@ export function AvailabilityBoard({
       .filter((c) => c.products.length > 0);
   }, [categories, query, onlyOut, categoryFilter]);
 
-  const tabs =
-    role === "OWNER" ? (
-      <div
-        role="tablist"
-        aria-label="Seções do cardápio"
-        className="flex w-fit rounded-xl border border-slate-200 bg-white p-1"
-      >
-        {(
-          [
-            { id: "menu", label: "Produtos", icon: UtensilsCrossed },
-            { id: "coupons", label: `Cupons (${coupons.filter((c) => !c.personal).length})`, icon: Ticket },
-          ] as const
-        ).map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => {
-              setTab(id);
-              // Mantém a URL em sincronia (o atalho "Cupons" do menu lateral usa ?tab=cupons).
-              window.history.replaceState(null, "", id === "coupons" ? "?tab=cupons" : window.location.pathname);
-            }}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition",
-              tab === id ? "bg-[#F59E0B] text-[#0B131E]" : "text-slate-600 hover:text-slate-900",
-            )}
-          >
-            <Icon className="h-4 w-4" /> {label}
-          </button>
-        ))}
-      </div>
-    ) : null;
-
   const actions =
-    role !== "OWNER" ? null : tab === "coupons" ? (
-      !creatingCoupon ? (
-        <Button className="bg-[#F59E0B] text-[#0B131E] hover:bg-[#d98a09]" onClick={() => setCreatingCoupon(true)}>
-          <Plus className="h-4 w-4" /> Novo Cupom
-        </Button>
-      ) : null
-    ) : (
+    role !== "OWNER" ? null : (
       <>
         <Button asChild variant="outline" className="border-slate-200 text-slate-700">
           <Link href="/admin/cardapio/gerenciar">
@@ -336,28 +278,9 @@ export function AvailabilityBoard({
 
   return (
     <div className="space-y-5">
-      <PageHeader
-        title="Cardápio"
-        description={
-          tab === "menu"
-            ? "Pause itens em falta com 1 clique — reflete na loja na hora."
-            : "Crie e controle os cupons promocionais da loja."
-        }
-        tabs={tabs}
-        actions={actions}
-      />
+      <PageHeader title="Cardápio" description="Pause itens em falta com 1 clique — reflete na loja na hora." actions={actions} />
 
-      {tab === "coupons" && role === "OWNER" ? (
-        <CouponsManager
-          coupons={coupons}
-          products={categories.flatMap((c) => c.products.map((p) => ({ id: p.id, name: p.name })))}
-          creating={creatingCoupon}
-          onCreatingChange={setCreatingCoupon}
-        />
-      ) : null}
-
-      {tab === "menu" ? (
-        <>
+      <>
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-0 flex-1 sm:max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -411,8 +334,7 @@ export function AvailabilityBoard({
           </ul>
         </section>
       ))}
-        </>
-      ) : null}
+      </>
     </div>
   );
 }
