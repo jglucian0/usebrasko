@@ -1,6 +1,8 @@
 import type { AdminOrderView } from "@/infra/db/admin-orders";
 
-import { EscPos, type Codepage } from "./escpos";
+import { orderCodePayload } from "@/core/courier/status";
+
+import { EscPos,type Codepage } from "./escpos";
 import {
   chargeMethodLabel,
   formatCep,
@@ -153,6 +155,11 @@ export function buildTicketEscPos(order: AdminOrderView, options: TicketEscPosOp
     if (order.changeForCents) {
       for (const l of wrap(`Troco para ${formatCents(order.changeForCents)}${change ? ` | Levar ${formatCents(change)}` : ""}`, cols)) p.line(l);
     } else p.line("Sem troco");
+  }
+  if (isDelivery) {
+    // QR e código curto: o entregador "bipa" a comanda no app para assumir a entrega.
+    p.feed(1).align("center").qr(orderCodePayload(order.orderNumber), options.paperWidth === 58 ? 5 : 6);
+    p.bold(true).line(`COD. ENTREGADOR: ${order.orderNumber}`).bold(false);
   }
   p.bold(false).feed(1).line("Obrigado pela preferência!");
 

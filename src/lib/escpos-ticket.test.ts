@@ -11,6 +11,7 @@ function printableLines(bytes: Uint8Array): string[] {
   for (let i = 0; i < bytes.length; i++) {
     const b = bytes[i];
     if (b === 0x1b) i += bytes[i + 1] === 0x40 ? 1 : 2; // ESC @ | ESC t/a/E n
+    else if (b === 0x1d && bytes[i + 1] === 0x28) i += 4 + (bytes[i + 3] | (bytes[i + 4] << 8)) - 1; // GS ( k pL pH ...: QR (comando + dados)
     else if (b === 0x1d) i += bytes[i + 1] === 0x56 ? 3 : 2; // GS V B 0 | GS ! / B n
     else if (b === 0x0a) {
       lines.push(current);
@@ -94,6 +95,16 @@ describe("buildTicketEscPos", () => {
     expect(text.indexOf("CONTING")).toBeGreaterThan(-1);
     expect(text.indexOf("CONTING")).toBeLessThan(text.indexOf("PEDIDO #"));
   });
+  it("entrega leva QR nativo com o código da comanda e o código curto em texto", () => {
+    const order = { ...sampleOrderForPrint(), deliveryType: "DELIVERY" as const };
+    const bytes = buildTicketEscPos(order, { ...base, paperWidth: 80 });
+    const text = Buffer.from(bytes).toString("latin1");
+    expect(text).toContain(`PB:${order.orderNumber}`);
+    expect(text).toContain(`COD. ENTREGADOR: ${order.orderNumber}`);
+    const pickup = Buffer.from(buildTicketEscPos({ ...order, deliveryType: "PICKUP" }, { ...base, paperWidth: 80 })).toString("latin1");
+    expect(pickup).not.toContain("COD. ENTREGADOR");
+  });
+
 
   it("nenhuma linha de texto passa da largura do papel", () => {
     for (const width of [58, 80] as const) {

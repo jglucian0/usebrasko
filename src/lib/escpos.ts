@@ -90,6 +90,18 @@ export class EscPos {
     return this;
   }
 
+  /** QR Code nativo (modelo 2, correção M). `moduleSize` 1–16 pontos por módulo. */
+  qr(data: string, moduleSize = 6): this {
+    const bytes = Array.from(Buffer.from(data, "utf8"));
+    const len = bytes.length + 3;
+    this.out.push(0x1d, 0x28, 0x6b, 4, 0, 49, 65, 50, 0);
+    this.out.push(0x1d, 0x28, 0x6b, 3, 0, 49, 67, Math.min(16, Math.max(1, moduleSize)));
+    this.out.push(0x1d, 0x28, 0x6b, 3, 0, 49, 69, 49);
+    this.out.push(0x1d, 0x28, 0x6b, len & 0xff, len >> 8, 49, 80, 48, ...bytes);
+    this.out.push(0x1d, 0x28, 0x6b, 3, 0, 49, 81, 48);
+    return this;
+  }
+
   /** Avança o papel e corta (corte parcial). */
   cut(): this {
     this.feed(4);

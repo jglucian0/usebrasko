@@ -4,7 +4,9 @@ import { Printer, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { TicketQr } from "@/components/admin/ticket-qr";
 import { Button } from "@/components/ui/button";
+import { orderCodePayload } from "@/core/courier/status";
 import type { PaymentMethod } from "@/core/schemas/common";
 import type { AdminOrderView } from "@/infra/db/admin-orders";
 import {
@@ -87,6 +89,7 @@ export function OrderTicketPaper({
         <p className="mt-1 inline-block border-2 border-black px-2 text-base font-extrabold">
           {isDelivery ? "ENTREGA" : "RETIRADA"}
         </p>
+        {isDelivery ? <TicketQr value={orderCodePayload(order.orderNumber)} label={`COD. ENTREGADOR: ${order.orderNumber}`} /> : null}
       </header>
 
       <section className="border-b border-dashed border-black py-2">
