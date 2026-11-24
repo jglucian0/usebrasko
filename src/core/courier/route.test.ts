@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { estimateRoute, orderStopsNearestFirst, type Stop } from "./route";
+import { approxDistanceFromStoreKm, estimateRoute, moveStop, orderStopsNearestFirst, stopBadge, type Stop } from "./route";
 
 const store = { lat: -23.4139, lon: -51.9378 };
 const stop = (id: string, lat: number | null, lon: number | null): Stop => ({ id, lat, lon });
@@ -48,5 +48,32 @@ describe("estimateRoute", () => {
   it("trecho sem coordenada fica sem estimativa", () => {
     const legs = estimateRoute(store, [stop("a", null, null)]);
     expect(legs[0]).toMatchObject({ id: "a", distanceKm: null, etaMinutes: null });
+  });
+});
+
+describe("moveStop", () => {
+  it("sobe e desce uma posição", () => {
+    expect(moveStop(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"]);
+    expect(moveStop(["a", "b", "c"], "b", 1)).toEqual(["a", "c", "b"]);
+  });
+  it("nos limites ou id desconhecido mantém a ordem, sem alterar a entrada", () => {
+    const input = ["a", "b"];
+    expect(moveStop(input, "a", -1)).toEqual(["a", "b"]);
+    expect(moveStop(input, "b", 1)).toEqual(["a", "b"]);
+    expect(moveStop(input, "zz", 1)).toEqual(["a", "b"]);
+    expect(input).toEqual(["a", "b"]);
+  });
+});
+
+describe("stopBadge e distância da loja", () => {
+  it("rotula a parada", () => {
+    expect(stopBadge(1)).toBe("1ª PARADA");
+    expect(stopBadge(3)).toBe("3ª PARADA");
+  });
+  it("distância aproximada, null sem coordenada", () => {
+    const km = approxDistanceFromStoreKm(store, -23.4239, -51.9378)!;
+    expect(km).toBeGreaterThan(1);
+    expect(km).toBeLessThan(1.6);
+    expect(approxDistanceFromStoreKm(store, null, null)).toBeNull();
   });
 });

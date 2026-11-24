@@ -1,9 +1,9 @@
 "use client";
 
-import { Bell, BellOff, BellRing } from "lucide-react";
+import { Bell, BellOff, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-import { removeCourierPush, saveCourierPush, testCourierPush } from "@/actions/courier";
+import { saveCourierPush } from "@/actions/courier";
 
 type PushState = "checking" | "unsupported" | "denied" | "off" | "on";
 
@@ -15,6 +15,8 @@ function keyToBytes(base64Url: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+const DISMISS_KEY = "courier-push-dismissed";
+
 const supported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 /**
@@ -25,6 +27,24 @@ export function CourierPushToggle({ publicKey }: { publicKey: string }) {
   const [state, setState] = useState<PushState>("checking");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    try {
+      setDismissed(window.localStorage.getItem(DISMISS_KEY) === "1");
+    } catch {
+      /* sem armazenamento: o aviso volta a cada abertura */
+    }
+  }, []);
+
+  function dismiss() {
+    setDismissed(true);
+    try {
+      window.localStorage.setItem(DISMISS_KEY, "1");
+    } catch {
+      /* ignora */
+    }
+  }
 
   /**
    * Registra o service worker e espera ele ficar ativo. Não usa navigator.serviceWorker.ready: a página é /entregador
@@ -88,71 +108,27 @@ export function CourierPushToggle({ publicKey }: { publicKey: string }) {
     }
   }
 
-  async function sendTest() {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const r = await testCourierPush();
-      setMessage(r.ok ? r.data.message : r.error);
-    } catch {
-      setMessage("Sem conexão. Tente de novo.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function disable() {
-    setBusy(true);
-    try {
-      const reg = await navigator.serviceWorker.getRegistration("/entregador/");
-      const sub = (await reg?.pushManager.getSubscription()) ?? null;
-      if (sub) {
-        await removeCourierPush({ endpoint: sub.endpoint }).catch(() => undefined);
-        await sub.unsubscribe();
-      }
-      setState("off");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (state === "checking") return null;
-  if (state === "unsupported")
-    return (
-      <p className="flex items-start gap-2 rounded-xl border border-white/15 bg-white/5 p-3 text-xs text-white/70">
-        <BellOff className="mt-0.5 h-4 w-4 shrink-0" /> Avisos com o app fechado não funcionam neste navegador. No iPhone, toque em Compartilhar → Adicionar à Tela de Início e abra o app instalado.
-      </p>
-    );
+  /* Já autorizado (ou sem suporte): nada a mostrar, o aviso só ocupa espaço. */
+  if (state === "checking" || state === "unsupported" || state === "on" || dismissed) return null;
   if (state === "denied")
     return (
       <p className="flex items-start gap-2 rounded-xl border border-amber-400/50 bg-amber-400/10 p-3 text-xs font-semibold text-amber-100">
         <BellOff className="mt-0.5 h-4 w-4 shrink-0" /> As notificações estão bloqueadas. Libere nas configurações do celular (ou do navegador) para receber aviso de entrega nova.
+        <button type="button" onClick={dismiss} aria-label="Dispensar" className="-m-2 ml-auto p-2">
+          <X className="h-4 w-4" />
+        </button>
       </p>
-    );
-  if (state === "on")
-    return (
-      <div className="space-y-1.5 rounded-xl bg-white/5 px-3 py-2.5 text-xs text-white/70">
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-2 font-semibold text-emerald-300">
-            <BellRing className="h-4 w-4" /> Avisos de entrega ativos
-          </span>
-          <span className="flex gap-3">
-            <button type="button" onClick={sendTest} disabled={busy} className="underline disabled:opacity-50">
-              Testar
-            </button>
-            <button type="button" onClick={disable} disabled={busy} className="underline disabled:opacity-50">
-              Desativar
-            </button>
-          </span>
-        </div>
-        {message ? <p className="font-semibold text-white/80">{message}</p> : null}
-      </div>
     );
   return (
     <div className="space-y-1.5">
-      <button type="button" onClick={enable} disabled={busy} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-amber-400 bg-amber-400/10 text-sm font-bold text-amber-100 disabled:opacity-50">
-        <Bell className="h-4 w-4" /> Ativar avisos de entrega nova
-      </button>
+      <div className="flex items-stretch gap-1.5">
+        <button type="button" onClick={enable} disabled={busy} className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-amber-400 bg-amber-400/10 text-sm font-bold text-amber-100 disabled:opacity-50">
+          <Bell className="h-4 w-4" /> Ativar avisos de entrega nova
+        </button>
+        <button type="button" onClick={dismiss} aria-label="Dispensar" className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
       {message ? <p className="text-xs font-semibold text-red-200">{message}</p> : null}
     </div>
   );

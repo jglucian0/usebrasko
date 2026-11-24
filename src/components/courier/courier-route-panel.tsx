@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronDown, Map as MapIcon, Route } from "lucide-react";
+import { ChevronDown, Map as MapIcon, Route } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 
@@ -52,7 +52,7 @@ function MapDropdown({ pins, origin }: { pins: { id: string; n: number; lat: num
   );
 }
 
-export function RoutePanel({ stops, origin, onMove }: { stops: CourierOrderView[]; origin: Origin; onMove: (id: string, dir: -1 | 1) => void }) {
+export function RoutePanel({ stops, origin }: { stops: CourierOrderView[]; origin: Origin }) {
   const legs = useMemo(() => estimateRoute(origin, stops.map((o) => ({ id: o.id, lat: o.lat, lon: o.lon }))), [origin, stops]);
   // Parada sem coordenada entra no link com o endereço escrito (o Google resolve), na mesma posição da rota.
   const mapsUrl = useMemo(() => {
@@ -76,6 +76,13 @@ export function RoutePanel({ stops, origin, onMove }: { stops: CourierOrderView[
         </p>
         <span className="text-xs font-semibold text-white/70">≈ {total.toFixed(1).replace(".", ",")} km</span>
       </header>
+      {mapsUrl ? (
+        <a href={mapsUrl} target="_blank" rel="noreferrer" className="flex h-14 items-center justify-center gap-2 rounded-xl bg-sky-500 text-base font-extrabold text-white">
+          <Route className="h-5 w-5" /> Traçar Rota Completa ({stops.length} paradas)
+        </a>
+      ) : (
+        <p className="text-xs text-white/60">Alguma parada está sem endereço: use o botão de rota de cada entrega.</p>
+      )}
       <MapDropdown pins={pins} origin={origin} />
       {pins.length < stops.length ? (
         <p className="rounded-lg bg-amber-400/10 p-2 text-xs font-semibold text-amber-100">
@@ -96,23 +103,10 @@ export function RoutePanel({ stops, origin, onMove }: { stops: CourierOrderView[
                   {leg.distanceKm !== null ? `${leg.distanceKm.toFixed(1).replace(".", ",")} km • ~${leg.etaMinutes} min (chega em ~${leg.cumulativeMinutes} min)` : "sem pino no mapa: siga o endereço (fica no fim da ordem automática)"}
                 </p>
               </div>
-              <button type="button" disabled={i === 0} onClick={() => onMove(o.id, -1)} aria-label="Subir parada" className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 disabled:opacity-30">
-                <ArrowUp className="h-4 w-4" />
-              </button>
-              <button type="button" disabled={i === stops.length - 1} onClick={() => onMove(o.id, 1)} aria-label="Descer parada" className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 disabled:opacity-30">
-                <ArrowDown className="h-4 w-4" />
-              </button>
             </li>
           );
         })}
       </ol>
-      {mapsUrl ? (
-        <a href={mapsUrl} target="_blank" rel="noreferrer" className="flex h-12 items-center justify-center gap-2 rounded-xl bg-sky-500 text-sm font-bold text-white">
-          <Route className="h-4 w-4" /> Abrir rota completa no Google Maps
-        </a>
-      ) : (
-        <p className="text-xs text-white/60">Alguma parada está sem endereço: use o botão de rota de cada entrega.</p>
-      )}
     </section>
   );
 }

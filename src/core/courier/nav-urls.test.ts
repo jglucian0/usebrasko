@@ -57,3 +57,13 @@ describe("wazeStopUrl", () => {
     expect(wazeStopUrl(null, null)).toBeNull();
   });
 });
+
+describe("rota completa com X paradas (aba Minhas)", () => {
+  it("loja como origem, paradas intermediárias ordenadas e última como destino", () => {
+    const ordered = [p(-23.1, -51.1), p(-23.2, -51.2), p(-23.3, -51.3), p(-23.4, -51.4)];
+    const url = new URL(googleMapsRouteUrl(store, ordered)!);
+    expect(url.searchParams.get("origin")).toBe("-23.4139,-51.9378");
+    expect(url.searchParams.get("waypoints")!.split("|")).toEqual(["-23.1,-51.1", "-23.2,-51.2", "-23.3,-51.3"]);
+    expect(url.searchParams.get("destination")).toBe("-23.4,-51.4");
+  });
+});

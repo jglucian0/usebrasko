@@ -5,7 +5,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { DeliveryRulesForm } from "@/components/admin/delivery-rules-form";
 import { requireOwner } from "@/infra/auth/admin-guard";
 
-export const metadata: Metadata = { title: "Entregas | Admin", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Áreas e Frete | Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function AdminDeliveryPage() {

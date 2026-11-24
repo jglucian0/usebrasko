@@ -32,6 +32,25 @@ export function orderStopsNearestFirst<T extends Stop>(origin: Origin, stops: re
   return [...result, ...without];
 }
 
+/** Move a parada `id` uma posição para cima (-1) ou para baixo (1). Devolve nova lista; fora dos limites, a mesma ordem. */
+export function moveStop(ids: readonly string[], id: string, dir: -1 | 1): string[] {
+  const next = [...ids];
+  const i = next.indexOf(id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= next.length) return next;
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+/** "1ª PARADA", "2ª PARADA"... */
+export const stopBadge = (position: number) => `${position}ª PARADA`;
+
+/** Distância aproximada da loja até o ponto (linha reta com fator urbano), em km com 1 casa; null sem coordenada. */
+export function approxDistanceFromStoreKm(origin: Origin, lat: number | null, lon: number | null): number | null {
+  if (lat === null || lon === null) return null;
+  return Math.round(haversineKm(origin.lat, origin.lon, lat, lon) * URBAN_FACTOR * 10) / 10;
+}
+
 export type RouteLeg = {
   id: string;
   distanceKm: number | null;

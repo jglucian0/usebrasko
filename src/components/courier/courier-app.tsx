@@ -1,18 +1,22 @@
 "use client";
 
-import { AlertTriangle, Banknote, Bike, CheckCircle2, ChevronDown, CreditCard, LogOut, MapPin, MessageCircle, Moon, Navigation, Phone, RefreshCw, ScanLine, Sun, WifiOff } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Banknote, Bike, CheckCircle2, ChevronDown, Copy, CreditCard, LogOut, MapPin, MessageCircle, Navigation, Phone, RefreshCw, ScanLine, ScreenShare, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 
 import { claimDelivery, claimDeliveryByCode, completeDelivery, logoutCourier, releaseDelivery, reportDeliveryIssue, setCourierShift } from "@/actions/courier";
+import { detectBagAlerts } from "@/core/courier/bag";
 import { DELIVERY_ISSUE_LABELS, DELIVERY_ISSUE_REASONS, type DeliveryIssueReason } from "@/core/courier/issues";
+import { approxDistanceFromStoreKm, moveStop, stopBadge } from "@/core/courier/route";
 import type { CourierBoard } from "@/infra/db/courier-orders";
 import type { CourierOrderView } from "@/lib/courier-order";
 import { cn, formatCents, formatPhone, whatsappLink } from "@/lib/utils";
 
+import { ConfirmSheet } from "./confirm-sheet";
 import { CourierScan } from "./courier-scan";
 import { RoutePanel, sortStops } from "./courier-route-panel";
 import { CourierPushToggle } from "./courier-push-toggle";
 import { CourierSettlementTab } from "./courier-settlement-tab";
+import { SwipeToConfirm } from "./swipe-to-confirm";
 
 const POLL_MS = 6_000;
 /** Loja fechada (o servidor respondeu "fora do expediente"): consulta bem mais espaçada, só para perceber a abertura. */
@@ -83,6 +87,9 @@ function DeliveryCard({
   now,
   pending,
   stop,
+  stopCount,
+  origin,
+  onMove,
   onClaim,
   onRelease,
   onComplete,
@@ -93,27 +100,55 @@ function DeliveryCard({
   pending: boolean;
   /** Posição na rota da saída (só nas entregas dele quando há 2 ou mais). */
   stop: number | null;
+  stopCount: number;
+  origin: { lat: number; lon: number };
+  onMove: (dir: -1 | 1) => void;
   onClaim: () => void;
   onRelease: () => void;
   onComplete: () => void;
   onIssue: (reason: DeliveryIssueReason) => void;
 }) {
-  const [confirm, setConfirm] = useState<"complete" | "release" | "issue" | null>(null);
+  const [confirm, setConfirm] = useState<"release" | "issue" | null>(null);
+  const [copied, setCopied] = useState(false);
   const [showItems, setShowItems] = useState(false);
   const a = order.address;
   const waiting = minutesSince(order.readySince, now);
+  const bag = detectBagAlerts(order.items, order.obs);
+  const distanceKm = approxDistanceFromStoreKm(origin, order.lat, order.lon);
+  const fullAddress = a ? [a.line, a.neighborhood, a.complement, a.reference ? "Ref.: " + a.reference : null].filter(Boolean).join(" - ") : "";
+
+  function copyAddress() {
+    void navigator.clipboard?.writeText(fullAddress).then(
+      () => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1800);
+      },
+      () => undefined,
+    );
+  }
 
   return (
     <article className={cn("space-y-3 rounded-2xl border p-4", order.mine ? "border-amber-400/60 bg-white/[0.07]" : "border-white/10 bg-white/[0.04]")}>
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="flex items-center gap-2 text-xl font-black">
-            {stop ? <span className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-400 text-base text-[#071329]">{stop}</span> : null}
             Pedido #{order.orderNumber}
           </p>
-          {a?.neighborhood ? <p className="text-sm font-semibold text-amber-300">{a.neighborhood}</p> : null}
+          {stop ? <span className="mt-1 inline-block rounded-full bg-sky-400 px-2.5 py-0.5 text-xs font-black text-[#071329]">{stopBadge(stop)}</span> : null}
         </div>
-        <span className="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/70">{waiting < 1 ? "agora" : `há ${waiting} min`}</span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="rounded-full bg-white/10 px-2.5 py-1 text-xs font-semibold text-white/70">{waiting < 1 ? "agora" : `há ${waiting} min`}</span>
+          {stop ? (
+            <>
+              <button type="button" disabled={stop === 1} onClick={() => onMove(-1)} aria-label="Subir parada" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 disabled:opacity-30">
+                <ArrowUp className="h-4 w-4" />
+              </button>
+              <button type="button" disabled={stop === stopCount} onClick={() => onMove(1)} aria-label="Descer parada" className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10 disabled:opacity-30">
+                <ArrowDown className="h-4 w-4" />
+              </button>
+            </>
+          ) : null}
+        </div>
       </header>
 
       {order.issue && !order.mine ? (
@@ -126,10 +161,21 @@ function DeliveryCard({
         <div className="space-y-0.5">
           <p className="flex items-start gap-2 text-base font-bold">
             <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{a.line}</span>
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{a.line}</span>
+            {order.mine ? (
+              <button type="button" onClick={copyAddress} aria-label="Copiar endereço" className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-white/10 px-2 text-xs font-bold">
+                <Copy className="h-3.5 w-3.5" /> {copied ? "Copiado" : "Copiar"}
+              </button>
+            ) : null}
           </p>
-          {a.complement ? <p className="pl-7 text-sm font-semibold text-white/90">Compl.: {a.complement}</p> : null}
-          {a.reference ? <p className="pl-7 text-sm font-semibold text-white/90">Ref.: {a.reference}</p> : null}
+          {a.neighborhood ? (
+            <p className="pl-7 text-lg font-black text-amber-300">
+              {a.neighborhood}
+              {!order.mine && distanceKm !== null ? <span className="ml-2 text-sm font-bold text-white/70">~{distanceKm.toFixed(1).replace(".", ",")} km da loja</span> : null}
+            </p>
+          ) : null}
+          {order.mine && a.complement ? <p className="pl-7 text-sm font-semibold text-white/90">Compl.: {a.complement}</p> : null}
+          {order.mine && a.reference ? <p className="pl-7 text-sm font-semibold text-white/90">Ref.: {a.reference}</p> : null}
         </div>
       ) : null}
 
@@ -138,6 +184,8 @@ function DeliveryCard({
           <p className="text-sm text-white/80">
             <span className="font-bold text-white">{order.customerName}</span> • {formatPhone(order.customerPhone)}
           </p>
+
+          <PaymentBox order={order} />
 
           <div className="grid grid-cols-2 gap-2">
             {order.mapsUrl ? (
@@ -163,10 +211,9 @@ function DeliveryCard({
             </a>
           </div>
 
-          <PaymentBox order={order} />
-
           {order.obs ? <p className="rounded-xl bg-white/10 p-3 text-sm font-semibold">Obs do cliente: {order.obs}</p> : null}
 
+          {bag.label ? <p className="rounded-xl border border-amber-400/60 bg-amber-400/15 px-3 py-2 text-sm font-extrabold text-amber-100">{bag.label}</p> : null}
           <button type="button" onClick={() => setShowItems((v) => !v)} className="flex w-full items-center justify-between rounded-xl bg-white/5 px-3 py-2.5 text-sm font-semibold">
             Conferir a sacola ({order.items.reduce((s, i) => s + i.quantity, 0)} itens)
             <ChevronDown className={cn("h-4 w-4 transition", showItems && "rotate-180")} />
@@ -188,36 +235,56 @@ function DeliveryCard({
             </ul>
           ) : null}
 
-          {confirm === "complete" ? (
-            <div className="space-y-2 rounded-xl border border-emerald-400/50 bg-emerald-500/10 p-3">
-              <p className="text-sm font-bold">Confirmar que entregou o pedido #{order.orderNumber}{order.payment.paidOnline ? "" : ` e recebeu ${formatCents(order.payment.collectCents)}`}?</p>
+          <SwipeToConfirm
+            label={order.payment.paidOnline ? "Deslize para confirmar entrega" : `Deslize: entreguei e recebi ${formatCents(order.payment.collectCents)}`}
+            disabled={pending}
+            onConfirm={onComplete}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setConfirm("release")} className={cn(btn, "h-11 bg-white/10 text-white/80")}>
+              Devolver
+            </button>
+            <button type="button" onClick={() => setConfirm("issue")} className={cn(btn, "h-11 bg-red-500/20 text-red-200")}>
+              <AlertTriangle className="h-4 w-4" /> Não consegui entregar
+            </button>
+          </div>
+
+          {confirm === "release" ? (
+            <ConfirmSheet title="Devolver esta entrega à fila?" onClose={() => setConfirm(null)}>
+              <p className="text-sm text-white/70">Outro entregador poderá pegar o pedido #{order.orderNumber}.</p>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" disabled={pending} onClick={onComplete} className={cn(btn, "bg-emerald-500 text-[#052e16]")}>
-                  Sim, entreguei
-                </button>
                 <button type="button" onClick={() => setConfirm(null)} className={cn(btn, "bg-white/10")}>
                   Voltar
                 </button>
-              </div>
-            </div>
-          ) : confirm === "release" ? (
-            <div className="space-y-2 rounded-xl border border-red-400/50 bg-red-500/10 p-3">
-              <p className="text-sm font-bold">Devolver esta entrega à fila? Outro entregador poderá pegar.</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" disabled={pending} onClick={onRelease} className={cn(btn, "bg-red-500 text-white")}>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    setConfirm(null);
+                    onRelease();
+                  }}
+                  className={cn(btn, "bg-red-500 text-white")}
+                >
                   Devolver
                 </button>
-                <button type="button" onClick={() => setConfirm(null)} className={cn(btn, "bg-white/10")}>
-                  Voltar
-                </button>
               </div>
-            </div>
-          ) : confirm === "issue" ? (
-            <div className="space-y-2 rounded-xl border border-red-400/50 bg-red-500/10 p-3">
-              <p className="text-sm font-bold">O que aconteceu? A loja será avisada e a entrega volta à fila.</p>
+            </ConfirmSheet>
+          ) : null}
+          {confirm === "issue" ? (
+            <ConfirmSheet title="O que aconteceu?" onClose={() => setConfirm(null)}>
+              <p className="text-sm text-white/70">A loja será avisada e a entrega volta à fila.</p>
               <div className="grid gap-2">
                 {DELIVERY_ISSUE_REASONS.map((reason) => (
-                  <button key={reason} type="button" disabled={pending} onClick={() => onIssue(reason)} className={cn(btn, "justify-start bg-red-500/80 text-white")}>
+                  <button
+                    key={reason}
+                    type="button"
+                    disabled={pending}
+                    onClick={() => {
+                      setConfirm(null);
+                      onIssue(reason);
+                    }}
+                    className={cn(btn, "justify-start bg-red-500/80 text-white")}
+                  >
                     {DELIVERY_ISSUE_LABELS[reason]}
                   </button>
                 ))}
@@ -225,22 +292,8 @@ function DeliveryCard({
                   Voltar
                 </button>
               </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <div className="grid grid-cols-[1fr_auto] gap-2">
-                <button type="button" onClick={() => setConfirm("complete")} className={cn(btn, "h-14 bg-emerald-500 text-base text-[#052e16]")}>
-                  <CheckCircle2 className="h-5 w-5" /> Entreguei
-                </button>
-                <button type="button" onClick={() => setConfirm("release")} className={cn(btn, "h-14 bg-white/10 text-white/80")}>
-                  Devolver
-                </button>
-              </div>
-              <button type="button" onClick={() => setConfirm("issue")} className={cn(btn, "w-full bg-red-500/20 text-red-200")}>
-                <AlertTriangle className="h-4 w-4" /> Não consegui entregar
-              </button>
-            </div>
-          )}
+            </ConfirmSheet>
+          ) : null}
         </>
       ) : (
         <>
@@ -272,6 +325,7 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
   const [error, setError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
+  const [wakeActive, setWakeActive] = useState(false);
   const [manualOrder, setManualOrder] = useState<string[] | null>(null);
   const [isPending, startTransition] = useTransition();
   const signatureRef = useRef(initial.signature);
@@ -352,7 +406,11 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
     let cancelled = false;
     const acquire = async () => {
       try {
-        if (document.visibilityState === "visible" && !cancelled) lock = await navigator.wakeLock.request("screen");
+        if (document.visibilityState === "visible" && !cancelled) {
+          lock = await navigator.wakeLock.request("screen");
+          lock.addEventListener("release", () => !cancelled && setWakeActive(false));
+          setWakeActive(true);
+        }
       } catch {
         /* sem permissão: segue sem */
       }
@@ -361,6 +419,7 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
     document.addEventListener("visibilitychange", acquire);
     return () => {
       cancelled = true;
+      setWakeActive(false);
       document.removeEventListener("visibilitychange", acquire);
       void lock?.release().catch(() => undefined);
     };
@@ -405,63 +464,70 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
   }
 
   function move(id: string, dir: -1 | 1) {
-    const ids = stops.map((o) => o.id);
-    const i = ids.indexOf(id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-    setManualOrder(ids);
+    setManualOrder(moveStop(stops.map((o) => o.id), id, dir));
   }
 
   const list = tab === "mine" ? stops : available;
 
   return (
-    <main className="mx-auto max-w-md space-y-4 px-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)] pt-[calc(env(safe-area-inset-top)+1.75rem)]" onPointerDown={unlockAudio}>
-      <header className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-lg font-extrabold">Olá, {name.split(" ")[0]}!</p>
-          <p className="text-xs text-white/60">
+    <main className="mx-auto max-w-md space-y-3 px-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)]" onPointerDown={unlockAudio}>
+      <header className="sticky top-0 z-30 -mx-4 flex items-center gap-2 border-b border-white/10 bg-[#071329]/95 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] backdrop-blur">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-extrabold">Olá, {name.split(" ")[0]}!</p>
+          <p className="flex items-center gap-1.5 text-[11px] text-white/60">
             Hoje: {board.deliveredToday} {board.deliveredToday === 1 ? "entrega" : "entregas"}
+            {wakeActive ? (
+              <span title="Tela mantida acesa" className="flex items-center gap-0.5 text-emerald-300">
+                <ScreenShare className="h-3 w-3" /> tela ativa
+              </span>
+            ) : null}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => void refresh(true)} disabled={!shift} aria-label="Atualizar" className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 disabled:opacity-40">
-            <RefreshCw className="h-5 w-5" />
-          </button>
-          <form action={logoutCourier}>
-            <button type="submit" aria-label="Sair" className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10">
-              <LogOut className="h-5 w-5" />
-            </button>
-          </form>
-        </div>
-      </header>
-
-      <button
-        type="button"
-        role="switch"
-        aria-checked={shift}
-        disabled={isPending}
-        onClick={toggleShift}
-        className={cn(
-          "flex h-16 w-full items-center justify-between rounded-2xl border-2 px-5 text-left transition active:scale-[0.99] disabled:opacity-60",
-          shift ? "border-emerald-400 bg-emerald-500/15" : "border-white/20 bg-white/5",
-        )}
-      >
-        <span className="flex items-center gap-3">
-          {shift ? <Sun className="h-6 w-6 text-emerald-300" /> : <Moon className="h-6 w-6 text-white/60" />}
-          <span>
-            <span className="block text-lg font-black">{shift ? "ONLINE" : "OFFLINE"}</span>
-            <span className="block text-xs text-white/60">{shift ? "Recebendo entregas" : "Toque para começar o turno"}</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={shift}
+          aria-label={shift ? "Online. Toque para ficar offline" : "Offline. Toque para ficar online"}
+          disabled={isPending}
+          onClick={toggleShift}
+          className={cn(
+            "flex h-10 items-center gap-2 rounded-full border-2 pl-3 pr-1.5 text-xs font-black transition active:scale-[0.98] disabled:opacity-60",
+            shift ? "border-emerald-400 bg-emerald-500/15 text-emerald-200" : "border-white/20 bg-white/5 text-white/70",
+          )}
+        >
+          {shift ? "ONLINE" : "OFFLINE"}
+          <span className={cn("relative h-6 w-10 rounded-full transition", shift ? "bg-emerald-500" : "bg-white/20")}>
+            <span className={cn("absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all", shift ? "left-[1.1rem]" : "left-0.5")} />
           </span>
-        </span>
-        <span className={cn("relative h-8 w-14 rounded-full transition", shift ? "bg-emerald-500" : "bg-white/20")}>
-          <span className={cn("absolute top-1 h-6 w-6 rounded-full bg-white transition-all", shift ? "left-7" : "left-1")} />
-        </span>
-      </button>
+        </button>
+        {mineOrders.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => {
+              unlockAudio();
+              setScanError(null);
+              setScanning(true);
+            }}
+            disabled={!shift}
+            aria-label="Bipar comanda"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F59E0B] text-[#0A2540] disabled:opacity-40"
+          >
+            <ScanLine className="h-5 w-5" />
+          </button>
+        ) : null}
+        <button type="button" onClick={() => void refresh(true)} disabled={!shift} aria-label="Atualizar" className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 disabled:opacity-40">
+          <RefreshCw className="h-4 w-4" />
+        </button>
+        <form action={logoutCourier}>
+          <button type="submit" aria-label="Sair" className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
+            <LogOut className="h-4 w-4" />
+          </button>
+        </form>
+      </header>
 
       {pushKey ? <CourierPushToggle publicKey={pushKey} /> : null}
 
-      {shift && storeClosed ?<p className="rounded-xl border border-white/15 bg-white/5 p-3 text-sm font-semibold text-white/80">A loja está fora do expediente. Verifico de novo a cada minuto.</p> : null}
+      {shift && storeClosed && tab !== "settlement" ? <p className="rounded-xl border border-white/15 bg-white/5 p-3 text-sm font-semibold text-white/80">A loja está fora do expediente (atualização automática).</p> : null}
       {shift && !connected ? (
         <p className="flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-400/10 p-3 text-sm font-semibold text-amber-100">
           <WifiOff className="h-4 w-4" /> Sem conexão. As informações podem estar desatualizadas.
@@ -473,25 +539,27 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
         </p>
       ) : null}
 
-      <button
-        type="button"
-        onClick={() => {
-          unlockAudio();
-          setScanError(null);
-          setScanning(true);
-        }}
-        disabled={!shift}
-        className={cn(btn, "h-14 w-full bg-[#F59E0B] text-base text-[#0A2540]")}
-      >
-        <ScanLine className="h-5 w-5" /> Bipar comanda
-      </button>
+      {mineOrders.length === 0 && tab !== "settlement" ? (
+        <button
+          type="button"
+          onClick={() => {
+            unlockAudio();
+            setScanError(null);
+            setScanning(true);
+          }}
+          disabled={!shift}
+          className={cn(btn, "h-14 w-full bg-[#F59E0B] text-base text-[#0A2540]")}
+        >
+          <ScanLine className="h-5 w-5" /> Bipar comanda
+        </button>
+      ) : null}
 
       <div role="tablist" className="grid grid-cols-3 gap-1 rounded-xl bg-white/10 p-1">
         {(
           [
             { id: "mine", label: `Minhas (${mineOrders.length})` },
             { id: "available", label: `Livres (${available.length})` },
-            { id: "settlement", label: "Acerto" },
+            { id: "settlement", label: "Financeiro" },
           ] as const
         ).map((t) => (
           <button
@@ -513,7 +581,7 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
         <p className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-sm text-white/60">Você está OFFLINE. Fique ONLINE para ver e receber entregas.</p>
       ) : (
         <>
-          {tab === "mine" ? <RoutePanel stops={stops} origin={origin} onMove={move} /> : null}
+          {tab === "mine" ? <RoutePanel stops={stops} origin={origin} /> : null}
           {list.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-sm text-white/60">
               {tab === "mine" ? "Você não está com nenhuma entrega agora." : "Nenhuma entrega pronta para sair. Esta tela atualiza sozinha."}
@@ -526,6 +594,9 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
                 now={now}
                 pending={isPending}
                 stop={tab === "mine" && list.length > 1 ? index + 1 : null}
+                stopCount={list.length}
+                origin={origin}
+                onMove={(dir) => move(order.id, dir)}
                 onClaim={() => act(claimDelivery, { orderId: order.id }, () => setTab("mine"))}
                 onRelease={() => act(releaseDelivery, { orderId: order.id }, () => setTab("available"))}
                 onComplete={() => act(completeDelivery, { orderId: order.id })}

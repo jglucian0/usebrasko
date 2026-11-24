@@ -1,6 +1,7 @@
-import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 
-import { calculateSettlement, type Settlement } from "@/core/courier/settlement";
+import { calculateSettlement, type Settlement, type SettlementEntry } from "@/core/courier/settlement";
+import { groupSettlementBatches, type SettlementBatch } from "@/core/courier/settlement-history";
 import { db } from "@/infra/db";
 import { startOfStoreDay } from "@/infra/db/admin-orders";
 import { couriers, orders } from "@/infra/db/schema";
@@ -8,17 +9,33 @@ import { couriers, orders } from "@/infra/db/schema";
 const DAY_MS = 86_400_000;
 const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
-export type CourierDay = { day: string; settlement: Settlement; settled: boolean };
+export type CourierDay = { day: string; settlement: Settlement; settled: boolean; lines: SettlementEntry[] };
 export type CourierSettlementView = {
   today: Settlement;
   /** Últimos 7 dias (do mais recente), cada um com o status de acerto. */
   history: CourierDay[];
   /** O que ainda não foi acertado com a loja (qualquer data). */
   pending: Settlement;
+  /** Pedidos do pendente (extrato expansível). */
+  pendingLines: SettlementEntry[];
+  /** Entregas de hoje (acertadas ou não). */
+  todayLines: SettlementEntry[];
+  /** Quantas das pendentes são de dias anteriores a hoje. */
+  pendingBeforeToday: number;
 };
+
+const toLine = (r: { orderNumber: number; deliveryFeeCents: number; totalCents: number; paymentMethod: SettlementEntry["paymentMethod"]; updatedAt: Date; settledAt: Date | null }): SettlementEntry => ({
+  orderNumber: r.orderNumber,
+  feeCents: r.deliveryFeeCents,
+  totalCents: r.totalCents,
+  paymentMethod: r.paymentMethod,
+  at: r.updatedAt.toISOString(),
+  settled: r.settledAt !== null,
+});
 
 const deliveredCols = {
   id: orders.id,
+  orderNumber: orders.orderNumber,
   updatedAt: orders.updatedAt,
   totalCents: orders.totalCents,
   deliveryFeeCents: orders.deliveryFeeCents,
@@ -47,11 +64,16 @@ export async function loadCourierSettlement(tenantId: string, courierId: string)
     day,
     settlement: calculateSettlement(list),
     settled: list.every((r) => r.settledAt !== null),
+    lines: list.map(toLine),
   }));
+  const pendingRows = rows.filter((r) => r.settledAt === null);
   return {
     today: calculateSettlement(byDay.get(todayKey) ?? []),
     history,
-    pending: calculateSettlement(rows.filter((r) => r.settledAt === null)),
+    pending: calculateSettlement(pendingRows),
+    pendingLines: pendingRows.map(toLine),
+    todayLines: (byDay.get(todayKey) ?? []).map(toLine),
+    pendingBeforeToday: pendingRows.filter((r) => dayKey(r.updatedAt) !== todayKey).length,
   };
 }
 
@@ -108,4 +130,37 @@ export async function settleCourierOrders(tenantId: string, courierId: string): 
     .where(and(eq(orders.tenantId, tenantId), eq(orders.courierId, courierId), eq(orders.status, "DELIVERED"), isNull(orders.courierSettledAt)))
     .returning({ id: orders.id });
   return done.length;
+}
+
+/** Fechamentos já acertados dos últimos 60 dias (agrupados por entregador + instante do acerto). */
+export async function loadSettlementHistory(tenantId: string): Promise<SettlementBatch[]> {
+  const rows = await db
+    .select({
+      courierId: orders.courierId,
+      courierName: couriers.name,
+      settledAt: orders.courierSettledAt,
+      orderNumber: orders.orderNumber,
+      feeCents: orders.deliveryFeeCents,
+      totalCents: orders.totalCents,
+    })
+    .from(orders)
+    .innerJoin(couriers, eq(couriers.id, orders.courierId))
+    .where(
+      and(
+        eq(orders.tenantId, tenantId),
+        eq(orders.status, "DELIVERED"),
+        isNotNull(orders.courierSettledAt),
+        gte(orders.courierSettledAt, new Date(startOfStoreDay().getTime() - 60 * DAY_MS)),
+      ),
+    )
+    .orderBy(desc(orders.courierSettledAt))
+    .limit(1000);
+
+  return groupSettlementBatches(
+    rows.flatMap((r) =>
+      r.courierId && r.settledAt
+        ? [{ courierId: r.courierId, courierName: r.courierName, settledAt: r.settledAt, orderNumber: r.orderNumber, feeCents: r.feeCents, totalCents: r.totalCents }]
+        : [],
+    ),
+  );
 }

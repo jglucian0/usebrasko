@@ -8,7 +8,8 @@ import { getActiveAdminSession } from "@/infra/auth/active-session";
 import { isOperationalRole, type AdminSession } from "@/infra/auth/session";
 import { db } from "@/infra/db";
 import { loadAdminOrders } from "@/infra/db/admin-orders";
-import { loadAdminCourierSettlements, settleCourierOrders, type AdminCourierSettlement } from "@/infra/db/courier-settlement";
+import type { SettlementBatch } from "@/core/courier/settlement-history";
+import { loadAdminCourierSettlements, loadSettlementHistory, settleCourierOrders, type AdminCourierSettlement } from "@/infra/db/courier-settlement";
 import { couriers, orders } from "@/infra/db/schema";
 import { notifyCouriersNewDelivery } from "@/infra/push/courier-push";
 import { ticketNeighborhood } from "@/lib/order-ticket-format";
@@ -114,4 +115,9 @@ export async function settleCourier(input: unknown): Promise<ActionResult<{ coun
   const parsed = z.object({ courierId: z.string().uuid() }).safeParse(input);
   if (!parsed.success) return fromZod(parsed.error);
   return guard(true, async (session) => success({ count: await settleCourierOrders(session.tenantId, parsed.data.courierId) }));
+}
+
+/** Histórico de acertos já realizados (só dono; lido apenas quando a seção é expandida). */
+export async function getSettlementHistory(): Promise<ActionResult<SettlementBatch[]>> {
+  return guard(true, async (session) => success(await loadSettlementHistory(session.tenantId)));
 }

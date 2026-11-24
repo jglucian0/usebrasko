@@ -7,6 +7,8 @@ import { useState, useTransition } from "react";
 import { assignOrdersToCourier, settleCourier, type DispatchData } from "@/actions/dispatch-admin";
 import { cn, formatCents } from "@/lib/utils";
 
+import { SettlementHistory } from "./settlement-history";
+
 /**
  * Despacho: marca 1 ou mais entregas prontas, escolhe o entregador e atribui (a saída em lote). Abaixo, o acerto de cada
  * entregador (taxas, dinheiro a devolver ao caixa, maquininha) com o botão "Marcar como acertado" (só o dono).
@@ -149,6 +151,8 @@ export function DispatchBoard({ data, isOwner }: { data: DispatchData; isOwner: 
           </div>
         </section>
       ) : null}
+
+      {isOwner ? <SettlementHistory /> : null}
     </div>
   );
 }
