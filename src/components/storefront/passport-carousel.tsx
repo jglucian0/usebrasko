@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { scrollToElement } from "@/lib/smooth-scroll";
 
 import { ApprovedStamp, CircleStamp } from "./brand-marks";
+import { cardImageLoading } from "./card-image-priority";
 import { PASSPORT_SELECT_EVENT, type Destination } from "./destinations";
 import { useHeroSync } from "./hero-sync";
 import { ImageFrame } from "./image-placeholder";
@@ -64,8 +65,9 @@ const CARD_IMAGES: Record<string, string> = {
   gwangju: "/cards/gwangju-desktop-card.webp",
 };
 
-function PassportCard({ card, active }: { card: CarouselCard; active: boolean }) {
+function PassportCard({ card, active, slot }: { card: CarouselCard; active: boolean; slot: Slot }) {
   const { destination } = card;
+  const imageLoading = cardImageLoading(slot);
   const artwork = CARD_IMAGES[destination.id];
 
   if (artwork) {
@@ -76,7 +78,8 @@ function PassportCard({ card, active }: { card: CarouselCard; active: boolean })
         alt={`Cartão de embarque ${destination.cardTitle}: hambúrguer artesanal ${card.dish} do Passaporte Burguer`}
         width={509}
         height={801}
-        fetchPriority={active ? "high" : "auto"}
+        loading={imageLoading.loading}
+        fetchPriority={imageLoading.fetchPriority}
         decoding="async"
         draggable={false}
         className={cn(
@@ -246,7 +249,7 @@ export function PassportCarousel({ cards }: { cards: CarouselCard[] }) {
       >
         {/* Espaçador invisível: dá altura natural ao palco */}
         <div aria-hidden="true" className="invisible mx-auto w-[220px] max-md:h-[clamp(205px,32svh,280px)] max-md:w-[calc(clamp(205px,32svh,280px)*0.635)] sm:w-[235px] max-md:sm:w-[calc(clamp(205px,32svh,280px)*0.635)]">
-          <PassportCard card={cards[index]} active={false} />
+          <PassportCard card={cards[index]} active={false} slot={0} />
         </div>
 
         <div className="absolute inset-0 flex items-center justify-center">
@@ -286,7 +289,7 @@ export function PassportCarousel({ cards }: { cards: CarouselCard[] }) {
                   slot === 2 && "pointer-events-none",
                 )}
               >
-                <PassportCard card={card} active={isCenter} />
+                <PassportCard card={card} active={isCenter} slot={slot} />
               </div>
             );
           })}

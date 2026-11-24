@@ -71,10 +71,20 @@ export function Hero({
   return (
     <section className="relative isolate flex min-h-[calc(100svh-5rem)] flex-col max-md:min-h-0 overflow-hidden bg-[#071329]">
       {/* ----------------------------- Fundo ----------------------------- */}
-      <div
+      {/* <img> com srcset (e não CSS background): o preload scanner já descobre no HTML e o celular baixa ~18 KB em vez de 174 KB. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: "url(/backgorund-hero.min.webp)" }}
+        alt=""
+        src="/backgorund-hero-828.webp"
+        srcSet="/backgorund-hero-828.webp 828w, /backgorund-hero-1600.webp 1600w, /backgorund-hero.min.webp 2752w"
+        sizes="100vw"
+        width={2752}
+        height={1536}
+        fetchPriority="high"
+        decoding="async"
+        draggable={false}
+        className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover object-center"
       />
       {/* Escurece levemente e suaviza as bordas para manter o texto legível */}
       <div

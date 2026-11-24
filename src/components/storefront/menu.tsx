@@ -40,11 +40,14 @@ export function Menu({
   categories,
   storeOpen,
   showFeatured = false,
+  belowFold = false,
 }: {
   categories: CatalogCategory[];
   storeOpen: boolean;
   /** Seção "Mais pedidos": só na página /cardapio (a home já tem o hero). */
   showFeatured?: boolean;
+  /** Menu abaixo do hero (home): nenhuma foto do cardápio é o LCP, então nenhuma ganha prioridade alta. */
+  belowFold?: boolean;
 }) {
   const { lines } = useCart();
   const [selected, setSelected] = useState<CatalogProduct | null>(null);
@@ -457,7 +460,7 @@ export function Menu({
                   {products.map((product) => (
                     <ProductCard
                       key={product.id}
-                      priority={product.id === firstProductId || product.id === secondProductId}
+                      priority={!belowFold && (product.id === firstProductId || product.id === secondProductId)}
                       product={product}
                       destination={destinationsByProduct.get(product.id)?.[0] ?? null}
                       extraDestinations={destinationsByProduct.get(product.id)?.slice(1) ?? []}

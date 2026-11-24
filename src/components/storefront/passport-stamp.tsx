@@ -68,6 +68,8 @@ export function PassportStamp({
         src={src}
         alt={`Carimbo ${stamp.middle}`}
         draggable={false}
+        loading="lazy"
+        decoding="async"
         className={cn("select-none object-contain", className)}
         style={{ width: size, height: size }}
       />
