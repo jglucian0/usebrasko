@@ -29,14 +29,21 @@ export const ingredientUpdateSchema = z.object({
 export const recipeSchema = z.object({
   kind: z.enum(["PRODUCT", "ADDON"]),
   id: uuid,
+  /** Adicional copiado em vários produtos: todas as cópias iguais (a ficha é gravada em cada uma). */
+  memberIds: z.array(uuid).max(300).optional(),
   lines: z
     .array(
-      z.object({
-        ingredientId: uuid,
-        netQty: z.number().int().min(1, "A quantidade líquida deve ser maior que zero.").max(1_000_000),
-        /** 1,00 = sem perda; 1,25 = 20% de perda. */
-        wasteFactor: z.number().min(1, "O fator de correção não pode ser menor que 1,00.").max(10),
-      }),
+      z
+        .object({
+          /** Insumo OU produto-componente (combo usa a ficha do lanche): exatamente um dos dois. */
+          ingredientId: uuid.nullish(),
+          componentProductId: uuid.nullish(),
+          /** Insumo: quantidade líquida na unidade base. Produto: quantas unidades dele. */
+          netQty: z.number().int().min(1, "A quantidade deve ser maior que zero.").max(1_000_000),
+          /** 1,00 = sem perda; 1,25 = 20% de perda (não se aplica a produto: vale a ficha dele). */
+          wasteFactor: z.number().min(1, "O fator de correção não pode ser menor que 1,00.").max(10),
+        })
+        .refine((l) => !!l.ingredientId !== !!l.componentProductId, "Escolha um insumo ou um produto em cada linha."),
     )
     .max(60),
 });
@@ -67,3 +74,48 @@ export const nfeImportSchema = z.object({
 });
 
 export const nfePreviewSchema = z.object({ xml: z.string().min(1).max(2_000_000) });
+
+/** Aprovação de uma notinha de compra (conferência): uma linha por item lido. */
+export const receiptApproveSchema = z.object({
+  draftId: uuid,
+  lines: z
+    .array(
+      z.object({
+        index: z.number().int().min(0),
+        ignore: z.boolean(),
+        ingredientId: uuid.nullable(),
+        factor: z.number().positive().max(100_000_000).nullable(),
+        accountCode: z.enum(["3.01", "3.02", "5.06"]).nullable(),
+        newIngredient: z
+          .object({ name: z.string().trim().min(2).max(80), baseUnit: z.enum(BASE_UNITS), accountCode: z.enum(["3.01", "3.02"]) })
+          .nullable()
+          .optional(),
+        qty: z.number().positive().max(1_000_000),
+        unit: z.string().trim().min(1).max(12),
+        totalCents: z.number().int().min(0).max(100_000_000),
+      }),
+    )
+    .min(1)
+    .max(300),
+  paymentMethod: z.enum(FINANCE_PAYMENT_METHODS),
+});
+
+export const ownerPhoneSchema = z.object({
+  phone: z
+    .string()
+    .trim()
+    .max(20)
+    .refine((v) => v === "" || /^\d{10,13}$/.test(v.replace(/\D/g, "")), "Informe DDD + número (ex.: 44 99999-9999)."),
+});
+
+/** Compra manual (sem nota): quantidade e valor TOTAL pago na unidade em que foi comprada. */
+export const manualPurchaseSchema = z.object({
+  ingredientId: uuid,
+  qty: z.number().positive().max(1_000_000),
+  unit: z.string().trim().min(1).max(12),
+  factor: z.number().positive().max(100_000_000).nullable(),
+  totalCents: z.number().int().min(1).max(100_000_000),
+  date: isoDate,
+  paid: z.boolean(),
+  paymentMethod: z.enum(FINANCE_PAYMENT_METHODS).nullable(),
+});

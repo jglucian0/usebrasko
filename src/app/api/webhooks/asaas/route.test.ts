@@ -175,6 +175,24 @@ describe("transições", () => {
     expect(ord.set).toMatchObject({ status: "RECEIVED" });
   });
 
+  it("grava a taxa real (value − netValue) no mesmo lote atômico do pagamento", async () => {
+    const res = await POST(req({ ...baseEvent, payment: { ...baseEvent.payment, netValue: 44.91 } }));
+    expect(await res.json()).toMatchObject({ ok: true, updated: 1 });
+    const fee = fake.batches[0].find((q) => q.kind === "update" && q.table === "payments" && "providerFeeCents" in (q.set ?? {}));
+    expect(fee?.set).toEqual({ providerFeeCents: 99 }); // 45,90 − 44,91
+  });
+
+  it("sem netValue no payload não grava taxa (continua valendo a estimativa)", async () => {
+    await POST(req(baseEvent));
+    expect(fake.batches[0].some((q) => "providerFeeCents" in (q.set ?? {}))).toBe(false);
+  });
+
+  it("netValue maior que o valor é dado inconsistente: ignora sem recusar o pagamento", async () => {
+    const res = await POST(req({ ...baseEvent, payment: { ...baseEvent.payment, netValue: 99 } }));
+    expect(await res.json()).toMatchObject({ ok: true, updated: 1 });
+    expect(fake.batches[0].some((q) => "providerFeeCents" in (q.set ?? {}))).toBe(false);
+  });
+
   it("PAYMENT_CONFIRMED com aceite automático vai direto para PREPARING", async () => {
     state.autoAccept = true;
     await POST(

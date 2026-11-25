@@ -11,6 +11,8 @@ import {
   type PaymentStatus,
   type SaiposCancelStatus,
 } from "@/infra/db/schema";
+import { realPaymentFeeCents } from "@/core/finance/payment-fee";
+import { adjustPaymentFeeEntry } from "@/infra/finance/payment-fee";
 import { syncOrderBooks } from "@/infra/finance/order-books";
 import { timelineInsert } from "@/infra/db/timeline";
 import { settlePayment } from "@/infra/payments/settle";
@@ -38,6 +40,8 @@ const eventSchema = z.object({
     id: z.string().min(1).max(120),
     externalReference: z.string().max(120).nullish(),
     value: z.number().finite().nonnegative(),
+    /** Valor líquido creditado (já sem a taxa do Asaas). Ausente em alguns eventos. */
+    netValue: z.number().finite().nonnegative().nullish(),
     status: z.string().min(1).max(60),
   }),
 });
@@ -210,6 +214,11 @@ async function processEvent(evt: AsaasEvent): Promise<Outcome> {
 
     const newStatus: PaymentStatus = event === "PAYMENT_RECEIVED" ? "RECEIVED" : "CONFIRMED";
 
+    // Taxa real do Asaas (value − netValue). Vai no MESMO lote atômico do pagamento, antes de o razão ser
+    // gerado em after(), para o lançamento 4.01 já nascer com o valor real.
+    const realFeeCents = realPaymentFeeCents(p.value, p.netValue);
+    const feeUpdate = realFeeCents === null ? [] : [db.update(payments).set({ providerFeeCents: realFeeCents }).where(eq(payments.id, payment.id))];
+
     // Lote atômico (pagamento + pedido + vínculo do evento). Se a resposta síncrona do cartão já
     // liberou o pedido, só o registro financeiro é atualizado (sem reenviar à cozinha/Saipos).
     const { released } = await settlePayment({
@@ -218,8 +227,11 @@ async function processEvent(evt: AsaasEvent): Promise<Outcome> {
       tenantId: order.tenantId,
       paidCents,
       status: newStatus,
-      extra: [link as never],
+      extra: [link as never, ...(feeUpdate as never[])],
     });
+
+    // Lançamento 4.01 que já existia com a estimativa (ex.: evento reentregue ou razão gerado antes): ajusta ao real.
+    if (realFeeCents !== null) await adjustPaymentFeeEntry(order.tenantId, order.id, realFeeCents);
 
     if (released) {
       audit("info", { ...logBase, status: newStatus });

@@ -13,6 +13,7 @@ import {
   updateEntry,
 } from "@/actions/finance-admin";
 import { centsToReais, reaisToCents } from "@/components/admin/money";
+import { ReceiptUploadButton } from "@/components/admin/inventory/receipt-upload";
 import { Toast, type ToastState } from "@/components/admin/toast";
 import { useRunAction } from "@/components/admin/use-run-action";
 import { FormField } from "@/components/admin/form-field";
@@ -49,6 +50,7 @@ const SOURCE_LABEL: Record<string, string> = {
   MOTOBOY_SETTLEMENT: "Entregador",
   PURCHASE_MANUAL: "Compra",
   NFE_XML: "NF-e",
+  RECEIPT: "Notinha",
   EXPENSE_MANUAL: "Despesa",
   CASH_DRAWER: "Caixa",
 };
@@ -192,6 +194,7 @@ export function EntriesManager({
         <Button type="button" variant="outline" className="border-slate-200 bg-white text-slate-700" onClick={() => openNew("PURCHASE_MANUAL")} disabled={expenseAccounts.length === 0}>
           <Plus className="h-4 w-4" /> Compra de insumos
         </Button>
+        <ReceiptUploadButton variant="outline" />
       </div>
 
       <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm">

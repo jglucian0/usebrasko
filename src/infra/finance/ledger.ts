@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, like, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, like, lt, ne, or, sql } from "drizzle-orm";
 
 import {
   DEFAULT_CHART_OF_ACCOUNTS,
@@ -24,6 +24,7 @@ import {
   payments,
 } from "@/infra/db/schema";
 
+import { lastDayOfMonth as lastDay } from "@/core/finance/closing";
 import { planTaxProvisions } from "@/infra/tax/tax-settings";
 
 import { deleteReportCache, dreCacheKey } from "./report-cache";
@@ -169,6 +170,18 @@ async function paidAtByOrder(orderIds: string[]): Promise<Map<string, Date>> {
   return map;
 }
 
+/** Taxas reais já informadas pelo gateway (webhook), por pedido: o razão nasce com elas em vez da estimativa. */
+async function realFeeByOrder(orderIds: string[]): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  if (orderIds.length === 0) return map;
+  const rows = await db
+    .select({ orderId: payments.orderId, fee: payments.providerFeeCents })
+    .from(payments)
+    .where(and(inArray(payments.orderId, orderIds), isNotNull(payments.providerFeeCents), inArray(payments.status, ["CONFIRMED", "RECEIVED"])));
+  for (const r of rows) if (r.fee !== null) map.set(r.orderId, r.fee);
+  return map;
+}
+
 async function existingFor(tenantId: string, orderIds: string[]): Promise<Map<string, ExistingEntry[]>> {
   const map = new Map<string, ExistingEntry[]>();
   if (orderIds.length === 0) return map;
@@ -192,11 +205,12 @@ async function existingFor(tenantId: string, orderIds: string[]): Promise<Map<st
 /** Lança o que falta dos pedidos informados (mesmo tenant). Devolve quantos lançamentos novos entraram. */
 async function syncOrders(tenantId: string, rows: OrderRow[]): Promise<number> {
   if (rows.length === 0) return 0;
-  const [accounts, settings, paid, existing] = await Promise.all([
+  const [accounts, settings, paid, existing, realFees] = await Promise.all([
     loadAccounts(tenantId),
     loadFinanceSettings(tenantId),
     paidAtByOrder(rows.map((r) => r.id)),
     existingFor(tenantId, rows.map((r) => r.id)),
+    realFeeByOrder(rows.map((r) => r.id)),
   ]);
   const today = storeDate(new Date());
   const taxProvisions = await planTaxProvisions(
@@ -208,7 +222,7 @@ async function syncOrders(tenantId: string, rows: OrderRow[]): Promise<number> {
   const voids: string[] = [];
   for (const row of rows) {
     const plan = planOrderSync({
-      order: { ...row, paidAt: paid.get(row.id) ?? null, taxProvisionCents: taxProvisions.get(row.id) },
+      order: { ...row, paidAt: paid.get(row.id) ?? null, taxProvisionCents: taxProvisions.get(row.id), paymentFeeCents: realFees.get(row.id) },
       settings,
       today,
       canceledOn: storeDate(row.updatedAt),
@@ -264,7 +278,10 @@ export async function reconcileMonth(tenantId: string, month: string): Promise<n
     if (r.status === "CANCELED") return hasRevenue && !mine.some((e) => e.sourceType === "ORDER_REFUND" && e.sourceId.endsWith(":full"));
     return !hasRevenue;
   });
-  const inserted = await syncOrders(tenantId, pending);
+  // Mês já fechado não recebe lançamento novo de pedido na reconciliação (o relatório fechado não muda sozinho).
+  const [lock] = await db.select({ closedUntil: financeSettings.accountingClosedUntil }).from(financeSettings).where(eq(financeSettings.tenantId, tenantId)).limit(1);
+  const monthLocked = !!lock?.closedUntil && lastDay(month) <= lock.closedUntil;
+  const inserted = monthLocked ? 0 : await syncOrders(tenantId, pending);
 
   const today = storeDate(new Date());
   const promoted = await db

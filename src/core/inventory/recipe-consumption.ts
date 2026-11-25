@@ -2,6 +2,7 @@
  * Baixa de estoque por ficha técnica. Regra pura: recebe os itens do pedido, as fichas e o custo médio
  * atual e devolve o que baixar (inteiro na unidade base) e o CMV teórico exato do pedido.
  */
+import { MAX_COMPONENT_DEPTH } from "./recipe-graph";
 import { costCents } from "./weighted-average";
 
 export type RecipeLine = {
@@ -12,9 +13,13 @@ export type RecipeLine = {
   wasteFactor: number;
 };
 
+/** Outro produto usado como componente (combo = 2 lanches + refri): vale a ficha desse produto, `qty` vezes. */
+export type ComponentLine = { componentProductId: string; qty: number };
+export type RecipeEntry = RecipeLine | ComponentLine;
+
 export type RecipeBook = {
-  products: ReadonlyMap<string, readonly RecipeLine[]>;
-  addons: ReadonlyMap<string, readonly RecipeLine[]>;
+  products: ReadonlyMap<string, readonly RecipeEntry[]>;
+  addons: ReadonlyMap<string, readonly RecipeEntry[]>;
 };
 
 export type OrderItemInput = {
@@ -35,16 +40,22 @@ export function computeOrderConsumption(
   avgCostMicro: ReadonlyMap<string, number>,
 ): OrderConsumption {
   const raw = new Map<string, number>();
-  const add = (recipe: readonly RecipeLine[] | undefined, times: number) => {
+  /** `path` = produtos já abertos nesta cadeia: protege contra ciclo nos dados e limita a profundidade. */
+  const add = (recipe: readonly RecipeEntry[] | undefined, times: number, path: readonly string[] = []) => {
     if (!recipe || !(times > 0)) return;
     for (const line of recipe) {
-      raw.set(line.ingredientId, (raw.get(line.ingredientId) ?? 0) + line.netQty * line.wasteFactor * times);
+      if ("componentProductId" in line) {
+        if (path.includes(line.componentProductId) || path.length >= MAX_COMPONENT_DEPTH) continue;
+        add(book.products.get(line.componentProductId), times * line.qty, [...path, line.componentProductId]);
+      } else {
+        raw.set(line.ingredientId, (raw.get(line.ingredientId) ?? 0) + line.netQty * line.wasteFactor * times);
+      }
     }
   };
 
   for (const item of items) {
     if (!(item.quantity > 0)) continue;
-    if (item.productId) add(book.products.get(item.productId), item.quantity);
+    if (item.productId) add(book.products.get(item.productId), item.quantity, [item.productId]);
     for (const addon of item.addons) {
       if (addon.addonId) add(book.addons.get(addon.addonId), item.quantity * addon.quantity);
     }

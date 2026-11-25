@@ -121,6 +121,8 @@ export type LedgerOrder = {
   paidAt: Date | null;
   /** Provisão de imposto já calculada pela parametrização tributária (segrega monofásico/ST). Sem ela vale a alíquota global. */
   taxProvisionCents?: number;
+  /** Taxa real cobrada pelo gateway (value − netValue do Asaas). Sem ela vale a estimativa das configurações. */
+  paymentFeeCents?: number;
 };
 
 /** Só pedido pago/aceito e não cancelado vira receita. */
@@ -172,7 +174,7 @@ export function buildOrderEntries(order: LedgerOrder, settings: FinanceSettings,
   push(
     SYSTEM_CODES.PAYMENT_FEES,
     "taxa do meio de pagamento (estimada)",
-    estimatePaymentFeeCents(order.paymentMethod, order.totalCents, settings),
+    order.paymentFeeCents ?? estimatePaymentFeeCents(order.paymentMethod, order.totalCents, settings),
     "PAYMENT_FEE",
     order.id,
   );

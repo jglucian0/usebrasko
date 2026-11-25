@@ -1,11 +1,14 @@
-import { and, asc, desc, eq, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 
+import { suggestBatchMatches, validateBatchMatch, type BatchSuggestion } from "@/core/banking/batch-match";
 import { OfxParseError, parseOfx } from "@/core/banking/ofx-parser";
 import { suggestMatches, type MatchEntry, type MatchOptions, type MatchSuggestion } from "@/core/banking/reconcile-match";
 import { SYSTEM_CODES } from "@/core/finance/chart-of-accounts";
 import { addDaysIso } from "@/core/finance/ledger-rules";
 import { db } from "@/infra/db";
-import { bankTransactions, chartOfAccounts, financialEntries } from "@/infra/db/schema";
+import { bankTransactionEntries, bankTransactions, chartOfAccounts, financialEntries } from "@/infra/db/schema";
+import { isUniqueViolation } from "@/infra/db/errors";
+import { assertPeriodsOpen } from "@/infra/finance/closing";
 import { invalidateDreCache, monthsAffected } from "@/infra/finance/ledger";
 
 export type BankTx = typeof bankTransactions.$inferSelect;
@@ -63,6 +66,8 @@ export type CandidateEntry = MatchEntry & { description: string; accountCode: st
 export type ReconciliationView = {
   transactions: (BankTx & { suggestion: MatchSuggestion | null })[];
   candidates: Record<string, CandidateEntry>;
+  /** Lote sugerido (N lançamentos → 1 transação) para as transações sem par 1 para 1. */
+  batchSuggestions: Record<string, BatchSuggestion>;
   counts: { unmatched: number; matched: number; ignored: number };
 };
 
@@ -75,6 +80,7 @@ async function loadCandidateEntries(tenantId: string, from: string, to: string):
     .select({ id: bankTransactions.matchedEntryId })
     .from(bankTransactions)
     .where(and(eq(bankTransactions.tenantId, tenantId), sql`${bankTransactions.matchedEntryId} is not null`));
+  const linked = db.select({ id: bankTransactionEntries.entryId }).from(bankTransactionEntries).where(eq(bankTransactionEntries.tenantId, tenantId));
   const rows = await db
     .select({
       id: financialEntries.id,
@@ -95,6 +101,7 @@ async function loadCandidateEntries(tenantId: string, from: string, to: string):
         ne(financialEntries.status, "CANCELLED"),
         ne(chartOfAccounts.code, SYSTEM_CODES.DISCOUNTS),
         notInArray(financialEntries.id, matched),
+        notInArray(financialEntries.id, linked),
         sql`coalesce(${financialEntries.settlementDate}, ${financialEntries.competenceDate}) between ${from} and ${to}`,
       ),
     )
@@ -130,18 +137,17 @@ export async function loadReconciliation(tenantId: string, options: MatchOptions
   let candidates: CandidateEntry[] = [];
   if (pending.length > 0) {
     const dates = pending.map((t) => t.postedDate).sort();
-    candidates = await loadCandidateEntries(tenantId, addDaysIso(dates[0], -7), addDaysIso(dates[dates.length - 1], 7));
+    candidates = await loadCandidateEntries(tenantId, addDaysIso(dates[0], -10), addDaysIso(dates[dates.length - 1], 10));
   }
-  const suggestions = new Map(
-    suggestMatches(
-      pending.map((t) => ({ id: t.id, postedDate: t.postedDate, amountCents: t.amountCents })),
-      candidates,
-      options,
-    ).map((s) => [s.txId, s]),
-  );
+  const txs = pending.map((t) => ({ id: t.id, postedDate: t.postedDate, amountCents: t.amountCents }));
+  const suggestions = new Map(suggestMatches(txs, candidates, options).map((s) => [s.txId, s]));
+  // Lote só para quem não achou par 1 para 1, e sem reutilizar lançamentos já sugeridos individualmente.
+  const usedSingle = new Set([...suggestions.values()].map((s) => s.entryId));
+  const batches = suggestBatchMatches(txs, candidates.filter((c) => !usedSingle.has(c.id)), options, new Set(suggestions.keys()));
   return {
     transactions: pending.map((t) => ({ ...t, suggestion: suggestions.get(t.id) ?? null })),
     candidates: Object.fromEntries(candidates.map((c) => [c.id, c])),
+    batchSuggestions: Object.fromEntries(batches.map((b) => [b.txId, b])),
     counts: { unmatched: count("UNMATCHED"), matched: count("MATCHED"), ignored: count("IGNORED") },
   };
 }
@@ -156,11 +162,6 @@ async function loadPendingTx(tenantId: string, transactionId: string): Promise<B
     .limit(1);
   return tx ?? null;
 }
-
-const isUniqueViolation = (error: unknown) => {
-  const text = JSON.stringify(error, Object.getOwnPropertyNames(error ?? {}));
-  return text.includes("23505") || text.includes("_uq");
-};
 
 /** Confirma a conciliação: marca a transação e liquida o lançamento na data do extrato. */
 export async function confirmMatch(tenantId: string, transactionId: string, entryId: string): Promise<ReconcileResult> {
@@ -184,6 +185,14 @@ export async function confirmMatch(tenantId: string, transactionId: string, entr
   if (entry.status === "CANCELLED") return { ok: false, error: "Este lançamento está cancelado." };
   if ((tx.amountCents > 0) !== (entry.nature === "CREDIT")) return { ok: false, error: "Entrada e saída não combinam (crédito × débito)." };
 
+  // O lançamento pode já ter sido conciliado em LOTE (vínculo N-para-1): o índice único do 1 para 1 não vê isso.
+  const [inBatch] = await db
+    .select({ id: bankTransactionEntries.id })
+    .from(bankTransactionEntries)
+    .where(and(eq(bankTransactionEntries.tenantId, tenantId), eq(bankTransactionEntries.entryId, entry.id)))
+    .limit(1);
+  if (inBatch) return { ok: false, error: "Este lançamento já foi conciliado com outra transação." };
+
   try {
     await db.batch([
       db
@@ -202,6 +211,77 @@ export async function confirmMatch(tenantId: string, transactionId: string, entr
   await invalidateDreCache(tenantId, [
     ...monthsAffected(entry),
     ...monthsAffected({ competenceDate: entry.competenceDate, settlementDate: tx.postedDate }),
+  ]);
+  return { ok: true };
+}
+
+/**
+ * Conciliação N-para-1: vários lançamentos (recebimentos do dia) casam com UMA transação (repasse agregado).
+ * Valida no servidor sentido, repetição, posse do tenant, lançamentos já conciliados e a soma dentro da
+ * tolerância. Tudo num lote transacional: transação, vínculos e liquidação dos lançamentos entram juntos.
+ */
+export async function confirmBatchMatch(
+  tenantId: string,
+  transactionId: string,
+  entryIds: readonly string[],
+  tolerance: { toleranceCents?: number; toleranceBps?: number } = {},
+): Promise<ReconcileResult> {
+  const ids = [...new Set(entryIds)];
+  if (ids.length !== entryIds.length) return { ok: false, error: "Há lançamento repetido na seleção." };
+
+  const tx = await loadPendingTx(tenantId, transactionId);
+  if (!tx) return { ok: false, error: "Transação não encontrada." };
+  if (tx.reconciliationStatus !== "UNMATCHED") return { ok: false, error: "Esta transação já foi tratada." };
+
+  const entries = ids.length
+    ? await db
+        .select({
+          id: financialEntries.id,
+          amountCents: financialEntries.amountCents,
+          status: financialEntries.status,
+          competenceDate: financialEntries.competenceDate,
+          settlementDate: financialEntries.settlementDate,
+          nature: chartOfAccounts.nature,
+        })
+        .from(financialEntries)
+        .innerJoin(chartOfAccounts, eq(chartOfAccounts.id, financialEntries.accountId))
+        .where(and(eq(financialEntries.tenantId, tenantId), inArray(financialEntries.id, ids)))
+    : [];
+  if (entries.length !== ids.length) return { ok: false, error: "Algum lançamento não foi encontrado." };
+  if (entries.some((e) => e.status === "CANCELLED")) return { ok: false, error: "Há lançamento cancelado na seleção." };
+
+  const [single, linked] = await Promise.all([
+    db.select({ id: bankTransactions.matchedEntryId }).from(bankTransactions).where(and(eq(bankTransactions.tenantId, tenantId), inArray(bankTransactions.matchedEntryId, ids))),
+    db.select({ id: bankTransactionEntries.entryId }).from(bankTransactionEntries).where(and(eq(bankTransactionEntries.tenantId, tenantId), inArray(bankTransactionEntries.entryId, ids))),
+  ]);
+  if (single.length > 0 || linked.length > 0) return { ok: false, error: "Algum lançamento já foi conciliado com outra transação." };
+
+  const check = validateBatchMatch({
+    txAmountCents: tx.amountCents,
+    entries: entries.map((e) => ({ id: e.id, amountCents: e.amountCents, direction: e.nature === "CREDIT" ? ("IN" as const) : ("OUT" as const) })),
+    ...tolerance,
+  });
+  if (!check.ok) return { ok: false, error: check.message };
+
+  try {
+    await db.batch([
+      db
+        .update(bankTransactions)
+        .set({ reconciliationStatus: "MATCHED" })
+        .where(and(eq(bankTransactions.id, tx.id), eq(bankTransactions.tenantId, tenantId), eq(bankTransactions.reconciliationStatus, "UNMATCHED"))),
+      db.insert(bankTransactionEntries).values(ids.map((entryId) => ({ tenantId, transactionId: tx.id, entryId }))),
+      db
+        .update(financialEntries)
+        .set({ settlementDate: tx.postedDate, status: "SETTLED" })
+        .where(and(eq(financialEntries.tenantId, tenantId), inArray(financialEntries.id, ids))),
+    ]);
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: "Algum lançamento já foi conciliado com outra transação." };
+    throw error;
+  }
+  await invalidateDreCache(tenantId, [
+    ...entries.flatMap(monthsAffected),
+    ...entries.flatMap((e) => monthsAffected({ competenceDate: e.competenceDate, settlementDate: tx.postedDate })),
   ]);
   return { ok: true };
 }
@@ -227,6 +307,9 @@ export async function createEntryFromTransaction(
   if (account.dreGroup !== "NON_OPERATIONAL" && (tx.amountCents > 0) !== (account.nature === "CREDIT")) {
     return { ok: false, error: tx.amountCents > 0 ? "Esta transação é uma entrada: escolha uma conta de receita." : "Esta transação é uma saída: escolha uma conta de despesa." };
   }
+
+  const open = await assertPeriodsOpen(tenantId, [tx.postedDate]);
+  if (!open.ok) return open;
 
   const entryId = crypto.randomUUID();
   try {

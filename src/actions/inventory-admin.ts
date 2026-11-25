@@ -1,6 +1,7 @@
 "use server";
 
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 
 import { NfeParseError } from "@/core/fiscal/nfe-xml-parser";
 import {
@@ -8,6 +9,9 @@ import {
   ingredientUpdateSchema,
   nfeImportSchema,
   nfePreviewSchema,
+  manualPurchaseSchema,
+  ownerPhoneSchema,
+  receiptApproveSchema,
   recipeSchema,
   stockAdjustSchema,
 } from "@/core/inventory/schemas";
@@ -16,9 +20,15 @@ import { getActiveAdminSession } from "@/infra/auth/active-session";
 import type { AdminSession } from "@/infra/auth/session";
 import { db } from "@/infra/db";
 import { chartOfAccounts, ingredients } from "@/infra/db/schema";
+import { storeDate } from "@/core/finance/ledger-rules";
+import { isUniqueViolation } from "@/infra/db/errors";
+import { assertPeriodsOpen } from "@/infra/finance/closing";
 import { applyMovements } from "@/infra/inventory/stock";
 import { importNfe, previewNfe, type ImportResult, type NfePreview } from "@/infra/inventory/purchase";
+import { recordManualPurchase } from "@/infra/inventory/manual-purchase";
 import { saveRecipe } from "@/infra/inventory/recipes";
+import { approveReceiptDraft, rejectReceiptDraft } from "@/infra/receipts/drafts";
+import { saveOwnerPhone } from "@/infra/receipts/whatsapp-intake";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
 
@@ -48,7 +58,7 @@ async function cmvAccountOk(tenantId: string, accountId: string): Promise<boolea
   return !!row;
 }
 
-const isUnique = (error: unknown) => JSON.stringify(error, Object.getOwnPropertyNames(error ?? {})).includes("23505");
+const isUnique = isUniqueViolation;
 
 export async function createIngredient(input: unknown): Promise<ActionResult<{ id: string }>> {
   return guardOwner(async (session) => {
@@ -94,7 +104,7 @@ export async function saveRecipeAction(input: unknown): Promise<ActionResult<{ s
   return guardOwner(async (session) => {
     const parsed = recipeSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
-    const result = await saveRecipe(session.tenantId, { kind: parsed.data.kind, id: parsed.data.id }, parsed.data.lines);
+    const result = await saveRecipe(session.tenantId, { kind: parsed.data.kind, id: parsed.data.id, memberIds: parsed.data.memberIds }, parsed.data.lines);
     return result.ok ? success({ saved: true as const }) : failure(result.error);
   });
 }
@@ -115,6 +125,10 @@ export async function adjustStock(input: unknown): Promise<ActionResult<{ change
 
     const delta = data.kind === "WASTE" ? -data.qty : data.countedQty - ing.stock;
     if (delta === 0) return success({ changed: false as boolean });
+
+    // Ajuste manual de estoque nasce na data de hoje: trava de fechamento mensal.
+    const open = await assertPeriodsOpen(session.tenantId, [storeDate(new Date())]);
+    if (!open.ok) return failure(open.error);
 
     await applyMovements(session.tenantId, [
       {
@@ -161,5 +175,45 @@ export async function importNfeAction(input: unknown): Promise<ActionResult<Extr
       if (error instanceof NfeParseError) return failure(error.message);
       throw error;
     }
+  });
+}
+
+/* Notinha de compra por foto: conferência humana obrigatória antes de tocar estoque e DRE. */
+
+export async function approveReceiptAction(input: unknown): Promise<ActionResult<{ totalCents: number; createdIngredients: number }>> {
+  return guardOwner(async (session) => {
+    const parsed = receiptApproveSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const result = await approveReceiptDraft(session.tenantId, parsed.data.draftId, parsed.data.lines, { method: parsed.data.paymentMethod });
+    if (!result.ok) return failure(result.message);
+    return success({ totalCents: result.totalCents, createdIngredients: result.createdIngredients });
+  });
+}
+
+export async function rejectReceiptAction(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const id = z.string().uuid().safeParse(input);
+    if (!id.success) return failure("Notinha inválida.");
+    return (await rejectReceiptDraft(session.tenantId, id.data)) ? success(null) : failure("Esta notinha já foi aprovada ou descartada.");
+  });
+}
+
+export async function saveOwnerPhoneAction(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const parsed = ownerPhoneSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const digits = parsed.data.phone.replace(/\D/g, "");
+    await saveOwnerPhone(session.tenantId, digits || null);
+    return success(null);
+  });
+}
+
+/** Entrada de compra sem nota: estoque + custo médio ponderado + lançamento na DRE (conta do insumo). */
+export async function recordPurchaseAction(input: unknown): Promise<ActionResult<{ totalCents: number }>> {
+  return guardOwner(async (session) => {
+    const parsed = manualPurchaseSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const result = await recordManualPurchase(session.tenantId, parsed.data);
+    return result.ok ? success({ totalCents: result.totalCents }) : failure(result.message);
   });
 }

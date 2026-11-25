@@ -1,5 +1,6 @@
 import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from "react";
 
+import { InfoTip } from "@/components/admin/info-tip";
 import { cn } from "@/lib/utils";
 
 /**
@@ -9,6 +10,7 @@ import { cn } from "@/lib/utils";
  */
 export function FormField({
   label,
+  info,
   hint,
   error,
   prefix,
@@ -17,6 +19,8 @@ export function FormField({
   children,
 }: {
   label: string;
+  /** Explicação curta: aparece num ⓘ ao lado do nome do campo. */
+  info?: ReactNode;
   hint?: ReactNode;
   error?: string;
   prefix?: string;
@@ -31,9 +35,12 @@ export function FormField({
 
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
-      <label htmlFor={id} title={label} className="truncate text-sm font-medium text-slate-700">
-        {label}
-      </label>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <label htmlFor={id} title={label} className="truncate text-sm font-medium text-slate-700">
+          {label}
+        </label>
+        {info ? <InfoTip label={`O que é: ${label}`}>{info}</InfoTip> : null}
+      </div>
       <div className={cn("relative", prefix && "[&_input]:pl-10", suffix && "[&_input]:pr-14")}>
         {prefix ? (
           <span className="pointer-events-none absolute inset-y-0 left-3 z-10 flex items-center text-sm font-medium text-slate-400">

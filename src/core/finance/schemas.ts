@@ -81,3 +81,6 @@ export const withdrawalSchema = z.object({
   amountCents: cents,
   date: isoDate,
 });
+
+export const closeMonthSchema = z.object({ month: monthSchema });
+export const reopenMonthSchema = z.object({ month: monthSchema, reason: z.string().trim().min(10, "Explique o motivo (mínimo 10 caracteres).").max(400) });

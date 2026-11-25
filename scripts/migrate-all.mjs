@@ -44,6 +44,9 @@ const MIGRATIONS = [
   "finance",
   "inventory",
   "banking",
+  "dre-precision",
+  "receipts",
+  "recipe-components",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

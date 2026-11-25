@@ -5,8 +5,9 @@ import {
   buildCancelReversal,
   computeOrderConsumption,
   type RecipeBook,
-  type RecipeLine,
+  type RecipeEntry,
 } from "@/core/inventory/recipe-consumption";
+import { MAX_COMPONENT_DEPTH } from "@/core/inventory/recipe-graph";
 import { costCents } from "@/core/inventory/weighted-average";
 import { db } from "@/infra/db";
 import { ingredients, orderItems, orders, productRecipes, stockMovements, type StockMovementType } from "@/infra/db/schema";
@@ -79,23 +80,40 @@ export async function applyMovements(tenantId: string, rows: readonly NewMovemen
 /* ------------------------------------------------------------------ */
 
 async function loadRecipeBook(tenantId: string, productIds: string[], addonIds: string[]): Promise<RecipeBook> {
-  const products = new Map<string, RecipeLine[]>();
-  const addons = new Map<string, RecipeLine[]>();
-  const conditions = [
-    productIds.length > 0 ? inArray(productRecipes.productId, productIds) : undefined,
-    addonIds.length > 0 ? inArray(productRecipes.addonId, addonIds) : undefined,
-  ].filter((c) => c !== undefined);
-  if (conditions.length === 0) return { products, addons };
+  const products = new Map<string, RecipeEntry[]>();
+  const addons = new Map<string, RecipeEntry[]>();
+  const loadedProducts = new Set<string>();
+  let wantProducts = productIds;
+  let wantAddons = addonIds;
 
-  const rows = await db
-    .select()
-    .from(productRecipes)
-    .where(and(eq(productRecipes.tenantId, tenantId), or(...conditions)));
-  for (const r of rows) {
-    const line = { ingredientId: r.ingredientId, netQty: r.netQtyBaseUnit, wasteFactor: Number(r.wasteFactor) };
-    const target = r.productId ? products : addons;
-    const key = r.productId ?? r.addonId;
-    if (key) target.set(key, [...(target.get(key) ?? []), line]);
+  // Combos usam a ficha de outros produtos: carrega nível por nível até não haver componente novo.
+  for (let depth = 0; depth <= MAX_COMPONENT_DEPTH + 1; depth++) {
+    const pids = [...new Set(wantProducts)].filter((id) => !loadedProducts.has(id));
+    if (pids.length === 0 && wantAddons.length === 0) break;
+    const conditions = [
+      pids.length > 0 ? inArray(productRecipes.productId, pids) : undefined,
+      wantAddons.length > 0 ? inArray(productRecipes.addonId, wantAddons) : undefined,
+    ].filter((c) => c !== undefined);
+    pids.forEach((id) => loadedProducts.add(id));
+    wantAddons = [];
+    wantProducts = [];
+
+    const rows = await db
+      .select()
+      .from(productRecipes)
+      .where(and(eq(productRecipes.tenantId, tenantId), or(...conditions)));
+    for (const r of rows) {
+      let entry: RecipeEntry;
+      if (r.componentProductId) {
+        entry = { componentProductId: r.componentProductId, qty: r.netQtyBaseUnit };
+        wantProducts.push(r.componentProductId);
+      } else if (r.ingredientId) {
+        entry = { ingredientId: r.ingredientId, netQty: r.netQtyBaseUnit, wasteFactor: Number(r.wasteFactor) };
+      } else continue;
+      const target = r.productId ? products : addons;
+      const key = r.productId ?? r.addonId;
+      if (key) target.set(key, [...(target.get(key) ?? []), entry]);
+    }
   }
   return { products, addons };
 }
@@ -117,7 +135,7 @@ async function consumeOrderRecipeStock(tenantId: string, orderId: string): Promi
   const book = await loadRecipeBook(tenantId, productIds, addonIds);
   if (book.products.size === 0 && book.addons.size === 0) return;
 
-  const used = [...new Set([...book.products.values(), ...book.addons.values()].flatMap((lines) => lines.map((l) => l.ingredientId)))];
+  const used = [...new Set([...book.products.values(), ...book.addons.values()].flatMap((lines) => lines.flatMap((l) => ("ingredientId" in l ? [l.ingredientId] : []))))];
   const costRows = await db
     .select({ id: ingredients.id, avg: ingredients.averageCostMicro })
     .from(ingredients)

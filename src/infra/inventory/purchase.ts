@@ -6,6 +6,8 @@ import type { FinancePaymentMethod } from "@/core/finance/chart-of-accounts";
 import { storeDate } from "@/core/finance/ledger-rules";
 import { db } from "@/infra/db";
 import { financialEntries, ingredients, nfeImports, stockMovements, supplierItemMappings } from "@/infra/db/schema";
+import { isUniqueViolation } from "@/infra/db/errors";
+import { assertPeriodsOpen } from "@/infra/finance/closing";
 import { invalidateDreCache, loadAccounts, monthsAffected } from "@/infra/finance/ledger";
 
 export type NfePreview = {
@@ -40,9 +42,46 @@ export type ImportPayment = { paid: boolean; settlementDate: string | null; meth
 
 export type ImportResult =
   | { ok: true; purchasedIngredients: number; totalCents: number }
-  | { ok: false; code: "DUPLICATE" | "INVALID_PLAN" | "NO_ACCOUNT"; message: string; errors?: ImportError[] };
+  | { ok: false; code: "DUPLICATE" | "INVALID_PLAN" | "NO_ACCOUNT" | "PERIOD_CLOSED"; message: string; errors?: ImportError[] };
 
 type BatchItem = Parameters<typeof db.batch>[0][number];
+
+/**
+ * Entrada no Kardex + custo médio ponderado e saldo, por insumo (instruções do mesmo lote transacional).
+ * Espelha `applyPurchase` (core/inventory/weighted-average.ts): estoque <= 0 recomeça no custo da compra;
+ * senão (saldo × custo + compra) / (saldo + qtd). Usado pela NF-e e pela notinha de compra.
+ */
+export function purchaseStatements(
+  tenantId: string,
+  sourceType: string,
+  sourceId: string,
+  purchases: readonly { ingredientId: string; qty: number; totalCostCents: number; unitCostMicro: number }[],
+): BatchItem[] {
+  const out: BatchItem[] = [];
+  for (const p of purchases) {
+    out.push(
+      db.insert(stockMovements).values({
+        tenantId,
+        ingredientId: p.ingredientId,
+        type: "PURCHASE_IN",
+        qtyBaseUnit: p.qty,
+        unitCostMicro: p.unitCostMicro,
+        totalCostCents: p.totalCostCents,
+        sourceType,
+        sourceId,
+      }) as unknown as BatchItem,
+      db.execute(sql`
+        update ingredients set
+          average_cost_micro = case
+            when current_stock_base_qty <= 0 then ${p.unitCostMicro}::bigint
+            else round((current_stock_base_qty::numeric * average_cost_micro::numeric + ${p.totalCostCents}::numeric * 1000000) / (current_stock_base_qty + ${p.qty})::numeric)::bigint
+          end,
+          current_stock_base_qty = current_stock_base_qty + ${p.qty}
+        where id = ${p.ingredientId}::uuid and tenant_id = ${tenantId}::uuid`) as unknown as BatchItem,
+    );
+  }
+  return out;
+}
 
 /**
  * Confirma a importação: tudo em UM lote transacional (nfe_imports com chave única, entrada no Kardex,
@@ -72,6 +111,10 @@ export async function importNfe(tenantId: string, xml: string, lines: ImportLine
   const account = (await loadAccounts(tenantId)).find((a) => a.code === plan.entry.accountCode && a.active);
   if (!account) return { ok: false, code: "NO_ACCOUNT", message: "A conta 3.01 do plano de contas está ausente ou inativa." };
 
+  // Trava de fechamento: a compra entra na competência da emissão da nota (e o estoque junto).
+  const open = await assertPeriodsOpen(tenantId, [plan.entry.competenceDate]);
+  if (!open.ok) return { ok: false, code: "PERIOD_CLOSED", message: open.error };
+
   const today = storeDate(new Date());
   const settlementDate = payment.paid ? (payment.settlementDate ?? today) : null;
   const entryStatus = settlementDate && settlementDate <= today ? ("SETTLED" as const) : ("PENDING" as const);
@@ -88,30 +131,7 @@ export async function importNfe(tenantId: string, xml: string, lines: ImportLine
     }) as unknown as BatchItem,
   ];
 
-  for (const p of plan.purchases) {
-    statements.push(
-      db.insert(stockMovements).values({
-        tenantId,
-        ingredientId: p.ingredientId,
-        type: "PURCHASE_IN",
-        qtyBaseUnit: p.qty,
-        unitCostMicro: p.unitCostMicro,
-        totalCostCents: p.totalCostCents,
-        sourceType: "NFE_XML",
-        sourceId: nfe.accessKey,
-      }) as unknown as BatchItem,
-      // Custo médio ponderado atômico. Espelha `applyPurchase` (core/inventory/weighted-average.ts):
-      // estoque <= 0 recomeça no custo da compra; senão (saldo × custo + compra) / (saldo + qtd).
-      db.execute(sql`
-        update ingredients set
-          average_cost_micro = case
-            when current_stock_base_qty <= 0 then ${p.unitCostMicro}::bigint
-            else round((current_stock_base_qty::numeric * average_cost_micro::numeric + ${p.totalCostCents}::numeric * 1000000) / (current_stock_base_qty + ${p.qty})::numeric)::bigint
-          end,
-          current_stock_base_qty = current_stock_base_qty + ${p.qty}
-        where id = ${p.ingredientId}::uuid and tenant_id = ${tenantId}::uuid`) as unknown as BatchItem,
-    );
-  }
+  statements.push(...purchaseStatements(tenantId, "NFE_XML", nfe.accessKey, plan.purchases));
 
   // De-para por fornecedor + código do item: a próxima nota já vem vinculada.
   for (const item of nfe.items) {
@@ -153,8 +173,7 @@ export async function importNfe(tenantId: string, xml: string, lines: ImportLine
   try {
     await db.batch(statements as unknown as Parameters<typeof db.batch>[0]);
   } catch (error) {
-    const text = JSON.stringify(error, Object.getOwnPropertyNames(error ?? {}));
-    if (text.includes("23505") || text.includes("nfe_imports_tenant_key_uq")) {
+    if (isUniqueViolation(error)) {
       return { ok: false, code: "DUPLICATE", message: "Esta nota já foi importada." };
     }
     throw error;

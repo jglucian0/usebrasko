@@ -324,3 +324,22 @@ describe("buildOrderEntries — provisão tributária parametrizada (2.03)", () 
     expect(e.find((x) => x.accountCode === "2.03")?.amountCents).toBe(388);
   });
 });
+
+describe("buildOrderEntries — taxa real do gateway (4.01)", () => {
+  const TODAY = "2026-05-20";
+  const fee = (o: LedgerOrder) => buildOrderEntries(o, settings, TODAY).find((e) => e.accountCode === "4.01");
+
+  it("usa a taxa real informada no lugar da estimativa", () => {
+    expect(fee(order())?.amountCents).toBe(199); // estimativa PIX
+    expect(fee({ ...order(), paymentFeeCents: 99 })?.amountCents).toBe(99);
+  });
+
+  it("taxa real zero não gera lançamento (o razão não aceita valor zero)", () => {
+    expect(fee({ ...order(), paymentFeeCents: 0 })).toBeUndefined();
+  });
+
+  it("mantém a chave de idempotência do lançamento de taxa (sourceId = id do pedido)", () => {
+    const e = fee({ ...order(), paymentFeeCents: 99 });
+    expect(e).toMatchObject({ sourceType: "PAYMENT_FEE", sourceId: "ord-1" });
+  });
+});

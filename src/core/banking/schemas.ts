@@ -30,6 +30,13 @@ export const createEntryFromTxSchema = z.object({
   description: z.string().trim().min(1, "Informe a descrição.").max(200),
 });
 
+export const confirmBatchSchema = z.object({
+  transactionId: z.string().uuid(),
+  entryIds: z.array(z.string().uuid()).min(1, "Selecione ao menos um lançamento.").max(300),
+  toleranceCents: z.number().int().min(0).max(100_000).default(0),
+  toleranceBps: z.number().int().min(0).max(2_000).default(0),
+});
+
 export const transactionIdSchema = z.object({ transactionId: z.string().uuid() });
 
 const bps = z.number().int().min(0).max(10_000);

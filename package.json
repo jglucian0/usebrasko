@@ -43,6 +43,9 @@
     "db:migrate-finance": "tsx --env-file=.env.local src/infra/db/migrate-finance.ts",
     "db:migrate-inventory": "tsx --env-file=.env.local src/infra/db/migrate-inventory.ts",
     "db:migrate-banking": "tsx --env-file=.env.local src/infra/db/migrate-banking.ts",
+    "db:migrate-recipe-components": "tsx --env-file=.env.local src/infra/db/migrate-recipe-components.ts",
+    "db:migrate-receipts": "tsx --env-file=.env.local src/infra/db/migrate-receipts.ts",
+    "db:migrate-dre-precision": "tsx --env-file=.env.local src/infra/db/migrate-dre-precision.ts",
     "db:migrate-financial-alerts": "tsx --env-file=.env.local src/infra/db/migrate-financial-alerts.ts",
     "db:migrate-whatsapp": "tsx --env-file=.env.local src/infra/db/migrate-whatsapp.ts",
     "push:keys": "node scripts/generate-vapid.mjs",
@@ -69,6 +72,7 @@
     "fast-xml-parser": "^5.12.1",
     "git-filter-repo": "^0.0.30",
     "jose": "^5.9.6",
+    "jpeg-js": "^0.4.4",
     "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.460.0",
@@ -82,6 +86,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.0",
     "@opennextjs/cloudflare": "^1.20.18",
     "@types/bcryptjs": "^2.4.6",
     "@types/leaflet": "^1.9.12",

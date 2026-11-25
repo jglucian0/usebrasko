@@ -16,6 +16,7 @@ import { db } from "@/infra/db";
 import { maskPhone } from "@/infra/security/mask";
 import { whatsappOtps } from "@/infra/db/schema";
 import { bufferInbound, processAfterDebounce } from "@/infra/whatsapp/inbox";
+import { processOwnerReceipt, processOwnerText, splitOwnerReceipts } from "@/infra/receipts/whatsapp-intake";
 import { errorSummary } from "@/infra/whatsapp/log";
 import { extractInboundMessages, safeEqual, verifyMetaSignature } from "@/infra/whatsapp/webhook";
 import { extractEchoRecipients, pauseBotForOwnerReply } from "@/infra/whatsapp/echo";
@@ -178,8 +179,27 @@ export async function POST(request: Request) {
         !(m.mediaType === "text" && (CODE_REGEX.test(m.content) || isOtpRequestMessage(m.content))) &&
         (!botNumberId || !m.phoneNumberId || m.phoneNumberId === botNumberId),
     );
-    if (botMessages.length > 0) {
-      const fresh = await bufferInbound(botMessages);
+    /* Mensagens do telefone do DONO nunca vão para a Bia: foto = notinha de compra, texto = compra descrita em
+       palavras (rascunho para conferência); áudio/figurinha são ignorados. Outros números seguem o atendimento normal. */
+    const { rest: forBot, photos, texts, tenantId: receiptTenantId } = await splitOwnerReceipts(botMessages);
+    if (receiptTenantId) {
+      const guard = (job: Promise<unknown> | unknown) =>
+        Promise.resolve(job).then(
+          () => undefined,
+          (error) => console.error("[whatsapp-receipt] falha:", errorSummary(error)),
+        );
+      for (const r of photos) {
+        if (!r.mediaId) continue;
+        const job = { wamid: r.wamid, phone: r.phone, mediaId: r.mediaId };
+        after(() => guard(processOwnerReceipt(receiptTenantId, job)));
+      }
+      for (const t of texts) {
+        const job = { wamid: t.wamid, phone: t.phone, text: t.content };
+        after(() => guard(processOwnerText(receiptTenantId, job)));
+      }
+    }
+    if (forBot.length > 0) {
+      const fresh = await bufferInbound(forBot);
       const lastByPhone = new Map<string, string>();
       for (const m of fresh) lastByPhone.set(m.phone, m.wamid);
       for (const [phone, wamid] of lastByPhone) {

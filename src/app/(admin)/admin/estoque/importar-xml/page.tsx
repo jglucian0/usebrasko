@@ -4,16 +4,20 @@ import Link from "next/link";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { NfeImporter } from "@/components/admin/inventory/nfe-importer";
+import { OwnerPhoneForm } from "@/components/admin/inventory/owner-phone-form";
 import { PageHeader } from "@/components/admin/page-header";
 import { requireOwner } from "@/infra/auth/admin-guard";
 import { loadIngredients } from "@/infra/inventory/stock";
+import { loadPendingDrafts } from "@/infra/receipts/drafts";
+import { loadOwnerPhone } from "@/infra/receipts/whatsapp-intake";
 
 export const metadata: Metadata = { title: "Importar XML | Estoque | Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function ImportNfePage() {
   const session = await requireOwner();
-  const ingredients = (await loadIngredients(session.tenantId)).filter((i) => i.active);
+  const [allIngredients, ownerPhone, drafts] = await Promise.all([loadIngredients(session.tenantId), loadOwnerPhone(session.tenantId), loadPendingDrafts(session.tenantId, 10)]);
+  const ingredients = allIngredients.filter((i) => i.active);
 
   return (
     <AdminShell userName={session.name} role={session.role}>
@@ -32,6 +36,21 @@ export default async function ImportNfePage() {
             Cadastre os insumos antes de importar notas: <Link href="/admin/estoque" className="font-semibold underline">ir para Estoque</Link>.
           </p>
         ) : null}
+        {drafts.length > 0 ? (
+          <section className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <p className="text-sm font-bold text-amber-900">Notinhas aguardando conferência</p>
+            <ul className="space-y-1 text-sm">
+              {drafts.map((d) => (
+                <li key={d.id}>
+                  <Link href={`/admin/estoque/conferir/${d.id}`} className="font-semibold text-amber-900 underline">
+                    {d.merchantName || "Notinha"} — R$ {(d.totalCents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+        <OwnerPhoneForm initial={ownerPhone ?? ""} />
         <NfeImporter ingredients={ingredients.map((i) => ({ id: i.id, name: i.name, baseUnit: i.baseUnit }))} />
       </div>
     </AdminShell>

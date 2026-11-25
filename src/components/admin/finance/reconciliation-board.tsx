@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowDownLeft, ArrowUpRight, Check, EyeOff, FileUp, Plus, Undo2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, EyeOff, FileUp, Layers, Plus, Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
 
 import {
+  confirmBatchMatchAction,
   confirmMatchAction,
   createEntryFromTransactionAction,
   ignoreTransactionAction,
@@ -15,6 +16,7 @@ import { Toast, type ToastState } from "@/components/admin/toast";
 import { useRunAction } from "@/components/admin/use-run-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { validateBatchMatch } from "@/core/banking/batch-match";
 import { MAX_OFX_BYTES } from "@/core/banking/schemas";
 import { cn, formatCents } from "@/lib/utils";
 
@@ -29,8 +31,9 @@ export type TxView = {
   memo: string;
   suggestion: { entryId: string; amountDiffCents: number; businessDayDiff: number; exact: boolean } | null;
 };
-export type CandidateView = { id: string; description: string; amountCents: number; date: string; accountCode: string; accountName: string; status: string };
+export type CandidateView = { id: string; description: string; amountCents: number; date: string; direction: "IN" | "OUT"; accountCode: string; accountName: string; status: string };
 export type AccountOption = { id: string; code: string; name: string; nature: "CREDIT" | "DEBIT"; nonOperational: boolean };
+export type BatchSuggestionView = { entryIds: string[]; sumCents: number; diffCents: number };
 export type IgnoredView = { id: string; postedDate: string; amountCents: number; memo: string };
 
 const brDate = (iso: string) => iso.split("-").reverse().join("/");
@@ -49,6 +52,7 @@ export function ReconciliationBoard({
   candidates,
   accounts,
   ignored,
+  batchSuggestions,
   counts,
   toleranceCents,
   toleranceBps,
@@ -57,6 +61,7 @@ export function ReconciliationBoard({
   candidates: Record<string, CandidateView>;
   accounts: AccountOption[];
   ignored: IgnoredView[];
+  batchSuggestions: Record<string, BatchSuggestionView>;
   counts: { unmatched: number; matched: number; ignored: number };
   toleranceCents: number;
   toleranceBps: number;
@@ -65,6 +70,7 @@ export function ReconciliationBoard({
   const [toast, setToast] = useState<ToastState>(null);
   const [label, setLabel] = useState("");
   const [creating, setCreating] = useState<{ id: string; accountId: string; description: string } | null>(null);
+  const [batching, setBatching] = useState<{ txId: string; selected: Set<string> } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   async function onFile(file: File | undefined) {
@@ -83,6 +89,15 @@ export function ReconciliationBoard({
 
   const optionsFor = (tx: TxView) => accounts.filter((a) => a.nonOperational || (tx.amountCents > 0 ? a.nature === "CREDIT" : a.nature === "DEBIT"));
 
+  /** Candidatos do lote: mesmo sentido da transação e até 10 dias de distância. */
+  function batchPool(tx: TxView): CandidateView[] {
+    const direction = tx.amountCents > 0 ? "IN" : "OUT";
+    const t = Date.parse(tx.postedDate + "T00:00:00Z");
+    return Object.values(candidates)
+      .filter((c) => c.direction === direction && Math.abs(Date.parse(c.date + "T00:00:00Z") - t) <= 10 * 86_400_000)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  }
+
   function startCreate(tx: TxView) {
     setError(null);
     setCreating({ id: tx.id, accountId: optionsFor(tx)[0]?.id ?? "", description: tx.memo || "Lançamento do extrato" });
@@ -91,13 +106,13 @@ export function ReconciliationBoard({
   return (
     <div className="space-y-5">
       <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-end gap-3">
-          <FormField label="Nome da conta (opcional)" hint="Ex.: Sicredi PJ. Vazio usa banco/conta do arquivo.">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
+          <FormField label="Nome da conta (opcional)" hint="Ex.: Sicredi PJ. Vazio usa banco/conta do arquivo." className="sm:w-72">
             <Input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={60} className={inputCls} />
           </FormField>
-          <div className="pb-5">
+          <div className="sm:pt-7">
             <input ref={fileRef} type="file" accept=".ofx,.OFX,text/plain" className="hidden" onChange={(e) => void onFile(e.target.files?.[0])} />
-            <Button disabled={isPending} onClick={() => fileRef.current?.click()}>
+            <Button className="w-full sm:w-auto" disabled={isPending} onClick={() => fileRef.current?.click()}>
               <FileUp className="h-4 w-4" /> Importar extrato OFX
             </Button>
           </div>
@@ -105,15 +120,15 @@ export function ReconciliationBoard({
         <p className="text-xs text-slate-500">
           {counts.unmatched} a conciliar · {counts.matched} conciliadas · {counts.ignored} ignoradas. Reimportar o mesmo extrato não duplica nada.
         </p>
-        <form method="get" className="flex flex-wrap items-end gap-3 border-t border-slate-100 pt-3">
+        <form method="get" className="grid grid-cols-2 items-start gap-3 border-t border-slate-100 pt-3 sm:flex sm:flex-wrap sm:items-start">
           <FormField label="Tolerância de taxa (%)" hint="Diferença aceita no valor (antecipação).">
             <Input name="taxa" type="number" min={0} max={20} step={0.01} defaultValue={toleranceBps / 100} className={inputCls} />
           </FormField>
-          <FormField label="Tolerância fixa (R$)">
+          <FormField label="Tolerância fixa (R$)" hint="Diferença aceita em reais.">
             <Input name="fixo" type="number" min={0} max={1000} step={0.01} defaultValue={toleranceCents / 100} className={inputCls} />
           </FormField>
-          <div className="pb-5">
-            <Button type="submit" variant="outline">Recalcular sugestões</Button>
+          <div className="col-span-2 sm:col-span-1 sm:pt-7">
+            <Button type="submit" variant="outline" className="w-full sm:w-auto">Recalcular sugestões</Button>
           </div>
         </form>
       </section>
@@ -172,9 +187,82 @@ export function ReconciliationBoard({
                       <Check className="h-3.5 w-3.5" /> Confirmar conciliação
                     </Button>
                   </div>
+                ) : batchSuggestions[tx.id] ? (
+                  <div className="rounded-xl bg-sky-50 p-3 text-sm">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-sky-800">Sugestão de lote</p>
+                    <p className="text-slate-800">
+                      {batchSuggestions[tx.id].entryIds.length} lançamentos somam {formatCents(batchSuggestions[tx.id].sumCents)}
+                      {batchSuggestions[tx.id].diffCents !== 0 ? " (diferença de " + formatCents(Math.abs(batchSuggestions[tx.id].diffCents)) + ")" : " (valor exato)"}. Toque em "Casar vários lançamentos" para conferir e confirmar.
+                    </p>
+                  </div>
                 ) : (
                   <p className="text-xs text-slate-500">Nenhum lançamento compatível. Crie um lançamento direto do extrato ou ignore.</p>
                 )}
+
+                {batching?.txId === tx.id
+                  ? (() => {
+                      const pool = batchPool(tx);
+                      const chosen = pool.filter((c) => batching.selected.has(c.id));
+                      const check = validateBatchMatch({ txAmountCents: tx.amountCents, entries: chosen, toleranceCents, toleranceBps });
+                      return (
+                        <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50 p-3">
+                          <p className="text-xs font-bold uppercase tracking-wide text-sky-800">Casar vários lançamentos com este repasse</p>
+                          {pool.length === 0 ? <p className="text-sm text-slate-600">Nenhum lançamento pendente compatível por perto.</p> : null}
+                          <ul className="max-h-64 space-y-1 overflow-y-auto">
+                            {pool.map((c) => (
+                              <li key={c.id}>
+                                <label className="flex items-start gap-3 rounded-lg bg-white px-2 py-1.5 text-sm">
+                                  <input
+                                    type="checkbox"
+                                    className="mt-1 h-4 w-4"
+                                    checked={batching.selected.has(c.id)}
+                                    onChange={(e) => {
+                                      const next = new Set(batching.selected);
+                                      if (e.target.checked) next.add(c.id);
+                                      else next.delete(c.id);
+                                      setBatching({ txId: tx.id, selected: next });
+                                    }}
+                                  />
+                                  <span className="min-w-0 flex-1">
+                                    <span className="block truncate font-semibold">{c.description}</span>
+                                    <span className="block text-xs text-slate-500">
+                                      {brDate(c.date)} · {c.accountCode} · {c.status === "SETTLED" ? "liquidado" : "pendente"}
+                                    </span>
+                                  </span>
+                                  <span className="shrink-0 font-bold tabular-nums">{formatCents(c.amountCents)}</span>
+                                </label>
+                              </li>
+                            ))}
+                          </ul>
+                          <p className="text-sm">
+                            <strong>{chosen.length}</strong> selecionado(s) · soma <strong>{formatCents(check.sumCents)}</strong> · extrato <strong>{formatCents(Math.abs(tx.amountCents))}</strong> · diferença{" "}
+                            <strong className={cn(check.ok ? "text-emerald-700" : "text-rose-700")}>{formatCents(Math.abs(check.diffCents))}</strong>
+                          </p>
+                          {chosen.length > 0 && !check.ok ? <p className="text-xs font-semibold text-rose-700">{check.message}</p> : null}
+                          <div className="flex gap-2">
+                            <Button
+                              className="h-9 px-3 text-xs"
+                              disabled={isPending || !check.ok}
+                              onClick={() =>
+                                run(
+                                  () => confirmBatchMatchAction({ transactionId: tx.id, entryIds: chosen.map((c) => c.id), toleranceCents, toleranceBps }),
+                                  () => {
+                                    setBatching(null);
+                                    setToast({ kind: "success", message: chosen.length + " lançamentos conciliados com o repasse." });
+                                  },
+                                )
+                              }
+                            >
+                              <Check className="h-3.5 w-3.5" /> Confirmar lote
+                            </Button>
+                            <Button variant="ghost" className="h-9 px-3 text-xs" onClick={() => setBatching(null)}>
+                              Cancelar
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })()
+                  : null}
 
                 {creating?.id === tx.id ? (
                   <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -215,6 +303,14 @@ export function ReconciliationBoard({
                   </div>
                 ) : (
                   <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      className="h-9 px-3 text-xs"
+                      disabled={isPending}
+                      onClick={() => setBatching({ txId: tx.id, selected: new Set(batchSuggestions[tx.id]?.entryIds ?? []) })}
+                    >
+                      <Layers className="h-3.5 w-3.5" /> Casar vários lançamentos
+                    </Button>
                     <Button variant="outline" className="h-9 px-3 text-xs" disabled={isPending} onClick={() => startCreate(tx)}>
                       <Plus className="h-3.5 w-3.5" /> Criar lançamento do extrato
                     </Button>

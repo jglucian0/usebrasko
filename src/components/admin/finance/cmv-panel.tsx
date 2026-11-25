@@ -1,6 +1,7 @@
 import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
 import Link from "next/link";
 
+import { InfoTip } from "@/components/admin/info-tip";
 import { CMV_DIVERGENCE_THRESHOLD_PCT, type CmvDivergence } from "@/core/inventory/cmv";
 import { cn, formatCents } from "@/lib/utils";
 
@@ -15,18 +16,18 @@ export function CmvPanel({ theoreticalCents, realCents, divergence }: { theoreti
   const alert = divergence.status === "ALERT";
   return (
     <section className={cn("rounded-2xl border bg-white p-4 shadow-sm", alert ? "border-rose-300" : "border-slate-200/80")}>
-      <h2 className="font-extrabold">CMV realizado × teórico</h2>
+      <h2 className="flex items-center gap-1.5 font-extrabold">CMV realizado × teórico <InfoTip>CMV é o custo do que foi vendido. O teórico é o que as fichas técnicas dizem que deveria ter sido gasto; o realizado é o que de fato saiu do estoque. A diferença mostra desperdício, perda ou ficha errada.</InfoTip></h2>
       <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">CMV teórico (fichas)</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">CMV teórico (fichas) <InfoTip>Soma do custo das baixas feitas pelas fichas técnicas a cada venda: quanto os ingredientes dos pedidos DEVERIAM ter custado.</InfoTip></p>
           <p className="text-xl font-extrabold tabular-nums">{formatCents(theoreticalCents)}</p>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">CMV realizado</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">CMV realizado <InfoTip>Estoque do início do mês + compras − estoque final contado. É o que realmente foi consumido. Precisa do estoque final informado em Lançamentos.</InfoTip></p>
           <p className="text-xl font-extrabold tabular-nums">{realCents === null ? "—" : formatCents(realCents)}</p>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Divergência</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Divergência <InfoTip>Realizado menos teórico. Positivo = gastou mais do que as fichas previam (perda, desperdício, porção maior). Acima de 3% o painel alerta.</InfoTip></p>
           <p className={cn("text-xl font-extrabold tabular-nums", alert ? "text-rose-700" : "text-slate-900")}>
             {divergence.status === "NO_REAL" || divergence.status === "NO_THEORETICAL" ? "—" : `${formatCents(divergence.divergenceCents)} (${pct(divergence.divergencePct)})`}
           </p>

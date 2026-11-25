@@ -52,13 +52,14 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
           candidates={Object.fromEntries(
             Object.entries(view.candidates).map(([id, c]) => [
               id,
-              { id: c.id, description: c.description, amountCents: c.amountCents, date: c.date, accountCode: c.accountCode, accountName: c.accountName, status: c.status },
+              { id: c.id, description: c.description, amountCents: c.amountCents, date: c.date, direction: c.direction, accountCode: c.accountCode, accountName: c.accountName, status: c.status },
             ]),
           )}
           accounts={accounts
             .filter((a) => a.active)
             .map((a) => ({ id: a.id, code: a.code, name: a.name, nature: a.nature, nonOperational: a.dreGroup === "NON_OPERATIONAL" }))}
           ignored={ignored.map((t) => ({ id: t.id, postedDate: t.postedDate, amountCents: t.amountCents, memo: t.memo }))}
+          batchSuggestions={Object.fromEntries(Object.entries(view.batchSuggestions).map(([id, b]) => [id, { entryIds: b.entryIds, sumCents: b.sumCents, diffCents: b.diffCents }]))}
           counts={view.counts}
           toleranceCents={toleranceCents}
           toleranceBps={toleranceBps}

@@ -13,6 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { ReceiptItem } from "@/core/fiscal/receipt-approval";
 import type { AccountNature, DreGroup, EntrySourceType, EntryStatus, FinancePaymentMethod } from "@/core/finance/chart-of-accounts";
 import type { BaseUnit } from "@/core/inventory/units";
 import type { FiscalStatus } from "@/core/fiscal/provider";
@@ -158,6 +159,8 @@ export const storeSettings = pgTable(
     botKnowledge: jsonb("bot_knowledge").$type<KnowledgeEntry[]>(),
     /** Impressão automática de comandas (modo, papel, vias); nulo = desligada com os padrões. */
     printSettings: jsonb("print_settings").$type<Partial<PrintSettings>>(),
+    /** WhatsApp do dono: só ele manda foto de notinha de compra para virar rascunho de estoque/DRE. */
+    ownerPhone: text("owner_phone"),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -768,6 +771,8 @@ export const payments = pgTable(
     providerCustomerId: text("provider_customer_id").notNull(),
     method: text("method").$type<OnlinePaymentMethod>().notNull(),
     amountCents: integer("amount_cents").notNull(),
+    /** Taxa real cobrada pelo gateway (value − netValue do webhook). Nulo = ainda não informada (vale a estimativa). */
+    providerFeeCents: integer("provider_fee_cents"),
     status: text("status").$type<PaymentStatus>().notNull().default("PENDING"),
     pixPayload: text("pix_payload"),
     pixQrCodeBase64: text("pix_qr_code_base64"),
@@ -1414,6 +1419,8 @@ export const financeSettings = pgTable(
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
     settings: jsonb("settings").$type<Partial<FinanceSettings>>().notNull(),
+    /** Último dia (`YYYY-MM-DD`) já fechado: nada manual com competência até aqui. Nulo = sem fechamento. */
+    accountingClosedUntil: text("accounting_closed_until"),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow()
@@ -1461,10 +1468,11 @@ export const productRecipes = pgTable(
       .references(() => tenants.id, { onDelete: "cascade" }),
     productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
     addonId: uuid("addon_id").references(() => addons.id, { onDelete: "cascade" }),
-    ingredientId: uuid("ingredient_id")
-      .notNull()
-      .references(() => ingredients.id, { onDelete: "restrict" }),
-    /** Quantidade líquida na receita, na unidade base do insumo. */
+    /** Insumo da linha (ou, no lugar dele, `componentProductId`: exatamente um dos dois). */
+    ingredientId: uuid("ingredient_id").references(() => ingredients.id, { onDelete: "restrict" }),
+    /** Outro produto usado como componente (combo): vale a ficha dele, `netQtyBaseUnit` vezes. */
+    componentProductId: uuid("component_product_id").references(() => products.id, { onDelete: "cascade" }),
+    /** Quantidade líquida na unidade base do insumo; para componente, quantas unidades do produto. */
     netQtyBaseUnit: integer("net_qty_base_unit").notNull(),
     /** Fator de correção/cocção (1,25 = 20% de perda). */
     wasteFactor: numeric("waste_factor", { precision: 6, scale: 3 }).notNull().default("1.000"),
@@ -1473,6 +1481,7 @@ export const productRecipes = pgTable(
     index("product_recipes_tenant_idx").on(t.tenantId),
     index("product_recipes_product_idx").on(t.productId),
     index("product_recipes_addon_idx").on(t.addonId),
+    index("product_recipes_component_idx").on(t.componentProductId),
   ],
 );
 
@@ -1546,6 +1555,34 @@ export const nfeImports = pgTable(
   },
   (t) => [uniqueIndex("nfe_imports_tenant_key_uq").on(t.tenantId, t.accessKey)],
 );
+
+/** Rascunho de compra lido de uma foto (WhatsApp ou upload). Só vira estoque e DRE quando o dono aprova. */
+export const receiptDrafts = pgTable(
+  "receipt_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    source: text("source").$type<"WHATSAPP" | "UPLOAD">().notNull(),
+    /** Idempotência: o mesmo webhook (wamid) nunca gera dois rascunhos. Nulo no upload. */
+    whatsappMessageId: text("whatsapp_message_id"),
+    extractionMethod: text("extraction_method").$type<"SEFAZ_QR" | "VISION_AI">().notNull(),
+    merchantName: text("merchant_name").notNull().default(""),
+    merchantCnpj: text("merchant_cnpj"),
+    receiptDate: text("receipt_date"),
+    totalCents: integer("total_cents").notNull().default(0),
+    rawItemsJson: jsonb("raw_items_json").$type<ReceiptItem[]>().notNull(),
+    status: text("status").$type<"PENDING_REVIEW" | "APPROVED" | "REJECTED">().notNull().default("PENDING_REVIEW"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("receipt_drafts_wamid_uq").on(t.tenantId, t.whatsappMessageId),
+    index("receipt_drafts_tenant_status_idx").on(t.tenantId, t.status, t.createdAt),
+  ],
+);
+
 /* ------------------------------------------------------------------ */
 /* Conciliação bancária, tributação e documentos fiscais               */
 /* ------------------------------------------------------------------ */
@@ -1628,5 +1665,46 @@ export const fiscalDocuments = pgTable(
   (t) => [
     uniqueIndex("fiscal_documents_order_uq").on(t.tenantId, t.orderId, t.model),
     index("fiscal_documents_status_idx").on(t.tenantId, t.status),
+  ],
+);
+
+/** Auditoria do fechamento mensal: quem fechou/reabriu, quando, de que estado para qual e por quê. */
+export const accountingLockEvents = pgTable(
+  "accounting_lock_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    action: text("action").$type<"CLOSE" | "REOPEN">().notNull(),
+    month: text("month").notNull(),
+    previousClosedUntil: text("previous_closed_until"),
+    newClosedUntil: text("new_closed_until"),
+    reason: text("reason"),
+    userId: uuid("user_id"),
+    userName: text("user_name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("accounting_lock_events_tenant_idx").on(t.tenantId, t.createdAt)],
+);
+
+/** Vínculo N-para-1: vários lançamentos conciliados com UMA transação do extrato (repasse agregado). */
+export const bankTransactionEntries = pgTable(
+  "bank_transaction_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    transactionId: uuid("transaction_id")
+      .notNull()
+      .references(() => bankTransactions.id, { onDelete: "cascade" }),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => financialEntries.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    uniqueIndex("bank_transaction_entries_entry_uq").on(t.entryId),
+    index("bank_transaction_entries_tx_idx").on(t.transactionId),
   ],
 );

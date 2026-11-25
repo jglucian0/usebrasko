@@ -1,10 +1,13 @@
 import { ChevronLeft, ChevronRight, Download } from "lucide-react";
 import Link from "next/link";
 
+import { ScrollActiveNav } from "@/components/admin/scroll-active-nav";
 import { buttonVariants } from "@/components/ui/button";
 import { MONTH_REGEX, previousMonth } from "@/core/finance/chart-of-accounts";
 import { storeDate } from "@/core/finance/ledger-rules";
+import { isPeriodLocked, lastDayOfMonth, planClose, planReopen } from "@/core/finance/closing";
 import { calculateCmvDivergence } from "@/core/inventory/cmv";
+import { loadClosedUntil, loadClosingHistory } from "@/infra/finance/closing";
 import { loadDrawer } from "@/infra/finance/drawer";
 import { loadMonthlyDre, loadStockNote } from "@/infra/finance/dre-service";
 import { loadAccounts, loadEntriesForMonth, loadFinanceSettings } from "@/infra/finance/ledger";
@@ -18,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { asc, eq } from "drizzle-orm";
 
 import { ChartManager } from "./chart-manager";
+import { ClosingControls } from "./closing-controls";
 import { CmvPanel } from "./cmv-panel";
 import { DreView } from "./dre-view";
 import { EntriesManager } from "./entries-manager";
@@ -57,7 +61,7 @@ export function monthLabel(month: string): string {
 
 export function FinanceNav({ active, month, regime }: { active: FinanceTab; month: string; regime: "competencia" | "caixa" }) {
   return (
-    <nav aria-label="Seções do financeiro" className="flex w-fit max-w-full overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 [scrollbar-width:none]">
+    <ScrollActiveNav label="Seções do financeiro" className="relative flex w-fit max-w-full overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 [scrollbar-width:none]">
       {FINANCE_TABS.map((tab) => (
         <Link
           key={tab.id}
@@ -71,7 +75,7 @@ export function FinanceNav({ active, month, regime }: { active: FinanceTab; mont
           {tab.label}
         </Link>
       ))}
-    </nav>
+    </ScrollActiveNav>
   );
 }
 
@@ -130,16 +134,31 @@ export function FinanceToolbar({ aba, month, regime }: { aba: FinanceTab; month:
 }
 
 export async function DreSection({ tenantId, month, regime }: { tenantId: string; month: string; regime: "competencia" | "caixa" }) {
-  const [report, previous, theoreticalCents] = await Promise.all([
+  const [report, previous, theoreticalCents, closedUntil, history] = await Promise.all([
     loadMonthlyDre(tenantId, month),
     loadMonthlyDre(tenantId, previousMonth(month)),
     loadTheoreticalCmvCents(tenantId, month).catch(() => 0),
+    loadClosedUntil(tenantId),
+    loadClosingHistory(tenantId, 8),
   ]);
+  const closePlan = planClose({ month, closedUntil, today: storeDate(new Date()) });
+  const reopenPlan = planReopen({ month, closedUntil });
+  const monthClosed = isPeriodLocked(lastDayOfMonth(month), closedUntil);
   const caixa = regime === "caixa";
   // CMV real = estoque inicial + compras - estoque final (só existe quando o estoque final foi informado).
   const realCents = report.competence.cmv.inventoryApplied ? report.competence.lines.cmvCents : null;
   return (
     <div className="space-y-3">
+      <ClosingControls
+        month={month}
+        monthLabel={monthLabel(month)}
+        closedUntil={closedUntil}
+        monthClosed={monthClosed}
+        canClose={closePlan.ok}
+        closeHint={closePlan.ok ? null : closePlan.message}
+        canReopen={reopenPlan.ok}
+        history={history}
+      />
       <p className="text-sm text-slate-500">
         {caixa
           ? "Regime de caixa: conta o dinheiro pela data em que entrou ou saiu (cartão de crédito online só entra após ~30 dias). Não usa inventário."

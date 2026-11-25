@@ -2,16 +2,19 @@
 
 import { and, eq, inArray } from "drizzle-orm";
 
+import { lastDayOfMonth } from "@/core/finance/closing";
 import { storeDate } from "@/core/finance/ledger-rules";
 import {
   accountInputSchema,
   accountUpdateSchema,
+  closeMonthSchema,
   closeShiftSchema,
   entryIdSchema,
   financeSettingsSchema,
   inventorySchema,
   manualEntrySchema,
   openShiftSchema,
+  reopenMonthSchema,
   updateEntrySchema,
   withdrawalSchema,
   type ManualEntryInput,
@@ -22,6 +25,7 @@ import { db } from "@/infra/db";
 import { cashDrawerShifts, chartOfAccounts, financeSettings, financialEntries } from "@/infra/db/schema";
 import { loadDrawer, type DrawerView } from "@/infra/finance/drawer";
 import { saveClosingStock } from "@/infra/finance/dre-service";
+import { assertPeriodsOpen, closeMonth, reopenMonth } from "@/infra/finance/closing";
 import { invalidateDreCache, monthsAffected } from "@/infra/finance/ledger";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
@@ -68,6 +72,8 @@ export async function createEntry(input: unknown): Promise<ActionResult<{ id: st
     const parsed = manualEntrySchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
     if (!(await accountBelongs(session.tenantId, parsed.data.accountId))) return failure("Conta não encontrada ou inativa.");
+    const open = await assertPeriodsOpen(session.tenantId, [parsed.data.competenceDate]);
+    if (!open.ok) return failure(open.error);
 
     const [row] = await db
       .insert(financialEntries)
@@ -96,6 +102,9 @@ export async function updateEntry(input: unknown): Promise<ActionResult<{ id: st
       )
       .limit(1);
     if (!before) return failure("Lançamento não encontrado ou automático (não editável).");
+    // Trava de fechamento: vale para a competência de ANTES e de DEPOIS (não dá para mover para dentro nem para fora de mês fechado).
+    const open = await assertPeriodsOpen(session.tenantId, [before.competenceDate, parsed.data.entry.competenceDate]);
+    if (!open.ok) return failure(open.error);
 
     await db
       .update(financialEntries)
@@ -111,6 +120,14 @@ export async function cancelEntry(input: unknown): Promise<ActionResult<{ id: st
   return guardOwner(async (session) => {
     const parsed = entryIdSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
+    const [target] = await db
+      .select({ competenceDate: financialEntries.competenceDate })
+      .from(financialEntries)
+      .where(and(eq(financialEntries.id, parsed.data.id), eq(financialEntries.tenantId, session.tenantId), inArray(financialEntries.sourceType, [...MANUAL])))
+      .limit(1);
+    if (!target) return failure("Lançamento não encontrado ou automático (não pode ser cancelado).");
+    const open = await assertPeriodsOpen(session.tenantId, [target.competenceDate]);
+    if (!open.ok) return failure(open.error);
     const rows = await db
       .update(financialEntries)
       .set({ status: "CANCELLED" })
@@ -208,6 +225,9 @@ export async function saveInventory(input: unknown): Promise<ActionResult<{ save
   return guardOwner(async (session) => {
     const parsed = inventorySchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
+    // O estoque final altera o CMV do mês: mês fechado não aceita.
+    const open = await assertPeriodsOpen(session.tenantId, [lastDayOfMonth(parsed.data.month)]);
+    if (!open.ok) return failure(open.error);
     await saveClosingStock(session.tenantId, parsed.data.month, parsed.data.closingStockValueCents, parsed.data.notes);
     return success({ saved: true as const });
   });
@@ -262,6 +282,8 @@ export async function addWithdrawal(input: unknown): Promise<ActionResult<{ id: 
     const parsed = withdrawalSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
     if (!(await accountBelongs(session.tenantId, parsed.data.accountId))) return failure("Conta não encontrada ou inativa.");
+    const open = await assertPeriodsOpen(session.tenantId, [parsed.data.date]);
+    if (!open.ok) return failure(open.error);
     const [row] = await db
       .insert(financialEntries)
       .values({
@@ -279,5 +301,26 @@ export async function addWithdrawal(input: unknown): Promise<ActionResult<{ id: 
       .returning({ id: financialEntries.id });
     await invalidateDreCache(session.tenantId, [parsed.data.date.slice(0, 7)]);
     return success({ id: row.id });
+  });
+}
+
+/* ------------------------------ fechamento mensal ------------------------------ */
+
+export async function closeMonthAction(input: unknown): Promise<ActionResult<{ closedUntil: string | null }>> {
+  return guardOwner(async (session) => {
+    const parsed = closeMonthSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const result = await closeMonth(session.tenantId, { userId: session.userId, name: session.name }, parsed.data.month);
+    return result.ok ? success({ closedUntil: result.closedUntil }) : failure(result.error);
+  });
+}
+
+/** Reabertura explícita: só o último mês fechado, só OWNER, com motivo e registro de auditoria. */
+export async function reopenMonthAction(input: unknown): Promise<ActionResult<{ closedUntil: string | null }>> {
+  return guardOwner(async (session) => {
+    const parsed = reopenMonthSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const result = await reopenMonth(session.tenantId, { userId: session.userId, name: session.name }, parsed.data.month, parsed.data.reason);
+    return result.ok ? success({ closedUntil: result.closedUntil }) : failure(result.error);
   });
 }

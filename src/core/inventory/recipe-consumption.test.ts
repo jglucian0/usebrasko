@@ -128,3 +128,62 @@ describe("buildCancelReversal (estorno no cancelamento)", () => {
     expect(buildCancelReversal([])).toEqual([]);
   });
 });
+
+describe("produto como componente de outro (combo usa a ficha do lanche)", () => {
+  const withCombo: RecipeBook = {
+    products: new Map<string, RecipeBook["products"] extends ReadonlyMap<string, infer V> ? V : never>([
+      ...book.products,
+      // Combo Duplo = 2 X-Burguers (pela ficha deles) + refri; nada de repetir carne/pão/queijo
+      ["combo-duplo", [{ componentProductId: "xburguer", qty: 2 }, { ingredientId: "refri", netQty: 1, wasteFactor: 1 }]],
+      // Família = 2 Combos Duplos (aninhado: combo dentro de combo)
+      ["familia", [{ componentProductId: "combo-duplo", qty: 2 }]],
+    ]),
+    addons: book.addons,
+  };
+
+  it("baixa os insumos do lanche pela ficha dele, multiplicado pela quantidade do componente e do pedido", () => {
+    const r = computeOrderConsumption([item("combo-duplo", 3)], withCombo, COST);
+    expect(qtyOf(r, "pao")).toBe(6); // 3 combos × 2 lanches × 1 pão
+    expect(qtyOf(r, "carne")).toBe(3 * 2 * 150); // 120 × 1,25 por lanche
+    expect(qtyOf(r, "queijo")).toBe(3 * 2 * 30);
+    expect(qtyOf(r, "refri")).toBe(3);
+  });
+
+  it("combo dentro de combo (aninhado) multiplica em cadeia", () => {
+    const r = computeOrderConsumption([item("familia", 1)], withCombo, COST);
+    expect(qtyOf(r, "pao")).toBe(4); // 2 combos × 2 lanches
+    expect(qtyOf(r, "refri")).toBe(2);
+  });
+
+  it("o mesmo insumo vindo do lanche avulso e do combo soma uma vez só (e arredonda uma vez)", () => {
+    const r = computeOrderConsumption([item("xburguer", 1), item("combo-duplo", 1)], withCombo, COST);
+    expect(qtyOf(r, "pao")).toBe(3);
+    expect(r.lines.filter((l) => l.ingredientId === "pao")).toHaveLength(1);
+  });
+
+  it("o CMV do combo é o mesmo que somar os lanches e o refri", () => {
+    const combo = computeOrderConsumption([item("combo-duplo", 1)], withCombo, COST);
+    const separado = computeOrderConsumption([item("xburguer", 2), item("refri-avulso", 0)], withCombo, COST).theoreticalCmvCents + 200;
+    expect(combo.theoreticalCmvCents).toBe(separado);
+  });
+
+  it("componente sem ficha não baixa nada nem quebra; adicional de um combo continua valendo", () => {
+    const r = computeOrderConsumption([item("combo-fantasma", 1)], { products: new Map([["combo-fantasma", [{ componentProductId: "nao-existe", qty: 1 }]]]), addons: book.addons }, COST);
+    expect(r.lines).toEqual([]);
+    const withAddon = computeOrderConsumption([item("combo-duplo", 1, [{ addonId: "bacon", quantity: 1 }])], withCombo, COST);
+    expect(qtyOf(withAddon, "bacon")).toBe(22);
+  });
+
+  it("ciclo nos dados (A contém B, B contém A) não trava: ignora a volta", () => {
+    const loop: RecipeBook = {
+      products: new Map([
+        ["a", [{ componentProductId: "b", qty: 1 }, { ingredientId: "pao", netQty: 1, wasteFactor: 1 }]],
+        ["b", [{ componentProductId: "a", qty: 1 }, { ingredientId: "queijo", netQty: 10, wasteFactor: 1 }]],
+      ]),
+      addons: new Map(),
+    };
+    const r = computeOrderConsumption([item("a", 1)], loop, COST);
+    expect(qtyOf(r, "pao")).toBe(1);
+    expect(qtyOf(r, "queijo")).toBe(10);
+  });
+});

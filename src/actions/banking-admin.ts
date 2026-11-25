@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  confirmBatchSchema,
   confirmMatchSchema,
   createEntryFromTxSchema,
   fiscalConfigSchema,
@@ -10,6 +11,7 @@ import {
 } from "@/core/banking/schemas";
 import { resolveTaxSettings } from "@/core/tax/das";
 import {
+  confirmBatchMatch,
   confirmMatch,
   createEntryFromTransaction,
   importOfx,
@@ -38,6 +40,17 @@ export async function confirmMatchAction(input: unknown): Promise<ActionResult> 
     const parsed = confirmMatchSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
     const result = await confirmMatch(session.tenantId, parsed.data.transactionId, parsed.data.entryId);
+    return result.ok ? success(null) : failure(result.error);
+  });
+}
+
+/** Conciliação N-para-1: vários lançamentos contra uma transação (repasse agregado). */
+export async function confirmBatchMatchAction(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const parsed = confirmBatchSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const { transactionId, entryIds, toleranceCents, toleranceBps } = parsed.data;
+    const result = await confirmBatchMatch(session.tenantId, transactionId, entryIds, { toleranceCents, toleranceBps });
     return result.ok ? success(null) : failure(result.error);
   });
 }

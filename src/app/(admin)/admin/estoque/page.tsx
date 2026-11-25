@@ -6,6 +6,8 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { IngredientsManager } from "@/components/admin/inventory/ingredients-manager";
 import { LowStockAlert } from "@/components/admin/inventory/low-stock-alert";
 import { RecipesEditor } from "@/components/admin/inventory/recipes-editor";
+import { ReceiptUploadButton } from "@/components/admin/inventory/receipt-upload";
+import { InfoTip } from "@/components/admin/info-tip";
 import { PageHeader } from "@/components/admin/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { formatBaseQty } from "@/core/inventory/units";
@@ -26,7 +28,7 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 const MOVEMENT_LABELS: Record<string, string> = {
-  PURCHASE_IN: "Compra (NF-e)",
+  PURCHASE_IN: "Compra",
   ORDER_OUT: "Venda",
   ORDER_CANCEL_IN: "Cancelamento",
   WASTE_LOSS: "Perda",
@@ -57,9 +59,12 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             </nav>
           }
           actions={
+            <div className="flex flex-wrap items-center gap-2">
+            <ReceiptUploadButton variant="outline" />
             <Link href="/admin/estoque/importar-xml" className={buttonVariants({ variant: "primary", size: "md" })}>
               <FileUp className="h-4 w-4" /> Importar XML de compra
             </Link>
+            </div>
           }
         />
 
@@ -110,9 +115,9 @@ async function MovementsSection({ tenantId }: { tenantId: string }) {
           <tr>
             <th className="px-4 py-2 font-semibold">Quando</th>
             <th className="px-2 py-2 font-semibold">Insumo</th>
-            <th className="px-2 py-2 font-semibold">Tipo</th>
-            <th className="px-2 py-2 text-right font-semibold">Quantidade</th>
-            <th className="px-4 py-2 text-right font-semibold">Valor</th>
+            <th className="px-2 py-2 font-semibold">Tipo <InfoTip>O que causou a movimentação: compra (entrada), venda (baixa pela ficha técnica), cancelamento (devolve ao estoque), perda ou ajuste de contagem.</InfoTip></th>
+            <th className="px-2 py-2 text-right font-semibold">Quantidade <InfoTip>Verde = entrou no estoque, vermelho = saiu.</InfoTip></th>
+            <th className="px-4 py-2 text-right font-semibold">Valor <InfoTip>Quanto a movimentação vale, ao custo médio do momento. Em compras, é o valor pago.</InfoTip></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
