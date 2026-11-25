@@ -11,6 +11,7 @@ import {
   type PaymentStatus,
   type SaiposCancelStatus,
 } from "@/infra/db/schema";
+import { syncOrderBooks } from "@/infra/finance/order-books";
 import { timelineInsert } from "@/infra/db/timeline";
 import { settlePayment } from "@/infra/payments/settle";
 import { reverseOrderMiles } from "@/infra/miles/miles";
@@ -130,6 +131,8 @@ async function handleRefundOrChargeback(
   // Pedido cancelado por estorno/chargeback: as milhas que ele rendeu são devolvidas (idempotente).
   if (Array.isArray(canceled) && canceled.length > 0) {
     await reverseOrderMiles(order.id).catch(() => undefined);
+    // Razão financeiro: estorno/chargeback vira lançamento compensatório em 2.01 (idempotente; nunca lança erro).
+    await syncOrderBooks(order.id);
   }
 
   /* ---- Saipos: só quando o pedido já foi enviado ---- */

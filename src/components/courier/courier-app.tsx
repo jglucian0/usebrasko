@@ -465,7 +465,7 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
 
   return (
     <main className="mx-auto max-w-md space-y-3 px-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)]" onPointerDown={unlockAudio}>
-      <header className="sticky top-0 z-30 -mx-4 flex h-auto items-center gap-2 border-b border-white/10 bg-[#060E1F] px-4 pb-2 pt-[calc(max(env(safe-area-inset-top),2rem)+2.5rem)]">
+      <header className="sticky top-0 z-30 -mx-4 flex h-auto items-center gap-2 border-b border-white/10 bg-[#060E1F] px-4 pb-2 pt-[calc(max(env(safe-area-inset-top),2rem)+1.75rem)]">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-extrabold">Olá, {name.split(" ")[0]}</p>
           <p className="truncate text-[11px] text-white/60">

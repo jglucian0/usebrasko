@@ -5,6 +5,7 @@ import { groupSettlementBatches, type SettlementBatch } from "@/core/courier/set
 import { db } from "@/infra/db";
 import { startOfStoreDay } from "@/infra/db/admin-orders";
 import { couriers, orders } from "@/infra/db/schema";
+import { recordCourierPayouts } from "@/infra/finance/ledger";
 
 const DAY_MS = 86_400_000;
 const dayKey = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
@@ -129,6 +130,8 @@ export async function settleCourierOrders(tenantId: string, courierId: string): 
     .set({ courierSettledAt: new Date() })
     .where(and(eq(orders.tenantId, tenantId), eq(orders.courierId, courierId), eq(orders.status, "DELIVERED"), isNull(orders.courierSettledAt)))
     .returning({ id: orders.id });
+  // Razão financeiro: o repasse (taxa de entrega) de cada entrega acertada vira custo em 4.02 (idempotente).
+  await recordCourierPayouts(tenantId, done.map((d) => d.id));
   return done.length;
 }
 

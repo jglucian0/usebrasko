@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import type { AdminOrderView } from "@/infra/db/admin-orders";
 import { cn, formatCents } from "@/lib/utils";
 
+import { NfceSection } from "./nfce-section";
 import { actionErrorMessage } from "./use-run-action";
 
 const alertLabel = (type: AdminOrderView["financialAlertType"]) => (type === "CHARGEBACK" ? "Chargeback" : "Estorno");
@@ -130,7 +131,7 @@ const DOT_TONE: Record<string, string> = {
 };
 
 /** Linha do tempo cronológica do pedido (carregada sob demanda). */
-export function OrderTimelineDialog({ order, onClose }: { order: AdminOrderView; onClose: () => void }) {
+export function OrderTimelineDialog({ order, onClose, canEmitFiscal = false }: { order: AdminOrderView; onClose: () => void; canEmitFiscal?: boolean }) {
   const [items, setItems] = useState<OrderTimelineItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -173,6 +174,8 @@ export function OrderTimelineDialog({ order, onClose }: { order: AdminOrderView;
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {canEmitFiscal && order.status !== "CANCELED" && order.status !== "AWAITING_PAYMENT" ? <NfceSection orderId={order.id} /> : null}
 
         {error ? <p className="text-sm font-semibold text-red-700">{error}</p> : null}
         {!items && !error ? <Loader2 className="h-5 w-5 animate-spin text-slate-400" /> : null}

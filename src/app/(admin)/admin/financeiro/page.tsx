@@ -3,6 +3,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { AdminShell } from "@/components/admin/admin-shell";
+import {
+  ChartSection,
+  DreSection,
+  EntriesSection,
+  FinanceNav,
+  FinanceToolbar,
+  TaxSection,
+  parseFinanceTab,
+  parseMonth,
+} from "@/components/admin/finance/finance-sections";
+import { LowStockAlert } from "@/components/admin/inventory/low-stock-alert";
 import { PageHeader } from "@/components/admin/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import type { PaymentMethod } from "@/core/schemas/common";
@@ -95,12 +106,37 @@ function Metric({
 export default async function AdminFinancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ periodo?: string }>;
+  searchParams: Promise<{ periodo?: string; aba?: string; mes?: string; regime?: string }>;
 }) {
   // Somente OWNER: KITCHEN é redirecionada para /admin/pedidos.
   const session = await requireOwner();
 
-  const period = parseFinancePeriod((await searchParams).periodo);
+  const query = await searchParams;
+  const aba = parseFinanceTab(query.aba);
+
+  if (aba !== "visao") {
+    const month = parseMonth(query.mes);
+    const regime = query.regime === "caixa" ? "caixa" : "competencia";
+    return (
+      <AdminShell userName={session.name} role={session.role}>
+        <div className="space-y-6">
+          <PageHeader
+            title="Financeiro"
+            description="Plano de contas, DRE gerencial por competência ou caixa e exportação para o contador."
+            tabs={<FinanceNav active={aba} month={month} regime={regime} />}
+            actions={<FinanceToolbar aba={aba} month={month} regime={regime} />}
+          />
+          <LowStockAlert tenantId={session.tenantId} />
+          {aba === "dre" ? <DreSection tenantId={session.tenantId} month={month} regime={regime} /> : null}
+          {aba === "lancamentos" ? <EntriesSection tenantId={session.tenantId} month={month} /> : null}
+          {aba === "contas" ? <ChartSection tenantId={session.tenantId} /> : null}
+          {aba === "impostos" ? <TaxSection tenantId={session.tenantId} month={month} /> : null}
+        </div>
+      </AdminShell>
+    );
+  }
+
+  const period = parseFinancePeriod(query.periodo);
   const report = await loadFinanceReport(session.tenantId, period);
   const prev = report.previous;
   const compareLabel = PREVIOUS_LABEL[period];
@@ -114,6 +150,7 @@ export default async function AdminFinancePage({
         <PageHeader
           title="Financeiro"
           description="Faturamento considera apenas pedidos entregues (valor total, com taxa de entrega)."
+          tabs={<FinanceNav active="visao" month={parseMonth(undefined)} regime="competencia" />}
           actions={
             <>
               <nav className="flex rounded-xl border border-slate-200 bg-white p-1" aria-label="Período">

@@ -41,6 +41,9 @@ const MIGRATIONS = [
   "print",
   "courier",
   "customer-crm",
+  "finance",
+  "inventory",
+  "banking",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

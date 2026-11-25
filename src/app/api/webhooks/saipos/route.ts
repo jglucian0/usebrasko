@@ -7,6 +7,7 @@ import { after, NextResponse, type NextRequest } from "next/server";
 import type { DeliveryType, OrderStatus } from "@/core/schemas/common";
 import { db } from "@/infra/db";
 import { orders } from "@/infra/db/schema";
+import { syncOrderBooks } from "@/infra/finance/order-books";
 import { notifyOutForDelivery, notifyReadyForPickup } from "@/infra/whatsapp/notifications";
 
 export const dynamic = "force-dynamic";
@@ -170,6 +171,7 @@ export async function POST(request: NextRequest) {
     .where(and(eq(orders.id, order.id), eq(orders.status, order.status)))
     .returning({ id: orders.id });
 
+  if (updated.length > 0) after(() => syncOrderBooks(order.id));
   if (updated.length > 0 && target === "OUT_FOR_DELIVERY") {
     after(() => notifyOutForDelivery(order.id));
     after(() => notifyCouriersNewDelivery(order.id));

@@ -1,6 +1,7 @@
 "use server";
 
 import { knowledgeSchema, type KnowledgeEntry } from "@/core/store/bot-knowledge";
+import { syncOrderBooks } from "@/infra/finance/order-books";
 import { notifyCouriersNewDelivery } from "@/infra/push/courier-push";
 import { botMessagesSchema, type BotMessages } from "@/core/store/bot-messages";
 import { DEFAULT_PRINT_SETTINGS, printSettingsSchema, type PrintSettings } from "@/core/store/print-settings";
@@ -245,6 +246,9 @@ export async function advanceOrder(input: unknown): Promise<ActionResult<{ statu
 
     if (updated.length === 0) return failure("O pedido foi alterado por outra pessoa. Atualize a tela.");
 
+    // Razão financeiro: lança a receita quando o pedido é aceito (idempotente, não bloqueia a resposta).
+    after(() => syncOrderBooks(order.id));
+
     // Pagamento confirmado pelo operador: só agora o pedido segue para o Saipos.
     if (order.status === "AWAITING_PAYMENT") {
       after(() => sendOrderToSaipos(order.id));
@@ -337,6 +341,8 @@ export async function cancelOrder(input: unknown): Promise<ActionResult<{ status
     after(() => cancelPendingCharges(order.id).catch(() => undefined));
     // As milhas que o pedido tinha rendido voltam.
     after(() => reverseOrderMiles(order.id).catch(() => undefined));
+    // Razão financeiro: estorno compensatório se o pedido já tinha virado receita.
+    after(() => syncOrderBooks(order.id));
 
     return success({ status: "CANCELED" as const });
   });

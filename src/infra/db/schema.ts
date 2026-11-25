@@ -1,9 +1,11 @@
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -11,6 +13,11 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { AccountNature, DreGroup, EntrySourceType, EntryStatus, FinancePaymentMethod } from "@/core/finance/chart-of-accounts";
+import type { BaseUnit } from "@/core/inventory/units";
+import type { FiscalStatus } from "@/core/fiscal/provider";
+import type { ReconciliationStatus } from "@/core/banking/schemas";
+import type { FinanceSettings } from "@/core/finance/ledger-rules";
 import type { BotMessages } from "@/core/store/bot-messages";
 import type { KnowledgeEntry } from "@/core/store/bot-knowledge";
 import type { PrintSettings } from "@/core/store/print-settings";
@@ -1299,4 +1306,327 @@ export const mapUsage = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("map_usage_tenant_month_uq").on(t.tenantId, t.month)],
+);
+
+/* ------------------------------------------------------------------ */
+/* financeiro: plano de contas, razão, inventário, caixa e config       */
+/* ------------------------------------------------------------------ */
+
+/** Plano de contas gerencial por tenant. Contas `isSystem` não podem ser excluídas (a automação depende delas). */
+export const chartOfAccounts = pgTable(
+  "chart_of_accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    dreGroup: text("dre_group").$type<DreGroup>().notNull(),
+    nature: text("nature").$type<AccountNature>().notNull(),
+    isSystem: boolean("is_system").notNull().default(false),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("chart_of_accounts_tenant_code_uq").on(t.tenantId, t.code)],
+);
+
+/** Razão financeiro único. Valor sempre positivo; o efeito vem da natureza da conta. */
+export const financialEntries = pgTable(
+  "financial_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => chartOfAccounts.id, { onDelete: "restrict" }),
+    description: text("description").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    /** Fato gerador, `YYYY-MM-DD` (Brasília). */
+    competenceDate: text("competence_date").notNull(),
+    /** Data efetiva no caixa/banco, `YYYY-MM-DD`; nulo = ainda não liquidado. */
+    settlementDate: text("settlement_date"),
+    status: text("status").$type<EntryStatus>().notNull().default("PENDING"),
+    paymentMethod: text("payment_method").$type<FinancePaymentMethod>(),
+    sourceType: text("source_type").$type<EntrySourceType>().notNull(),
+    /** Chave de idempotência junto com tenant e tipo: o mesmo fato nunca gera dois lançamentos. */
+    sourceId: text("source_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("financial_entries_source_uq").on(t.tenantId, t.sourceType, t.sourceId),
+    index("financial_entries_competence_idx").on(t.tenantId, t.competenceDate),
+    index("financial_entries_settlement_idx").on(t.tenantId, t.settlementDate),
+  ],
+);
+
+/** Inventário periódico (valor do estoque no fechamento do mês) para o CMV = inicial + compras - final. */
+export const monthlyInventorySnapshots = pgTable(
+  "monthly_inventory_snapshots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    /** `YYYY-MM`. */
+    referenceMonth: text("reference_month").notNull(),
+    closingStockValueCents: integer("closing_stock_value_cents").notNull(),
+    notes: text("notes"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [uniqueIndex("monthly_inventory_tenant_month_uq").on(t.tenantId, t.referenceMonth)],
+);
+
+/** Turno de caixa (gaveta): abertura e conferência final; as sangrias são lançamentos `CASH_DRAWER`. */
+export const cashDrawerShifts = pgTable(
+  "cash_drawer_shifts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    /** Dia do turno, `YYYY-MM-DD`. Um por dia. */
+    shiftDate: text("shift_date").notNull(),
+    openingCents: integer("opening_cents").notNull(),
+    countedCents: integer("counted_cents"),
+    notes: text("notes"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("cash_drawer_tenant_date_uq").on(t.tenantId, t.shiftDate)],
+);
+
+/** Parâmetros financeiros da loja (alíquota de imposto e taxas estimadas dos meios de pagamento). */
+export const financeSettings = pgTable(
+  "finance_settings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    settings: jsonb("settings").$type<Partial<FinanceSettings>>().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [uniqueIndex("finance_settings_tenant_uq").on(t.tenantId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* estoque permanente: insumos, fichas técnicas, kardex e NF-e          */
+/* ------------------------------------------------------------------ */
+
+/** Insumo/embalagem. Saldo e mínimo são inteiros na unidade base (G, ML, UN); custo em micro-centavos por unidade base. */
+export const ingredients = pgTable(
+  "ingredients",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    sku: text("sku"),
+    baseUnit: text("base_unit").$type<BaseUnit>().notNull(),
+    currentStockBaseQty: integer("current_stock_base_qty").notNull().default(0),
+    minStockBaseQty: integer("min_stock_base_qty").notNull().default(0),
+    /** Custo médio ponderado: 1 centavo = 1.000.000. */
+    averageCostMicro: bigint("average_cost_micro", { mode: "number" }).notNull().default(0),
+    /** Conta do plano de contas (3.01 insumos ou 3.02 embalagens). */
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => chartOfAccounts.id, { onDelete: "restrict" }),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("ingredients_tenant_idx").on(t.tenantId), uniqueIndex("ingredients_tenant_name_uq").on(t.tenantId, t.name)],
+);
+
+/** Ficha técnica: um insumo numa receita de produto OU de adicional (exatamente um dos dois). */
+export const productRecipes = pgTable(
+  "product_recipes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+    addonId: uuid("addon_id").references(() => addons.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "restrict" }),
+    /** Quantidade líquida na receita, na unidade base do insumo. */
+    netQtyBaseUnit: integer("net_qty_base_unit").notNull(),
+    /** Fator de correção/cocção (1,25 = 20% de perda). */
+    wasteFactor: numeric("waste_factor", { precision: 6, scale: 3 }).notNull().default("1.000"),
+  },
+  (t) => [
+    index("product_recipes_tenant_idx").on(t.tenantId),
+    index("product_recipes_product_idx").on(t.productId),
+    index("product_recipes_addon_idx").on(t.addonId),
+  ],
+);
+
+export type StockMovementType = "PURCHASE_IN" | "ORDER_OUT" | "ORDER_CANCEL_IN" | "WASTE_LOSS" | "ADJUSTMENT";
+
+/** Kardex. Quantidade com sinal (entrada positiva, saída negativa); única por (origem, insumo): impede baixa dupla. */
+export const stockMovements = pgTable(
+  "stock_movements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "restrict" }),
+    type: text("type").$type<StockMovementType>().notNull(),
+    qtyBaseUnit: integer("qty_base_unit").notNull(),
+    /** Custo unitário em micro-centavos (centavos teriam arredondamento demais para insumos por grama). */
+    unitCostMicro: bigint("unit_cost_micro", { mode: "number" }).notNull().default(0),
+    /** Valor da movimentação em centavos (sempre positivo; o sentido vem da quantidade). */
+    totalCostCents: integer("total_cost_cents").notNull().default(0),
+    /** ORDER, ORDER_CANCEL, NFE_XML ou MANUAL. */
+    sourceType: text("source_type").notNull(),
+    sourceId: text("source_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("stock_movements_source_uq").on(t.tenantId, t.sourceType, t.sourceId, t.ingredientId),
+    index("stock_movements_tenant_created_idx").on(t.tenantId, t.createdAt),
+    index("stock_movements_ingredient_idx").on(t.ingredientId, t.createdAt),
+  ],
+);
+
+/** De-para do item do fornecedor (CNPJ + código) para o insumo, com o fator de embalagem da última importação. */
+export const supplierItemMappings = pgTable(
+  "supplier_item_mappings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    supplierCnpj: text("supplier_cnpj").notNull(),
+    supplierItemCode: text("supplier_item_code").notNull(),
+    supplierItemName: text("supplier_item_name").notNull(),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    /** Unidades base por 1 unidade de compra (nulo = conversão automática). */
+    factor: numeric("factor", { precision: 14, scale: 4 }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("supplier_item_mappings_uq").on(t.tenantId, t.supplierCnpj, t.supplierItemCode)],
+);
+
+/** NF-e já importada (chave de acesso única por tenant): barra a importação em duplicidade. */
+export const nfeImports = pgTable(
+  "nfe_imports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    accessKey: text("access_key").notNull(),
+    number: text("number").notNull(),
+    supplierCnpj: text("supplier_cnpj").notNull(),
+    supplierName: text("supplier_name").notNull(),
+    totalCents: integer("total_cents").notNull(),
+    issuedOn: text("issued_on").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("nfe_imports_tenant_key_uq").on(t.tenantId, t.accessKey)],
+);
+/* ------------------------------------------------------------------ */
+/* Conciliação bancária, tributação e documentos fiscais               */
+/* ------------------------------------------------------------------ */
+
+/** Transação do extrato OFX. `fitId` único por conta evita reimportar o mesmo extrato. */
+export const bankTransactions = pgTable(
+  "bank_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    bankAccountLabel: text("bank_account_label").notNull(),
+    fitId: text("fit_id").notNull(),
+    postedDate: text("posted_date").notNull(),
+    /** Com sinal: crédito positivo, débito negativo. */
+    amountCents: integer("amount_cents").notNull(),
+    memo: text("memo").notNull().default(""),
+    reconciliationStatus: text("reconciliation_status").$type<ReconciliationStatus>().notNull().default("UNMATCHED"),
+    matchedEntryId: uuid("matched_entry_id").references(() => financialEntries.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("bank_transactions_fit_uq").on(t.tenantId, t.bankAccountLabel, t.fitId),
+    uniqueIndex("bank_transactions_entry_uq").on(t.matchedEntryId).where(sql`${t.matchedEntryId} is not null`),
+    index("bank_transactions_status_idx").on(t.tenantId, t.reconciliationStatus, t.postedDate),
+  ],
+);
+
+/** Configuração tributária e fiscal do tenant (uma linha por tenant). O token do emissor vai cifrado. */
+export const tenantTaxSettings = pgTable("tenant_tax_settings", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  taxRegime: text("tax_regime").notNull().default("SIMPLES_NACIONAL"),
+  cnaePrincipal: text("cnae_principal").notNull().default(""),
+  rbt12Cents: bigint("rbt12_cents", { mode: "number" }).notNull().default(0),
+  effectiveDasRateBps: integer("effective_das_rate_bps").notNull().default(0),
+  enableRtcTransition: boolean("enable_rtc_transition").notNull().default(false),
+  csosnDefault: text("csosn_default").notNull().default("102"),
+  ncmDefault: text("ncm_default").notNull().default(""),
+  /** Produtos monofásicos / ST: saem da base do DAS. */
+  monophasicProductIds: jsonb("monophasic_product_ids").$type<string[]>().notNull().default([]),
+  fiscalProvider: text("fiscal_provider").notNull().default("NONE"),
+  fiscalEnvironment: text("fiscal_environment").notNull().default("HOMOLOGACAO"),
+  fiscalSeries: integer("fiscal_series").notNull().default(1),
+  /** JSON `{ baseUrl, token }` cifrado com AES-GCM (`infra/security/secret-box.ts`). */
+  fiscalConfigEncrypted: text("fiscal_config_encrypted"),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+});
+
+/** NFC-e (modelo 65) de um pedido. Um documento por pedido: o `id` é a referência de idempotência no emissor. */
+export const fiscalDocuments = pgTable(
+  "fiscal_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    model: text("model").notNull().default("65"),
+    number: integer("number"),
+    series: integer("series"),
+    accessKey: text("access_key"),
+    status: text("status").$type<FiscalStatus>().notNull().default("PENDING"),
+    xmlUrl: text("xml_url"),
+    danfeUrl: text("danfe_url"),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("fiscal_documents_order_uq").on(t.tenantId, t.orderId, t.model),
+    index("fiscal_documents_status_idx").on(t.tenantId, t.status),
+  ],
 );

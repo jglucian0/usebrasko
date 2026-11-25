@@ -1,0 +1,225 @@
+import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+
+import { findLowStock, type StockLevel } from "@/core/inventory/cmv";
+import {
+  buildCancelReversal,
+  computeOrderConsumption,
+  type RecipeBook,
+  type RecipeLine,
+} from "@/core/inventory/recipe-consumption";
+import { costCents } from "@/core/inventory/weighted-average";
+import { db } from "@/infra/db";
+import { ingredients, orderItems, orders, productRecipes, stockMovements, type StockMovementType } from "@/infra/db/schema";
+import { monthRange } from "@/infra/finance/ledger";
+
+export type IngredientRow = typeof ingredients.$inferSelect;
+
+export async function loadIngredients(tenantId: string): Promise<IngredientRow[]> {
+  return db.select().from(ingredients).where(eq(ingredients.tenantId, tenantId)).orderBy(asc(ingredients.name));
+}
+
+/** Insumos no mínimo ou abaixo (alerta de estoque mínimo). */
+export async function loadLowStock(tenantId: string) {
+  const rows = await db
+    .select({
+      id: ingredients.id,
+      name: ingredients.name,
+      baseUnit: ingredients.baseUnit,
+      currentStockBaseQty: ingredients.currentStockBaseQty,
+      minStockBaseQty: ingredients.minStockBaseQty,
+      active: ingredients.active,
+    })
+    .from(ingredients)
+    .where(and(eq(ingredients.tenantId, tenantId), eq(ingredients.active, true), sql`${ingredients.minStockBaseQty} > 0`));
+  return findLowStock<StockLevel>(rows);
+}
+
+export type NewMovement = {
+  ingredientId: string;
+  type: StockMovementType;
+  /** Com sinal: entrada positiva, saída negativa. */
+  qtyBaseUnit: number;
+  unitCostMicro: number;
+  totalCostCents: number;
+  sourceType: string;
+  sourceId: string;
+};
+
+/**
+ * Grava movimentos e atualiza o saldo na MESMA instrução SQL (CTE): só o que entrou de fato no Kardex mexe no
+ * saldo, então repetir o mesmo `(origem, insumo)` nunca baixa duas vezes, nem com duas requisições simultâneas.
+ * Devolve quantos insumos tiveram o saldo alterado.
+ */
+export async function applyMovements(tenantId: string, rows: readonly NewMovement[]): Promise<number> {
+  if (rows.length === 0) return 0;
+  const values = sql.join(
+    rows.map(
+      (r) =>
+        sql`(${tenantId}::uuid, ${r.ingredientId}::uuid, ${r.type}, ${r.qtyBaseUnit}::int, ${r.unitCostMicro}::bigint, ${r.totalCostCents}::int, ${r.sourceType}, ${r.sourceId})`,
+    ),
+    sql`, `,
+  );
+  const result = await db.execute(sql`
+    with ins as (
+      insert into stock_movements (tenant_id, ingredient_id, type, qty_base_unit, unit_cost_micro, total_cost_cents, source_type, source_id)
+      values ${values}
+      on conflict (tenant_id, source_type, source_id, ingredient_id) do nothing
+      returning ingredient_id, qty_base_unit
+    )
+    update ingredients i
+       set current_stock_base_qty = i.current_stock_base_qty + s.delta
+      from (select ingredient_id, sum(qty_base_unit)::int as delta from ins group by ingredient_id) s
+     where i.id = s.ingredient_id and i.tenant_id = ${tenantId}::uuid
+    returning i.id`);
+  return (result as unknown as { rows: unknown[] }).rows.length;
+}
+
+/* ------------------------------------------------------------------ */
+/* Pedido -> baixa por ficha técnica                                   */
+/* ------------------------------------------------------------------ */
+
+async function loadRecipeBook(tenantId: string, productIds: string[], addonIds: string[]): Promise<RecipeBook> {
+  const products = new Map<string, RecipeLine[]>();
+  const addons = new Map<string, RecipeLine[]>();
+  const conditions = [
+    productIds.length > 0 ? inArray(productRecipes.productId, productIds) : undefined,
+    addonIds.length > 0 ? inArray(productRecipes.addonId, addonIds) : undefined,
+  ].filter((c) => c !== undefined);
+  if (conditions.length === 0) return { products, addons };
+
+  const rows = await db
+    .select()
+    .from(productRecipes)
+    .where(and(eq(productRecipes.tenantId, tenantId), or(...conditions)));
+  for (const r of rows) {
+    const line = { ingredientId: r.ingredientId, netQty: r.netQtyBaseUnit, wasteFactor: Number(r.wasteFactor) };
+    const target = r.productId ? products : addons;
+    const key = r.productId ?? r.addonId;
+    if (key) target.set(key, [...(target.get(key) ?? []), line]);
+  }
+  return { products, addons };
+}
+
+/** Baixa o estoque pelas fichas técnicas dos itens (e adicionais) do pedido. Idempotente por pedido+insumo. */
+async function consumeOrderRecipeStock(tenantId: string, orderId: string): Promise<void> {
+  const items = await db
+    .select({ productId: orderItems.productId, quantity: orderItems.quantity, addons: orderItems.addonsSnapshot })
+    .from(orderItems)
+    .where(eq(orderItems.orderId, orderId));
+  const input = items.map((i) => ({
+    productId: i.productId,
+    quantity: i.quantity,
+    addons: i.addons.map((a) => ({ addonId: a.addon_id, quantity: a.quantity })),
+  }));
+
+  const productIds = [...new Set(input.flatMap((i) => (i.productId ? [i.productId] : [])))];
+  const addonIds = [...new Set(input.flatMap((i) => i.addons.flatMap((a) => (a.addonId ? [a.addonId] : []))))];
+  const book = await loadRecipeBook(tenantId, productIds, addonIds);
+  if (book.products.size === 0 && book.addons.size === 0) return;
+
+  const used = [...new Set([...book.products.values(), ...book.addons.values()].flatMap((lines) => lines.map((l) => l.ingredientId)))];
+  const costRows = await db
+    .select({ id: ingredients.id, avg: ingredients.averageCostMicro })
+    .from(ingredients)
+    .where(and(eq(ingredients.tenantId, tenantId), inArray(ingredients.id, used)));
+  const costs = new Map(costRows.map((r) => [r.id, r.avg]));
+
+  const { lines } = computeOrderConsumption(input, book, costs);
+  await applyMovements(
+    tenantId,
+    lines.map((l) => ({
+      ingredientId: l.ingredientId,
+      type: "ORDER_OUT" as const,
+      qtyBaseUnit: -l.qty,
+      unitCostMicro: l.unitCostMicro,
+      totalCostCents: l.costCents,
+      sourceType: "ORDER",
+      sourceId: orderId,
+    })),
+  );
+}
+
+/** Cancelamento: devolve ao estoque exatamente o que o pedido tinha baixado (se tinha). */
+async function restoreOrderRecipeStock(tenantId: string, orderId: string): Promise<void> {
+  const out = await db
+    .select({
+      ingredientId: stockMovements.ingredientId,
+      qtyBaseUnit: stockMovements.qtyBaseUnit,
+      unitCostMicro: stockMovements.unitCostMicro,
+      totalCostCents: stockMovements.totalCostCents,
+    })
+    .from(stockMovements)
+    .where(and(eq(stockMovements.tenantId, tenantId), eq(stockMovements.sourceType, "ORDER"), eq(stockMovements.sourceId, orderId)));
+  await applyMovements(
+    tenantId,
+    buildCancelReversal(out).map((r) => ({ ...r, type: "ORDER_CANCEL_IN" as const, sourceType: "ORDER_CANCEL", sourceId: orderId })),
+  );
+}
+
+/**
+ * Hook de pedido (roda em `after()`): pedido pago/aceito baixa o estoque; cancelado devolve. Idempotente e
+ * nunca lança erro. Pedido sem ficha técnica não mexe em nada.
+ */
+export async function syncOrderStock(orderId: string): Promise<void> {
+  try {
+    const [order] = await db.select({ tenantId: orders.tenantId, status: orders.status }).from(orders).where(eq(orders.id, orderId)).limit(1);
+    if (!order) return;
+    if (order.status === "CANCELED") await restoreOrderRecipeStock(order.tenantId, orderId);
+    else if (order.status !== "AWAITING_PAYMENT") await consumeOrderRecipeStock(order.tenantId, orderId);
+  } catch (error) {
+    console.error("[inventory] falha na baixa de estoque do pedido:", error instanceof Error ? error.message : "erro");
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Consultas e ajustes                                                 */
+/* ------------------------------------------------------------------ */
+
+/** CMV teórico do mês: baixas por ficha menos estornos de cancelamento (custo no momento da venda). */
+export async function loadTheoreticalCmvCents(tenantId: string, month: string): Promise<number> {
+  const { from, to } = monthRange(month);
+  const [row] = await db
+    .select({
+      total: sql<number>`coalesce(sum(case when ${stockMovements.type} = 'ORDER_OUT' then ${stockMovements.totalCostCents} when ${stockMovements.type} = 'ORDER_CANCEL_IN' then -${stockMovements.totalCostCents} else 0 end), 0)`.mapWith(Number),
+    })
+    .from(stockMovements)
+    .where(and(eq(stockMovements.tenantId, tenantId), gte(stockMovements.createdAt, from), lt(stockMovements.createdAt, to)));
+  return Math.max(0, row?.total ?? 0);
+}
+
+/** Valor do estoque hoje (saldo × custo médio de cada insumo ativo). */
+export async function loadStockValueCents(tenantId: string): Promise<number> {
+  const rows = await loadIngredients(tenantId);
+  return rows.reduce((sum, r) => sum + costCents(Math.max(0, r.currentStockBaseQty), r.averageCostMicro), 0);
+}
+
+export type MovementView = {
+  id: string;
+  ingredientName: string;
+  baseUnit: string;
+  type: StockMovementType;
+  qtyBaseUnit: number;
+  totalCostCents: number;
+  sourceType: string;
+  createdAt: string;
+};
+
+export async function loadRecentMovements(tenantId: string, limit = 100): Promise<MovementView[]> {
+  const rows = await db
+    .select({
+      id: stockMovements.id,
+      ingredientName: ingredients.name,
+      baseUnit: ingredients.baseUnit,
+      type: stockMovements.type,
+      qtyBaseUnit: stockMovements.qtyBaseUnit,
+      totalCostCents: stockMovements.totalCostCents,
+      sourceType: stockMovements.sourceType,
+      createdAt: stockMovements.createdAt,
+    })
+    .from(stockMovements)
+    .innerJoin(ingredients, eq(ingredients.id, stockMovements.ingredientId))
+    .where(eq(stockMovements.tenantId, tenantId))
+    .orderBy(desc(stockMovements.createdAt))
+    .limit(limit);
+  return rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }));
+}

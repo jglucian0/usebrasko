@@ -661,7 +661,7 @@ export function KdsBoard({
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
 
-      {timelineOrder ? <OrderTimelineDialog order={timelineOrder} onClose={() => setTimelineOrder(null)} /> : null}
+      {timelineOrder ? <OrderTimelineDialog order={timelineOrder} onClose={() => setTimelineOrder(null)} canEmitFiscal={canReconcile} /> : null}
 
       {autoPrintOn && !printing && printQueue[0] ? (
         <AutoTicketPrinter

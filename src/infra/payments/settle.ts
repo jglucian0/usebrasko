@@ -7,6 +7,7 @@ import { creditOrderMiles } from "@/infra/miles/miles";
 import { db } from "@/infra/db";
 import { orders, payments } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
+import { syncOrderBooks } from "@/infra/finance/order-books";
 import { recordTimelineEvent } from "@/infra/db/timeline";
 import { notifyPaymentConfirmed } from "@/infra/whatsapp/notifications";
 import { sendOrderToSaipos } from "@/lib/saipos";
@@ -77,6 +78,7 @@ export async function settlePayment(opts: {
         sendOrderToSaipos(opts.orderId),
         notifyPaymentConfirmed(opts.orderId),
         sendPurchaseEvent(opts.orderId),
+        syncOrderBooks(opts.orderId),
       ]);
     });
   }
