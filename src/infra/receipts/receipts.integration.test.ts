@@ -46,8 +46,9 @@ beforeEach(async () => {
   tenantId = await seedTenant((await getTestDb()).db);
 });
 
-function deps(over: Partial<IntakeDeps> = {}): IntakeDeps & { replies: { to: string; text: string }[] } {
+function deps(over: Partial<IntakeDeps> = {}): IntakeDeps & { replies: { to: string; text: string }[]; buttons: { to: string; body: string; buttonText: string; url: string }[] } {
   const replies: { to: string; text: string }[] = [];
+  const buttons: { to: string; body: string; buttonText: string; url: string }[] = [];
   return {
     loadOwnerPhone: async () => "(44) 99911-2233",
     download: async () => ({ buffer: Buffer.from("img"), mimeType: "image/jpeg" }),
@@ -56,9 +57,14 @@ function deps(over: Partial<IntakeDeps> = {}): IntakeDeps & { replies: { to: str
     reply: async (to, text) => {
       replies.push({ to, text });
     },
+    replyCta: async (to, body, buttonText, url) => {
+      replies.push({ to, text: body });
+      buttons.push({ to, body, buttonText, url });
+    },
     adminBaseUrl: "https://loja.example",
     ...over,
     replies,
+    buttons,
   };
 }
 
@@ -125,7 +131,8 @@ describe("processOwnerText — lançamento por texto", () => {
     expect(await counts()).toEqual({ movements: 0, entries: 0 });
     expect(d.replies[0].text).toContain("queijo");
     expect(d.replies[0].text).toContain("14,00"); // 10 un × R$ 1,40
-    expect(d.replies[0].text).toContain(`/admin/estoque/conferir/${draft.id}`);
+    expect(d.buttons[0].url).toContain(`/admin/estoque/conferir/${draft.id}`);
+    expect(d.replies[0].text).not.toContain("http"); // o link vai só no botão
   });
 
   it("idempotência: o mesmo wamid não lê nem cria duas vezes", async () => {
@@ -173,7 +180,8 @@ describe("processOwnerReceipt", () => {
     expect(d.replies[0].text).toContain("Mercado Bom Preço");
     expect(d.replies[0].text).toContain("QUEIJO MUSSARELA KG");
     expect(d.replies[0].text).toContain("143,00");
-    expect(d.replies[0].text).toContain(`https://loja.example/admin/estoque/conferir/${draft.id}`);
+    expect(d.buttons[0]).toMatchObject({ to: OWNER, buttonText: "Conferir notinha", url: `https://loja.example/admin/estoque/conferir/${draft.id}` });
+    expect(d.replies[0].text).not.toContain("https://");
   });
 
   it("idempotência: o mesmo wamid duas vezes gera um rascunho, uma resposta e uma leitura", async () => {

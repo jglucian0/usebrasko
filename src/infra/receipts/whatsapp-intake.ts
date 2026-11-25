@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { isOwnerPhone } from "@/core/fiscal/receipt-approval";
 import { db } from "@/infra/db";
 import { storeSettings } from "@/infra/db/schema";
-import { downloadMedia, sendTextMessage } from "@/infra/whatsapp/client";
+import { downloadMedia, sendCtaUrlButton, sendTextMessage } from "@/infra/whatsapp/client";
 import { appUrl } from "@/infra/whatsapp/shared";
 import type { InboundMessage } from "@/infra/whatsapp/webhook";
 import { extractReceipt, extractReceiptFromText, type ExtractedReceipt, type ExtractResult, type ReceiptImage } from "@/services/fiscal/receipt-ocr";
@@ -21,6 +21,8 @@ export type IntakeDeps = {
   extract: (image: ReceiptImage) => Promise<ExtractResult>;
   extractText: (text: string) => Promise<ExtractResult>;
   reply: (to: string, text: string) => Promise<void>;
+  /** Mensagem com botão nativo (cta_url) para abrir a conferência: o link nunca vai em texto solto. */
+  replyCta: (to: string, body: string, buttonText: string, url: string) => Promise<void>;
   adminBaseUrl: string;
 };
 
@@ -46,6 +48,9 @@ export const defaultIntakeDeps = (): IntakeDeps => ({
   extractText: (text) => extractReceiptFromText(text),
   reply: async (to, text) => {
     await sendTextMessage(to, text);
+  },
+  replyCta: async (to, body, buttonText, url) => {
+    await sendCtaUrlButton(to, body, buttonText, url);
   },
   adminBaseUrl: secureBaseUrl(appUrl()),
 });
@@ -83,8 +88,8 @@ export async function partitionOwnerMessages(
 const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MAX_LISTED = 8;
 
-/** Resumo para o dono: itens lidos, total e o link de conferência. */
-export function buildReceiptReply(receipt: ExtractedReceipt, method: "SEFAZ_QR" | "VISION_AI", url: string, kind: "PHOTO" | "TEXT" = "PHOTO"): string {
+/** Resumo para o dono: itens lidos e total (o link de conferência vai no botão, não no texto). */
+export function buildReceiptReply(receipt: ExtractedReceipt, method: "SEFAZ_QR" | "VISION_AI", kind: "PHOTO" | "TEXT" = "PHOTO"): string {
   const lines = receipt.items.slice(0, MAX_LISTED).map((i) => `• ${i.name} — ${i.qty.toLocaleString("pt-BR", { maximumFractionDigits: 3 })} ${i.unit} — R$ ${brl(i.totalCents)}`);
   if (receipt.items.length > MAX_LISTED) lines.push(`… e mais ${receipt.items.length - MAX_LISTED} item(ns)`);
   return [
@@ -96,12 +101,13 @@ export function buildReceiptReply(receipt: ExtractedReceipt, method: "SEFAZ_QR" 
     "",
     `Total: R$ ${brl(receipt.totalCents)}`,
     "",
-    kind === "TEXT" ? "Nada foi lançado ainda. Confira os valores (principalmente total x preço unitário), ajuste e aprove aqui:" : "Nada foi lançado ainda. Confira, ajuste e aprove aqui:",
-    url,
+    kind === "TEXT" ? "Nada foi lançado ainda. Confira os valores (principalmente total x preço unitário), ajuste e aprove pelo botão abaixo." : "Nada foi lançado ainda. Confira, ajuste e aprove pelo botão abaixo.",
   ].join("\n");
 }
 
 export type IntakeOutcome = { status: "CREATED"; draftId: string } | { status: "DUPLICATE" } | { status: "UNREADABLE" };
+
+export const REVIEW_BUTTON_TEXT = "Conferir notinha";
 
 const UNREADABLE_TEXT =
   "Não consegui ler essa notinha 😕. Tente de novo com a foto bem de frente, com boa luz (se for cupom fiscal, mostre o QR Code inteiro) ou envie pelo painel em Estoque.";
@@ -113,6 +119,7 @@ export async function processOwnerReceipt(
   deps: IntakeDeps = defaultIntakeDeps(),
 ): Promise<IntakeOutcome> {
   const safeReply = (text: string) => deps.reply(msg.phone, text).catch(() => undefined);
+  const safeCta = (body: string, url: string) => deps.replyCta(msg.phone, body, REVIEW_BUTTON_TEXT, url).catch(() => undefined);
   try {
     if (await draftExistsForMessage(tenantId, msg.wamid)) return { status: "DUPLICATE" };
 
@@ -136,7 +143,7 @@ export async function processOwnerReceipt(
     // Outra entrega do mesmo webhook ganhou a corrida: ela é quem responde.
     if (!draft) return { status: "DUPLICATE" };
 
-    await safeReply(buildReceiptReply(extracted.receipt, extracted.method, `${deps.adminBaseUrl}/admin/estoque/conferir/${draft.id}`));
+    await safeCta(buildReceiptReply(extracted.receipt, extracted.method), `${deps.adminBaseUrl}/admin/estoque/conferir/${draft.id}`);
     return { status: "CREATED", draftId: draft.id };
   } catch (error) {
     console.error("[receipt-intake] falha:", error instanceof Error ? error.name : "erro");
@@ -176,6 +183,7 @@ export async function processOwnerText(
   deps: IntakeDeps = defaultIntakeDeps(),
 ): Promise<TextOutcome> {
   const safeReply = (text: string) => deps.reply(msg.phone, text).catch(() => undefined);
+  const safeCta = (body: string, url: string) => deps.replyCta(msg.phone, body, REVIEW_BUTTON_TEXT, url).catch(() => undefined);
   try {
     if (await draftExistsForMessage(tenantId, msg.wamid)) return { status: "DUPLICATE" };
 
@@ -198,7 +206,7 @@ export async function processOwnerText(
     });
     if (!draft) return { status: "DUPLICATE" };
 
-    await safeReply(buildReceiptReply(extracted.receipt, extracted.method, `${deps.adminBaseUrl}/admin/estoque/conferir/${draft.id}`, "TEXT"));
+    await safeCta(buildReceiptReply(extracted.receipt, extracted.method, "TEXT"), `${deps.adminBaseUrl}/admin/estoque/conferir/${draft.id}`);
     return { status: "CREATED", draftId: draft.id };
   } catch (error) {
     console.error("[receipt-intake] falha no texto:", error instanceof Error ? error.name : "erro");
