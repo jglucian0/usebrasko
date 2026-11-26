@@ -9,6 +9,7 @@ import { runWinbackCampaign } from "@/infra/marketing/campaigns";
 import { dispatchDueFollowups } from "@/infra/whatsapp/followups";
 import { runRatingRequests } from "@/infra/whatsapp/ratings";
 import { retryStalledInbox } from "@/infra/whatsapp/inbox";
+import { runReservationReminders } from "@/infra/whatsapp/reservation-notify";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -48,5 +49,7 @@ export async function GET(request: NextRequest) {
       });
   const paymentRecovery = await runPaymentRecovery().catch(() => ({ sent: 0, skipped: 0 }));
   const ratings = await runRatingRequests().catch(() => ({ sent: 0, skipped: 0 }));
-  return NextResponse.json({ ok: true, retried, ...summary, campaign, paymentRecovery, ratings }, { headers: { "Cache-Control": "no-store" } });
+  // Lembrete de reserva (1 h antes): só com a loja aberta e só para quem está dentro das 24 h da conversa.
+  const reservations = queueOff ? { sent: 0, skipped: 0 } : await runReservationReminders().catch(() => ({ sent: 0, skipped: 0 }));
+  return NextResponse.json({ ok: true, retried, ...summary, campaign, paymentRecovery, ratings, reservations }, { headers: { "Cache-Control": "no-store" } });
 }

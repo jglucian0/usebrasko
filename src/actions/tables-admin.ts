@@ -42,6 +42,7 @@ import {
   type SessionDetail,
   type TableBoardRow,
 } from "@/infra/tables/tables";
+import { notifyReservation } from "@/infra/whatsapp/reservation-notify";
 import { closeReservation, createReservation, loadUpcomingReservations, seatReservation, type ReservationRow } from "@/infra/tables/reservations";
 import { sendOrderToSaipos } from "@/lib/saipos";
 
@@ -271,7 +272,10 @@ export async function createReservationAction(input: unknown): Promise<ActionRes
     if (!parsed.success) return fromZod(parsed.error);
     if (!(await requireDineIn(session.tenantId))) return failure("O salão está desligado em Configurações.");
     const r = await createReservation(session.tenantId, parsed.data);
-    return r.ok ? success({ id: r.id }) : failure(r.error);
+    if (!r.ok) return failure(r.error);
+    const reservationId = r.id;
+    after(() => notifyReservation(reservationId, "CONFIRMED"));
+    return success({ id: reservationId });
   });
 }
 

@@ -128,6 +128,14 @@ export function SalonSettingsForm({ settings, tables }: { settings: DineInSettin
           </FormField>
         </div>
 
+        <Toggle
+          label="Avisar reservas pelo WhatsApp"
+          text="Confirma e lembra 1 h antes, só se o cliente falou com a loja nas últimas 24 h (texto livre, sem custo). Fora disso nada é enviado."
+          checked={form.reservationMessages}
+          disabled={!form.enabled}
+          onChange={(v) => set("reservationMessages", v)}
+        />
+
         <div className="space-y-2">
           <p className="text-sm font-bold text-slate-900">Métricas do desempenho dos garçons</p>
           <p className="text-xs text-slate-500">Marque o que aparece em Garçons (a comissão e o acerto continuam disponíveis).</p>
