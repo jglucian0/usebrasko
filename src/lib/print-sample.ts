@@ -22,6 +22,8 @@ export function sampleOrderForPrint(now: Date = new Date()): AdminOrderView {
     saiposSyncStatus: "SYNCED",
     courierId: null,
     courierName: null,
+    tableLabel: null,
+    waiterName: null,
     deliveryIssue: null,
     printedAt: null,
     reconciledAt: null,

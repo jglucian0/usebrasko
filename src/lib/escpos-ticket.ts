@@ -8,6 +8,7 @@ import {
   formatCep,
   isPaidOnline,
   parseTicketNotes,
+  stripTableTag,
   ticketForecast,
   ticketNeighborhood,
   ticketPaymentLabel,
@@ -74,7 +75,8 @@ export function buildTicketEscPos(order: AdminOrderView, options: TicketEscPosOp
   const rule = "-".repeat(cols);
   const address = order.addressSnapshot;
   const isDelivery = order.deliveryType === "DELIVERY";
-  const { obs, itemNotes, onsiteCard } = parseTicketNotes(order.notes, order.items);
+  const isDineIn = order.deliveryType === "DINE_IN";
+  const { obs, itemNotes, onsiteCard } = parseTicketNotes(isDineIn ? stripTableTag(order.notes) : order.notes, order.items);
   const neighborhood = address ? ticketNeighborhood(address) : null;
   const cep = formatCep(address?.postalCode);
   const paidOnline = isPaidOnline(order.paymentMethod);
@@ -96,15 +98,24 @@ export function buildTicketEscPos(order: AdminOrderView, options: TicketEscPosOp
   if (options.storePhone) p.line(`Tel: ${formatPhone(options.storePhone.replace(/^55/, ""))}`);
   p.size(2, 2).bold(true).line(`PEDIDO #${order.orderNumber}`).size(1, 1).bold(false);
   p.line(when(order.createdAt));
-  p.bold(true).line(`Previsão: ${ticketForecast(order.createdAt, options.etaMinutes ?? 40)}`).bold(false);
-  p.invert(true).bold(true).line(` ${isDelivery ? "ENTREGA" : "RETIRADA"} `).invert(false).bold(false);
+  if (!isDineIn) p.bold(true).line(`Previsão: ${ticketForecast(order.createdAt, options.etaMinutes ?? 40)}`).bold(false);
+  if (isDineIn) {
+    p.size(2, 2).invert(true).bold(true).line(` MESA ${order.tableLabel ?? ""} `.replace(/\s+/g, " ")).size(1, 1).invert(false).bold(false);
+  } else {
+    p.invert(true).bold(true).line(` ${isDelivery ? "ENTREGA" : "RETIRADA"} `).invert(false).bold(false);
+  }
   p.align("left").line(rule);
 
-  p.bold(true);
-  for (const l of wrap(order.customerName, cols)) p.line(l);
-  p.bold(false).line(formatPhone(order.customerPhone));
-  if (order.customerOrderNumber <= 1) p.align("center").bold(true).line("[ 1o PEDIDO NA LOJA ]").bold(false).align("left");
-  else p.line(`Cliente recorrente (${order.customerOrderNumber} pedidos)`);
+  if (isDineIn) {
+    // Pedido de salão: não há cliente a identificar; o garçom que atende é o que importa.
+    p.bold(true).line(order.waiterName ? `Garçom: ${order.waiterName}` : "Sem garçom atribuído").bold(false);
+  } else {
+    p.bold(true);
+    for (const l of wrap(order.customerName, cols)) p.line(l);
+    p.bold(false).line(formatPhone(order.customerPhone));
+    if (order.customerOrderNumber <= 1) p.align("center").bold(true).line("[ 1o PEDIDO NA LOJA ]").bold(false).align("left");
+    else p.line(`Cliente recorrente (${order.customerOrderNumber} pedidos)`);
+  }
   if (isDelivery && address) {
     p.bold(true);
     for (const l of wrap(`${address.street}, ${address.number}`, cols)) p.line(l);
@@ -146,12 +157,14 @@ export function buildTicketEscPos(order: AdminOrderView, options: TicketEscPosOp
   for (const l of wrap(`Pagamento: ${ticketPaymentLabel(order.paymentMethod, order.deliveryType, onsiteCard)}`, cols)) p.line(l);
 
   p.feed(1).align("center").bold(true).invert(true);
-  const charge = paidOnline
-    ? "JÁ PAGO ONLINE - NÃO COBRAR"
-    : `COBRAR NA ${isDelivery ? "ENTREGA" : "RETIRADA"}: ${formatCents(order.totalCents)} - ${chargeMethodLabel(order.paymentMethod, onsiteCard)}`;
+  const charge = isDineIn
+    ? "CONTA ABERTA NA MESA - COBRAR NO FECHAMENTO"
+    : paidOnline
+      ? "JÁ PAGO ONLINE - NÃO COBRAR"
+      : `COBRAR NA ${isDelivery ? "ENTREGA" : "RETIRADA"}: ${formatCents(order.totalCents)} - ${chargeMethodLabel(order.paymentMethod, onsiteCard)}`;
   for (const l of wrap(charge, cols - 2)) p.line(` ${l} `);
   p.invert(false);
-  if (order.paymentMethod === "CASH") {
+  if (!isDineIn && order.paymentMethod === "CASH") {
     if (order.changeForCents) {
       for (const l of wrap(`Troco para ${formatCents(order.changeForCents)}${change ? ` | Levar ${formatCents(change)}` : ""}`, cols)) p.line(l);
     } else p.line("Sem troco");

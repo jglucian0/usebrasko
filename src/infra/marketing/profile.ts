@@ -1,4 +1,4 @@
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 
 import {
   averageIntervalDays,
@@ -8,6 +8,7 @@ import {
   type CustomerProfile,
   type SegmentRules,
 } from "@/core/marketing/segments";
+import { SALON_CUSTOMER_PHONE } from "@/core/tables/salon-customer";
 import { db } from "@/infra/db";
 import { customers, orderItems, orders } from "@/infra/db/schema";
 
@@ -32,7 +33,14 @@ export async function loadCustomerProfiles(
   const customerRows = await db
     .select({ id: customers.id, name: customers.name, phone: customers.phone })
     .from(customers)
-    .where(scoped ? and(eq(customers.tenantId, tenantId), inArray(customers.id, scoped)) : eq(customers.tenantId, tenantId));
+    // O "Cliente do salão" (pedidos de mesa) não é gente: nunca entra em segmento nem campanha.
+    .where(
+      and(
+        eq(customers.tenantId, tenantId),
+        ne(customers.phone, SALON_CUSTOMER_PHONE),
+        ...(scoped ? [inArray(customers.id, scoped)] : []),
+      ),
+    );
 
   const validOrder = and(
     eq(orders.tenantId, tenantId),

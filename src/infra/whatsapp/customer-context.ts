@@ -31,7 +31,7 @@ export type CustomerContext =
       /** Itens do último pedido (ids reais) para repetir via saveDraftOrder. */
       lastOrderItems: { productId: string | null; name: string; quantity: number; addonIds: string[] }[];
       /** Pedido das últimas 24 h ainda em andamento (a ÚNICA fonte para falar do status do pedido). */
-      activeOrder?: { number: number; status: string; deliveryType: "DELIVERY" | "PICKUP" } | null;
+      activeOrder?: { number: number; status: string; deliveryType: "DELIVERY" | "PICKUP" | "DINE_IN" } | null;
       /** Saldo de milhas disponível (programa ativo); nulo se desligado/indisponível. */
       milesBalance?: number | null;
     };

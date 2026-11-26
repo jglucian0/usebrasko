@@ -14,6 +14,7 @@ import {
   formatCep,
   isPaidOnline,
   parseTicketNotes,
+  stripTableTag,
   ticketForecast,
   ticketNeighborhood,
   ticketPaymentLabel,
@@ -58,11 +59,12 @@ export function OrderTicketPaper({
 }) {
   const address = order.addressSnapshot;
   const isDelivery = order.deliveryType === "DELIVERY";
+  const isDineIn = order.deliveryType === "DINE_IN";
   const change =
     order.paymentMethod === "CASH" && order.changeForCents && order.changeForCents > order.totalCents
       ? order.changeForCents - order.totalCents
       : null;
-  const { obs, itemNotes, onsiteCard } = parseTicketNotes(order.notes, order.items);
+  const { obs, itemNotes, onsiteCard } = parseTicketNotes(isDineIn ? stripTableTag(order.notes) : order.notes, order.items);
   const neighborhood = address ? ticketNeighborhood(address) : null;
   const paidOnline = isPaidOnline(order.paymentMethod);
   const chargeWhere = isDelivery ? "ENTREGA" : "RETIRADA";
@@ -85,20 +87,26 @@ export function OrderTicketPaper({
         {storePhoneText ? <p className="text-xs">Tel: {storePhoneText}</p> : null}
         <p className="mt-1 text-2xl font-extrabold">PEDIDO #{order.orderNumber}</p>
         <p>{formatTime(order.createdAt)}</p>
-        <p className="font-bold">Previsão: {ticketForecast(order.createdAt, etaMinutes)}</p>
-        <p className="mt-1 inline-block border-2 border-black px-2 text-base font-extrabold">
-          {isDelivery ? "ENTREGA" : "RETIRADA"}
+        {isDineIn ? null : <p className="font-bold">Previsão: {ticketForecast(order.createdAt, etaMinutes)}</p>}
+        <p className={isDineIn ? "mt-1 inline-block border-2 border-black bg-black px-3 text-3xl font-extrabold text-white [-webkit-print-color-adjust:exact] [print-color-adjust:exact]" : "mt-1 inline-block border-2 border-black px-2 text-base font-extrabold"}>
+          {isDineIn ? `MESA ${order.tableLabel ?? ""}`.trim() : isDelivery ? "ENTREGA" : "RETIRADA"}
         </p>
         {isDelivery ? <TicketQr value={orderCodePayload(order.orderNumber)} label={`COD. ENTREGADOR: ${order.orderNumber}`} /> : null}
       </header>
 
       <section className="border-b border-dashed border-black py-2">
-        <p className="font-bold">{order.customerName}</p>
-        <p>{formatPhone(order.customerPhone)}</p>
-        {order.customerOrderNumber <= 1 ? (
-          <p className="mt-1 border border-black px-1 text-center font-extrabold">[ 1º PEDIDO NA LOJA ]</p>
+        {isDineIn ? (
+          <p className="font-bold">{order.waiterName ? `Garçom: ${order.waiterName}` : "Sem garçom atribuído"}</p>
         ) : (
-          <p className="text-xs">Cliente recorrente ({order.customerOrderNumber} pedidos)</p>
+          <>
+            <p className="font-bold">{order.customerName}</p>
+            <p>{formatPhone(order.customerPhone)}</p>
+            {order.customerOrderNumber <= 1 ? (
+              <p className="mt-1 border border-black px-1 text-center font-extrabold">[ 1º PEDIDO NA LOJA ]</p>
+            ) : (
+              <p className="text-xs">Cliente recorrente ({order.customerOrderNumber} pedidos)</p>
+            )}
+          </>
         )}
         {isDelivery && address ? (
           <div className="mt-1">
@@ -176,11 +184,13 @@ export function OrderTicketPaper({
           Pagamento: {ticketPaymentLabel(order.paymentMethod, order.deliveryType, onsiteCard)}
         </p>
         <p className="mt-1 border-2 border-black px-2 py-1 text-center text-sm font-extrabold">
-          {paidOnline
-            ? "[ JÁ PAGO ONLINE - NÃO COBRAR ]"
-            : `[ COBRAR NA ${chargeWhere}: ${formatCents(order.totalCents)} - ${chargeMethodLabel(order.paymentMethod, onsiteCard)} ]`}
+          {isDineIn
+            ? "[ CONTA ABERTA NA MESA - COBRAR NO FECHAMENTO ]"
+            : paidOnline
+              ? "[ JÁ PAGO ONLINE - NÃO COBRAR ]"
+              : `[ COBRAR NA ${chargeWhere}: ${formatCents(order.totalCents)} - ${chargeMethodLabel(order.paymentMethod, onsiteCard)} ]`}
         </p>
-        {order.paymentMethod === "CASH" ? (
+        {!isDineIn && order.paymentMethod === "CASH" ? (
           order.changeForCents ? (
             <p className="text-center font-bold">
               Troco para {formatCents(order.changeForCents)}

@@ -22,6 +22,7 @@ import type { FinanceSettings } from "@/core/finance/ledger-rules";
 import type { BotMessages } from "@/core/store/bot-messages";
 import type { KnowledgeEntry } from "@/core/store/bot-knowledge";
 import type { PrintSettings } from "@/core/store/print-settings";
+import type { DineInSettings } from "@/core/store/dine-in-settings";
 import type { AdReferral, Attribution } from "@/lib/attribution";
 
 /* ------------------------------------------------------------------ */
@@ -99,7 +100,7 @@ export const orderStatusEnum = pgEnum("order_status", [
   "CANCELED",
 ]);
 
-export const deliveryTypeEnum = pgEnum("delivery_type", ["DELIVERY", "PICKUP"]);
+export const deliveryTypeEnum = pgEnum("delivery_type", ["DELIVERY", "PICKUP", "DINE_IN"]);
 
 export const paymentMethodEnum = pgEnum("payment_method", [
   "PIX",
@@ -159,6 +160,8 @@ export const storeSettings = pgTable(
     botKnowledge: jsonb("bot_knowledge").$type<KnowledgeEntry[]>(),
     /** Impressão automática de comandas (modo, papel, vias); nulo = desligada com os padrões. */
     printSettings: jsonb("print_settings").$type<Partial<PrintSettings>>(),
+    /** Salão (mesas, QR, garçons); nulo = desligado com os padrões de `DEFAULT_DINE_IN_SETTINGS`. */
+    dineInSettings: jsonb("dine_in_settings").$type<Partial<DineInSettings>>(),
     /** WhatsApp do dono: só ele manda foto de notinha de compra para virar rascunho de estoque/DRE. */
     ownerPhone: text("owner_phone"),
     updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -524,6 +527,11 @@ export const orders = pgTable(
     /** Comanda impressa automaticamente: quando e por quê (ALL, SAIPOS_FAILED...). Garante uma impressão só. */
     printedAt: timestamp("printed_at", { withTimezone: true }),
     printReason: text("print_reason"),
+    /** Salão: conta (sessão) à qual o pedido pertence, nome da mesa no momento do pedido, garçom e origem. */
+    tableSessionId: uuid("table_session_id").references(() => tableSessions.id, { onDelete: "set null" }),
+    tableLabel: text("table_label"),
+    waiterId: uuid("waiter_id").references(() => waiters.id, { onDelete: "set null" }),
+    origin: text("origin").$type<OrderOrigin>(),
     saiposSyncedAt: timestamp("saipos_synced_at", { withTimezone: true }),
     /** Estorno/chargeback após a aprovação do pagamento (nulo = nenhum). */
     financialAlertType: text("financial_alert_type").$type<FinancialAlertType>(),
@@ -1193,6 +1201,107 @@ export const couriers = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("couriers_tenant_phone_uq").on(t.tenantId, t.phone)],
+);
+
+/* ------------------------------------------------------------------ */
+/* salão: garçons, mesas e contas (sessões de mesa)                     */
+/* ------------------------------------------------------------------ */
+
+/** Como o pedido de salão entrou: QR da mesa, lançado por garçom ou pelo painel (balcão/caixa). */
+export type OrderOrigin = "QR" | "WAITER" | "COUNTER";
+
+/** Garçom: conta SEPARADA do painel e do entregador (login por celular + senha; app em /garcom na fase 2). */
+export const waiters = pgTable(
+  "waiters",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Celular (DDD + número, só dígitos): é o usuário do login. */
+    phone: text("phone").notNull(),
+    passwordHash: text("password_hash").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    /** Sobe a cada logout/troca de senha: derruba as sessões antigas. */
+    tokenVersion: integer("token_version").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("waiters_tenant_phone_uq").on(t.tenantId, t.phone)],
+);
+
+/** Mesa física. O estado (livre/ocupada/limpar) é derivado: ver `core/tables/table-status.ts`. */
+export const diningTables = pgTable(
+  "dining_tables",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    /** Nome exibido ("1", "12", "Varanda 3"). Único por loja. */
+    label: text("label").notNull(),
+    seats: integer("seats").notNull().default(4),
+    /** Ambiente ("Salão", "Varanda"): só agrupa na grade. */
+    area: text("area"),
+    /** Token aleatório e estável que vai no QR impresso (`/mesa/<token>`). */
+    qrToken: text("qr_token").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    /** Conta fechada e a mesa ainda não foi liberada (limpeza pendente). */
+    needsCleaning: boolean("needs_cleaning").notNull().default(false),
+    /** Cliente tocou em "Chamar garçom" / "Pedir a conta" no QR; a equipe zera ao atender. */
+    callWaiterAt: timestamp("call_waiter_at", { withTimezone: true }),
+    billRequestedAt: timestamp("bill_requested_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("dining_tables_tenant_label_uq").on(t.tenantId, t.label),
+    uniqueIndex("dining_tables_qr_token_uq").on(t.qrToken),
+  ],
+);
+
+export type TableSessionStatus = "OPEN" | "CLOSED";
+
+/** Pagamento lançado no fechamento da conta (uma conta pode ter vários: divisão entre formas). */
+export type TableSessionPayment = {
+  method: "CASH" | "CARD_ON_DELIVERY" | "PIX" | "CREDIT_CARD";
+  amountCents: number;
+};
+
+/** Conta (comanda) de uma mesa: do "abrir mesa" ao "fechar conta". No máximo UMA aberta por mesa. */
+export const tableSessions = pgTable(
+  "table_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    tableId: uuid("table_id")
+      .notNull()
+      .references(() => diningTables.id, { onDelete: "cascade" }),
+    /** Garçom responsável (nulo = aberta pelo cliente no QR ou pelo painel). */
+    waiterId: uuid("waiter_id").references(() => waiters.id, { onDelete: "set null" }),
+    status: text("status").$type<TableSessionStatus>().notNull().default("OPEN"),
+    guests: integer("guests").notNull().default(1),
+    openedAt: timestamp("opened_at", { withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    /** Taxa de serviço (%) vigente ao abrir, e se foi cobrada no fechamento. */
+    serviceFeePct: integer("service_fee_pct").notNull().default(0),
+    serviceFeeApplied: boolean("service_fee_applied").notNull().default(true),
+    /** Totais gravados no fechamento (centavos), para o relatório não depender de recalcular. */
+    subtotalCents: integer("subtotal_cents"),
+    serviceFeeCents: integer("service_fee_cents"),
+    totalCents: integer("total_cents"),
+    payments: jsonb("payments").$type<TableSessionPayment[]>(),
+    /** Quem fechou (nome do operador ou do garçom). */
+    closedBy: text("closed_by"),
+    /** Quem abriu: "CLIENT" (QR), "WAITER" ou "PANEL". */
+    openedBy: text("opened_by").notNull().default("PANEL"),
+  },
+  (t) => [
+    index("table_sessions_tenant_status_idx").on(t.tenantId, t.status),
+    index("table_sessions_tenant_closed_idx").on(t.tenantId, t.closedAt),
+    uniqueIndex("table_sessions_one_open_uq").on(t.tableId).where(sql`${t.status} = 'OPEN'`),
+  ],
 );
 
 /* ------------------------------------------------------------------ */

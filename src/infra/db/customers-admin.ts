@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, isNull, max, or, sql, sum, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, max, ne, or, sql, sum, type SQL } from "drizzle-orm";
 
 import {
   buildCustomerMetrics,
@@ -10,6 +10,7 @@ import {
   type CustomerMetrics,
   type OrderAggregate,
 } from "@/core/customers/metrics";
+import { SALON_CUSTOMER_PHONE } from "@/core/tables/salon-customer";
 import { db } from "@/infra/db";
 import { customers, milesLedger, orders } from "@/infra/db/schema";
 
@@ -31,7 +32,8 @@ export type AdminCustomersPage = { rows: AdminCustomerRow[]; total: number; page
 export async function loadAdminCustomers(tenantId: string, rawQuery: string, rawPage: unknown): Promise<AdminCustomersPage> {
   const search = parseCustomerSearch(rawQuery);
 
-  const conditions: SQL[] = [eq(customers.tenantId, tenantId)];
+  // O "Cliente do salão" (pedidos de mesa) é técnico: não aparece na lista de clientes.
+  const conditions: SQL[] = [eq(customers.tenantId, tenantId), ne(customers.phone, SALON_CUSTOMER_PHONE)];
   if (search.text || search.digits) {
     const matches: SQL[] = [];
     if (search.text) matches.push(sql`${customers.name} ilike ${`%${escapeLike(search.text)}%`}`);

@@ -258,12 +258,14 @@ export async function advanceOrder(input: unknown): Promise<ActionResult<{ statu
       after(() => notifyOutForDelivery(order.id));
       after(() => notifyCouriersNewDelivery(order.id));
     }
-    if (next === "READY_FOR_PICKUP") {
+    // Salão: o cliente está na mesa (e não tem WhatsApp cadastrado), então nada de aviso de retirada nem milhas.
+    const isDineIn = order.deliveryType === "DINE_IN";
+    if (next === "READY_FOR_PICKUP" && !isDineIn) {
       after(() => notifyReadyForPickup(order.id));
     }
 
     // Pedido entregue: garante as milhas (cobre pagamento na entrega e liberação manual; idempotente).
-    if (next === "DELIVERED") {
+    if (next === "DELIVERED" && !isDineIn) {
       after(() => creditOrderMiles(order.id).catch(() => undefined));
     }
 

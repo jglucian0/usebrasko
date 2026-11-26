@@ -15,6 +15,7 @@ import {
   type OrderItemAddonSnapshot,
   type SaiposCancelStatus,
   type SaiposSyncStatus,
+  waiters,
 } from "./schema";
 
 export type AdminOrderItemView = {
@@ -46,6 +47,9 @@ export type AdminOrderView = {
   /** Entregador próprio que pegou a entrega (id e nome); nulo = ainda disponível. */
   courierId: string | null;
   courierName: string | null;
+  /** Salão: nome da mesa (gravado no pedido) e garçom responsável; nulos fora do salão. */
+  tableLabel: string | null;
+  waiterName: string | null;
   /** Ocorrência registrada pelo entregador na rua (nulo = nenhuma). */
   deliveryIssue: string | null;
   printedAt: string | null;
@@ -105,6 +109,7 @@ export async function loadAdminOrders(
         saiposCancelStatus: orders.saiposCancelStatus,
         saiposSyncStatus: orders.saiposSyncStatus,
         courierId: orders.courierId,
+        tableLabel: orders.tableLabel,
         deliveryIssue: orders.deliveryIssue,
         printedAt: orders.printedAt,
         reconciledAt: orders.reconciledAt,
@@ -116,10 +121,12 @@ export async function loadAdminOrders(
       customerName: customers.name,
       customerPhone: customers.phone,
       courierName: couriers.name,
+      waiterName: waiters.name,
     })
     .from(orders)
     .innerJoin(customers, eq(customers.id, orders.customerId))
     .leftJoin(couriers, eq(couriers.id, orders.courierId))
+    .leftJoin(waiters, eq(waiters.id, orders.waiterId))
     .where(
       options.ids
         ? and(eq(orders.tenantId, tenantId), inArray(orders.id, options.ids))
@@ -191,7 +198,9 @@ export async function loadAdminOrders(
   const orderNumberOf = (customerId: string, createdAt: Date) =>
     Math.max(1, (historyByCustomer.get(customerId) ?? []).filter((t) => t <= createdAt.getTime()).length);
 
-  return rows.map(({ order: o, customerName, customerPhone, courierName }) => ({
+  return rows.map(({ order: o, customerName, customerPhone, courierName, waiterName }) => ({
+    tableLabel: o.tableLabel,
+    waiterName: waiterName ?? null,
     customerOrderNumber: orderNumberOf(o.customerId, o.createdAt),
     id: o.id,
     orderNumber: o.orderNumber,

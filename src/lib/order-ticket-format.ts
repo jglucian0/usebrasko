@@ -65,11 +65,19 @@ export function parseTicketNotes(
   return { obs: rest.length ? rest.join("\n") : null, itemNotes, onsiteCard };
 }
 
+/** Tira o "[Mesa 12]" do começo das observações: a comanda já mostra a mesa no cabeçalho. */
+export function stripTableTag(notes: string | null | undefined): string | null {
+  const text = (notes ?? "").replace(/^\s*\[Mesa [^\]]*\]\s*/i, "").trim();
+  return text || null;
+}
+
 export function ticketPaymentLabel(
   method: PaymentMethod,
   deliveryType: DeliveryType,
   onsiteCard: ParsedTicketNotes["onsiteCard"],
 ): string {
+  // Salão: a conta fica aberta e o meio de pagamento só é escolhido no fechamento.
+  if (deliveryType === "DINE_IN") return "Conta da mesa (paga no fechamento)";
   const where = deliveryType === "DELIVERY" ? "na entrega" : "na retirada";
   switch (method) {
     case "PIX":

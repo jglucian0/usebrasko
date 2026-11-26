@@ -1,6 +1,6 @@
 "use client";
 
-import { Bike, Check, Clock, Copy, ExternalLink, Loader2, MapPin, MessageCircle, Printer, Store, X } from "lucide-react";
+import { Bike, Check, Clock, Copy, ExternalLink, Loader2, MapPin, MessageCircle, Printer, Store, UtensilsCrossed, X } from "lucide-react";
 import { useState, useTransition } from "react";
 
 import { advanceOrder, cancelOrder } from "@/actions/admin";
@@ -29,7 +29,7 @@ export function advanceLabel(order: AdminOrderView): string {
     case "OUT_FOR_DELIVERY":
       return "Concluir Entrega";
     case "READY_FOR_PICKUP":
-      return "Concluir Retirada";
+      return order.deliveryType === "DINE_IN" ? "Marcar como servido" : "Concluir Retirada";
     default:
       return "";
   }
@@ -142,6 +142,7 @@ export function KdsOrderCard({
   const cancelable = canCancel(order.status, order.deliveryType);
   const address = order.addressSnapshot;
   const isDelivery = order.deliveryType === "DELIVERY";
+  const isDineIn = order.deliveryType === "DINE_IN";
 
   function advance() {
     setError(null);
@@ -204,32 +205,37 @@ export function KdsOrderCard({
         <span
           className={cn(
             "ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-extrabold uppercase",
-            isDelivery ? "bg-violet-500 text-white" : "bg-sky-400 text-black",
+            isDineIn ? "bg-orange-500 text-white" : isDelivery ? "bg-violet-500 text-white" : "bg-sky-400 text-black",
           )}
         >
-          {isDelivery ? <Bike className="h-3 w-3" /> : <Store className="h-3 w-3" />}
-          {isDelivery ? "Entrega" : "Retirada"}
+          {isDineIn ? <UtensilsCrossed className="h-3 w-3" /> : isDelivery ? <Bike className="h-3 w-3" /> : <Store className="h-3 w-3" />}
+          {isDineIn ? `Mesa ${order.tableLabel ?? ""}`.trim() : isDelivery ? "Entrega" : "Retirada"}
         </span>
       </header>
 
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-bold">{order.customerName}</p>
-          {detailed ? <p className="text-xs text-muted">{formatPhone(order.customerPhone)}</p> : null}
+      {isDineIn ? (
+        // Pedido de salão: não há cliente a chamar no WhatsApp; o que importa é a mesa e quem atende.
+        <p className="text-xs text-muted">{order.waiterName ? `Garçom: ${order.waiterName}` : "Sem garçom atribuído"}</p>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold">{order.customerName}</p>
+            {detailed ? <p className="text-xs text-muted">{formatPhone(order.customerPhone)}</p> : null}
+          </div>
+          <a
+            href={whatsappLink(
+              `55${order.customerPhone}`,
+              `Olá ${order.customerName}! Sobre seu pedido #${order.orderNumber} no Passaporte Burguer:`,
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Chamar no WhatsApp"
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2 text-xs font-bold text-white hover:bg-emerald-500"
+          >
+            <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
+          </a>
         </div>
-        <a
-          href={whatsappLink(
-            `55${order.customerPhone}`,
-            `Olá ${order.customerName}! Sobre seu pedido #${order.orderNumber} no Passaporte Burguer:`,
-          )}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label="Chamar no WhatsApp"
-          className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2 text-xs font-bold text-white hover:bg-emerald-500"
-        >
-          <MessageCircle className="h-3.5 w-3.5" /> WhatsApp
-        </a>
-      </div>
+      )}
 
       {isDelivery && order.status === "OUT_FOR_DELIVERY" ? (
         <p

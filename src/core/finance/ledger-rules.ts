@@ -110,7 +110,7 @@ export type LedgerOrder = {
   id: string;
   orderNumber: number;
   status: "AWAITING_PAYMENT" | "RECEIVED" | "PREPARING" | "OUT_FOR_DELIVERY" | "READY_FOR_PICKUP" | "DELIVERED" | "CANCELED";
-  deliveryType: "DELIVERY" | "PICKUP";
+  deliveryType: "DELIVERY" | "PICKUP" | "DINE_IN";
   paymentMethod: OrderPaymentMethod;
   subtotalCents: number;
   deliveryFeeCents: number;
@@ -167,7 +167,8 @@ export function buildOrderEntries(order: LedgerOrder, settings: FinanceSettings,
     if (amountCents > 0) lines.push({ ...common, accountCode: code, description: `${label} — ${text}`, amountCents, sourceType, sourceId });
   };
 
-  const salesCode = order.deliveryType === "PICKUP" ? SYSTEM_CODES.SALES_COUNTER : SYSTEM_CODES.SALES_DELIVERY;
+  // Salão e retirada vendem no balcão; só a entrega vai para a conta de delivery.
+  const salesCode = order.deliveryType === "DELIVERY" ? SYSTEM_CODES.SALES_DELIVERY : SYSTEM_CODES.SALES_COUNTER;
   push(salesCode, "produtos", order.subtotalCents);
   push(SYSTEM_CODES.DELIVERY_FEES, "taxa de entrega", order.deliveryFeeCents);
   push(SYSTEM_CODES.DISCOUNTS, order.discountCents > 0 ? "cupom/desconto" : "desconto", order.discountCents);

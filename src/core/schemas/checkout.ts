@@ -5,7 +5,7 @@ import { cartInputSchema } from "./cart";
 import {
   centsSchema,
   isOnlinePaymentMethod,
-  deliveryTypeSchema,
+  remoteDeliveryTypeSchema,
   paymentMethodSchema,
   phoneSchema,
 } from "./common";
@@ -14,7 +14,7 @@ export const checkoutSchema = z
   .object({
     customerName: z.string().trim().min(2, "Informe seu nome.").max(80),
     customerPhone: phoneSchema,
-    deliveryType: deliveryTypeSchema,
+    deliveryType: remoteDeliveryTypeSchema,
     /** Endereço geocodificado (autocomplete/GPS). A taxa é recalculada no servidor a partir daqui. */
     lat: z.number().finite().min(-90).max(90).nullish(),
     lon: z.number().finite().min(-180).max(180).nullish(),

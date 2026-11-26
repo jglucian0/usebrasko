@@ -29,7 +29,7 @@ export const ORDER_STATUSES = [
   "CANCELED",
 ] as const;
 
-export const DELIVERY_TYPES = ["DELIVERY", "PICKUP"] as const;
+export const DELIVERY_TYPES = ["DELIVERY", "PICKUP", "DINE_IN"] as const;
 export const PAYMENT_METHODS = ["PIX", "CREDIT_CARD", "CARD_ON_DELIVERY", "CASH"] as const;
 /** Meios pagos online (Asaas): o pedido nasce em AWAITING_PAYMENT e só avança pelo gateway. */
 export const ONLINE_PAYMENT_METHODS = ["PIX", "CREDIT_CARD"] as const;
@@ -41,6 +41,12 @@ export type AdminRole = (typeof ADMIN_ROLES)[number];
 
 export const orderStatusSchema = z.enum(ORDER_STATUSES);
 export const deliveryTypeSchema = z.enum(DELIVERY_TYPES);
+/**
+ * Tipos que o CLIENTE pode escolher no site/WhatsApp. DINE_IN fica de fora de propósito: pedido de salão só
+ * nasce pelo fluxo de mesa (QR/garçom/painel), senão alguém forjaria o tipo para escapar do frete.
+ */
+export const remoteDeliveryTypeSchema = z.enum(["DELIVERY", "PICKUP"]);
+export type RemoteDeliveryType = z.infer<typeof remoteDeliveryTypeSchema>;
 export const paymentMethodSchema = z.enum(PAYMENT_METHODS);
 
 export type OrderStatus = z.infer<typeof orderStatusSchema>;

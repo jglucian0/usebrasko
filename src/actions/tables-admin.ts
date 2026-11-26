@@ -1,0 +1,256 @@
+"use server";
+
+import { and, asc, eq } from "drizzle-orm";
+import { after } from "next/server";
+
+import { dineInSettingsSchema, type DineInSettings } from "@/core/store/dine-in-settings";
+import {
+  assignWaiterSchema,
+  closeSessionSchema,
+  moveSessionSchema,
+  openTableSchema,
+  placeTableOrderSchema,
+  sessionIdSchema,
+  tableActiveSchema,
+  tableIdSchema,
+  tableInputSchema,
+} from "@/core/schemas/tables";
+import { getActiveAdminSession } from "@/infra/auth/active-session";
+import type { AdminSession } from "@/infra/auth/session";
+import { db } from "@/infra/db";
+import { loadCatalog } from "@/infra/db/queries";
+import { waiters } from "@/infra/db/schema";
+import { syncOrderBooks } from "@/infra/finance/order-books";
+import {
+  assignSessionWaiter,
+  clearTableRequests,
+  closeTableSession,
+  createTableOrder,
+  loadDineInSettings,
+  loadSessionDetail,
+  loadTablesBoard,
+  moveTableSession,
+  openTableSession,
+  releaseTable,
+  removeOrDeactivateTable,
+  saveDineInSettings,
+  saveTable,
+  setTableActive,
+  type SessionDetail,
+  type TableBoardRow,
+} from "@/infra/tables/tables";
+import { sendOrderToSaipos } from "@/lib/saipos";
+
+import { failure, fromZod, success, type ActionResult } from "./result";
+
+/** Mesas: operador (dono ou cozinha) usa o dia a dia; cadastro e configuração são do dono. */
+async function guard<T>(fn: (session: AdminSession) => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  const session = await getActiveAdminSession();
+  if (!session) return failure("Sessão expirada. Faça login novamente.");
+  return fn(session);
+}
+
+async function guardOwner<T>(fn: (session: AdminSession) => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
+  return guard(async (session) => {
+    if (session.role !== "OWNER") return failure("Somente o proprietário pode fazer isso.");
+    return fn(session);
+  });
+}
+
+/** O módulo de salão precisa estar ligado em Config. */
+async function requireDineIn(tenantId: string): Promise<DineInSettings | null> {
+  const settings = await loadDineInSettings(tenantId);
+  return settings.enabled ? settings : null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Leitura                                                             */
+/* ------------------------------------------------------------------ */
+
+export type TablesBoardData = {
+  settings: DineInSettings;
+  tables: TableBoardRow[];
+  waiters: { id: string; name: string }[];
+};
+
+export async function getTablesBoard(): Promise<ActionResult<TablesBoardData>> {
+  return guard(async (session) => {
+    const [settings, tables, waiterRows] = await Promise.all([
+      loadDineInSettings(session.tenantId),
+      loadTablesBoard(session.tenantId),
+      db
+        .select({ id: waiters.id, name: waiters.name })
+        .from(waiters)
+        .where(and(eq(waiters.tenantId, session.tenantId), eq(waiters.isActive, true)))
+        .orderBy(asc(waiters.name)),
+    ]);
+    return success({ settings, tables, waiters: waiterRows });
+  });
+}
+
+export async function getSessionDetail(input: unknown): Promise<ActionResult<SessionDetail>> {
+  return guard(async (session) => {
+    const parsed = sessionIdSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const detail = await loadSessionDetail(session.tenantId, parsed.data.sessionId);
+    return detail ? success(detail) : failure("Conta não encontrada.");
+  });
+}
+
+export type TableMenuProduct = { id: string; name: string; priceCents: number; category: string };
+
+/** Cardápio enxuto para lançar pedido no painel (preço só para exibir; o servidor recalcula). */
+export async function getTableMenu(): Promise<ActionResult<TableMenuProduct[]>> {
+  return guard(async (session) => {
+    const catalog = await loadCatalog(session.tenantId);
+    return success(
+      catalog.flatMap((c) =>
+        c.products
+          .filter((p) => p.isAvailable)
+          .map((p) => ({ id: p.id, name: p.name, priceCents: p.priceCents, category: c.name })),
+      ),
+    );
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Operação do dia a dia                                               */
+/* ------------------------------------------------------------------ */
+
+export async function openTable(input: unknown): Promise<ActionResult<{ sessionId: string }>> {
+  return guard(async (session) => {
+    const parsed = openTableSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    if (!(await requireDineIn(session.tenantId))) return failure("O salão está desligado em Configurações.");
+    const r = await openTableSession({ tenantId: session.tenantId, tableId: parsed.data.tableId, guests: parsed.data.guests, openedBy: "PANEL" });
+    return r.ok ? success({ sessionId: r.sessionId }) : failure(r.error);
+  });
+}
+
+export async function placeTableOrder(input: unknown): Promise<ActionResult<{ orderNumber: number; sessionId: string }>> {
+  return guard(async (session) => {
+    const parsed = placeTableOrderSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    if (!(await requireDineIn(session.tenantId))) return failure("O salão está desligado em Configurações.");
+
+    const r = await createTableOrder({
+      tenantId: session.tenantId,
+      tableId: parsed.data.tableId,
+      items: parsed.data.items,
+      notes: parsed.data.notes,
+      guests: parsed.data.guests,
+      origin: "COUNTER",
+      mayOpenTable: true,
+    });
+    if (!r.ok) return failure(r.error);
+
+    const orderId = r.orderId;
+    after(() => sendOrderToSaipos(orderId));
+    if (r.status === "PREPARING") after(() => syncOrderBooks(orderId));
+    return success({ orderNumber: r.orderNumber, sessionId: r.sessionId });
+  });
+}
+
+export async function closeSession(
+  input: unknown,
+): Promise<ActionResult<{ totalCents: number; serviceFeeCents: number; changeCents: number }>> {
+  return guard(async (session) => {
+    const parsed = closeSessionSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+
+    const r = await closeTableSession({
+      tenantId: session.tenantId,
+      sessionId: parsed.data.sessionId,
+      applyServiceFee: parsed.data.applyServiceFee,
+      payments: parsed.data.payments,
+      guests: parsed.data.guests,
+      closedBy: session.name,
+    });
+    if (!r.ok) return failure(r.error);
+
+    // Razão e estoque (idempotentes): o meio de pagamento real já está gravado nos pedidos.
+    const ids = r.orderIds;
+    after(async () => {
+      await Promise.allSettled(ids.map((id) => syncOrderBooks(id)));
+    });
+    return success({ totalCents: r.bill.totalCents, serviceFeeCents: r.bill.serviceFeeCents, changeCents: r.changeCents });
+  });
+}
+
+export async function releaseTableAction(input: unknown): Promise<ActionResult> {
+  return guard(async (session) => {
+    const parsed = tableIdSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    return (await releaseTable(session.tenantId, parsed.data.tableId)) ? success(null) : failure("A mesa tem conta aberta ou não existe.");
+  });
+}
+
+export async function clearRequests(input: unknown): Promise<ActionResult> {
+  return guard(async (session) => {
+    const parsed = tableIdSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    await clearTableRequests(session.tenantId, parsed.data.tableId);
+    return success(null);
+  });
+}
+
+export async function moveSession(input: unknown): Promise<ActionResult> {
+  return guard(async (session) => {
+    const parsed = moveSessionSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const r = await moveTableSession(session.tenantId, parsed.data.sessionId, parsed.data.toTableId);
+    return r.ok ? success(null) : failure(r.error);
+  });
+}
+
+export async function assignWaiter(input: unknown): Promise<ActionResult> {
+  return guard(async (session) => {
+    const parsed = assignWaiterSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const ok = await assignSessionWaiter(session.tenantId, parsed.data.sessionId, parsed.data.waiterId);
+    return ok ? success(null) : failure("Não foi possível atribuir o garçom (conta fechada ou garçom inativo).");
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Cadastro e configuração (dono)                                      */
+/* ------------------------------------------------------------------ */
+
+export async function saveTableAction(input: unknown): Promise<ActionResult<{ id: string }>> {
+  return guardOwner(async (session) => {
+    const parsed = tableInputSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const r = await saveTable(session.tenantId, parsed.data);
+    return r.ok ? success({ id: r.id }) : failure(r.error);
+  });
+}
+
+export async function removeTableAction(input: unknown): Promise<ActionResult<{ deactivated: boolean }>> {
+  return guardOwner(async (session) => {
+    const parsed = tableIdSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const r = await removeOrDeactivateTable(session.tenantId, parsed.data.tableId);
+    return r.ok ? success({ deactivated: r.deactivated }) : failure(r.error);
+  });
+}
+
+export async function setTableActiveAction(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const parsed = tableActiveSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    return (await setTableActive(session.tenantId, parsed.data.tableId, parsed.data.isActive)) ? success(null) : failure("Mesa não encontrada.");
+  });
+}
+
+export async function getDineInSettings(): Promise<ActionResult<DineInSettings>> {
+  return guardOwner(async (session) => success(await loadDineInSettings(session.tenantId)));
+}
+
+export async function saveDineInSettingsAction(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const parsed = dineInSettingsSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    await saveDineInSettings(session.tenantId, parsed.data);
+    return success(null);
+  });
+}

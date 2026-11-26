@@ -114,3 +114,37 @@ describe("buildTicketEscPos", () => {
     }
   });
 });
+
+describe("comanda de salão (DINE_IN)", () => {
+  const dineIn = () => ({
+    ...sampleOrderForPrint(new Date("2026-11-26T20:00:00Z")),
+    deliveryType: "DINE_IN" as const,
+    tableLabel: "12",
+    waiterName: "Carlos",
+    deliveryFeeCents: 0,
+    customerName: "Cliente do salão",
+    customerPhone: "00000000000",
+    notes: "[Mesa 12] sem cebola",
+  });
+  const text = (o: ReturnType<typeof dineIn>) => printableLines(buildTicketEscPos(o, { storeName: "Passaporte Burguer", paperWidth: 80, codepage: 850 })).join("\n");
+
+  it("mostra a mesa e o garçom, e não o cliente técnico nem entrega", () => {
+    const t = text(dineIn());
+    expect(t).toContain("MESA 12");
+    expect(t).toMatch(/Gar.om: Carlos/); // "ç" sai em um byte da página 850
+    expect(t).not.toContain("Cliente do salão");
+    expect(t).not.toContain("00000000000");
+    expect(t).not.toContain("ENTREGA");
+    expect(t).not.toContain("COD. ENTREGADOR");
+    expect(t).not.toContain("Previsão");
+  });
+
+  it("a conta fica aberta: não manda cobrar na entrega, não mostra troco e tira o prefixo da mesa das observações", () => {
+    const t = text(dineIn());
+    expect(t).toContain("CONTA ABERTA NA MESA");
+    expect(t).not.toContain("COBRAR NA");
+    expect(t).not.toContain("Sem troco");
+    expect(t).toContain("OBS: SEM CEBOLA");
+    expect(t).not.toContain("[MESA 12]");
+  });
+});

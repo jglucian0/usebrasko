@@ -141,7 +141,8 @@ async function buildPayload(orderId: string, config: SaiposConfig) {
     customer: {
       id: order.customerId,
       name: customer?.name ?? "Cliente",
-      phone: customer?.phone ?? "",
+      // Pedido de salão: o "Cliente do salão" não tem telefone real, então não mandamos o sentinela.
+      phone: customer && customer.phone !== "00000000000" ? customer.phone : "",
       ...(customer?.email ? { email: customer.email } : {}),
       ...(order.documentNumber ? { document_number: order.documentNumber } : {}),
     },

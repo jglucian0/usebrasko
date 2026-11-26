@@ -49,18 +49,19 @@ type Column = {
   emptyText: string;
 };
 
-type TypeFilter = "ALL" | "DELIVERY" | "PICKUP";
+type TypeFilter = "ALL" | "DELIVERY" | "PICKUP" | "DINE_IN";
 const FILTERS: { value: TypeFilter; label: string }[] = [
   { value: "ALL", label: "Todos" },
   { value: "DELIVERY", label: "Entrega" },
   { value: "PICKUP", label: "Retirada" },
+  { value: "DINE_IN", label: "Mesa" },
 ];
 
 const COLUMNS: Column[] = [
   { id: "awaiting", title: "Aguardando pagamento", statuses: ["AWAITING_PAYMENT"], onlyWhenFilled: true, accent: "border-t-slate-400", badge: "bg-slate-200 text-slate-800", icon: Clock, emptyText: "Nenhum pagamento pendente" },
   { id: "new", title: "Novos", statuses: ["RECEIVED"], accent: "border-t-sky-500", badge: "bg-sky-100 text-sky-800", icon: Inbox, emptyText: "Aguardando novos pedidos" },
   { id: "preparing", title: "Na Chapa", statuses: ["PREPARING"], accent: "border-t-amber-500", badge: "bg-amber-100 text-amber-800", icon: Flame, emptyText: "Nada na chapa agora" },
-  { id: "dispatch", title: "Em Rota / Pronto", statuses: ["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"], accent: "border-t-violet-500", badge: "bg-violet-100 text-violet-800", icon: Bike, emptyText: "Nenhum pedido em rota ou pronto" },
+  { id: "dispatch", title: "Em Rota / Pronto", statuses: ["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"], accent: "border-t-violet-500", badge: "bg-violet-100 text-violet-800", icon: Bike, emptyText: "Nenhum pedido em rota, pronto ou p/ servir" },
 ];
 
 type OrdersResponse = { orders: AdminOrderView[]; serverTime: string; humanHandoffs?: number };

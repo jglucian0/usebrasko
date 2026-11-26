@@ -4,7 +4,7 @@ import { z } from "zod";
 import { calculateCart, type CalculateCartResult } from "@/core/cart/calculate-cart";
 import { calculateDeliveryQuote, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
 import { cartItemInputSchema } from "@/core/schemas/cart";
-import { deliveryTypeSchema } from "@/core/schemas/common";
+import { remoteDeliveryTypeSchema } from "@/core/schemas/common";
 import { OTHER_ZONE_NAME } from "@/core/store/maringa-zones";
 import { documentError, onlyDigits } from "@/core/validation/document";
 import { db } from "@/infra/db";
@@ -141,7 +141,7 @@ const addressSchema = z.object({
 type AddressInput = z.infer<typeof addressSchema>;
 
 const deliveryPaymentSchema = z.object({
-  deliveryType: deliveryTypeSchema,
+  deliveryType: remoteDeliveryTypeSchema,
   address: addressSchema.nullish(),
   /** O cliente confirmou (ou acabou de informar) o endereço: não perguntar de novo. */
   addressConfirmed: z.boolean(),

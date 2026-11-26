@@ -343,3 +343,14 @@ describe("buildOrderEntries — taxa real do gateway (4.01)", () => {
     expect(e).toMatchObject({ sourceType: "PAYMENT_FEE", sourceId: "ord-1" });
   });
 });
+
+describe("pedido de salão no razão", () => {
+  const TODAY = "2026-05-20";
+  it("vende na conta de balcão (como a retirada), sem taxa de entrega", () => {
+    const counter = buildOrderEntries(order({ deliveryType: "PICKUP", deliveryFeeCents: 0 }), settings, TODAY);
+    const dineIn = buildOrderEntries(order({ deliveryType: "DINE_IN", deliveryFeeCents: 0 }), settings, TODAY);
+    const sales = (entries: typeof counter) => entries.find((e) => e.accountCode.startsWith("1.0") && e.description.includes("produtos"))?.accountCode;
+    expect(sales(dineIn)).toBe(sales(counter));
+    expect(sales(dineIn)).not.toBe(sales(buildOrderEntries(order({ deliveryType: "DELIVERY" }), settings, TODAY)));
+  });
+});

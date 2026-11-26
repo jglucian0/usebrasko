@@ -4,6 +4,7 @@ import {
   Bike,
   ExternalLink,
   AlertTriangle,
+  LayoutGrid,
   MapPinned,
   Users,
   LogOut,
@@ -45,6 +46,7 @@ const SECTIONS: readonly { title: string; items: readonly NavItem[] }[] = [
     title: "Operação",
     items: [
       { id: "pedidos", href: "/admin/pedidos", label: "Pedidos", icon: ShoppingBag, badge: "newOrders" },
+      { id: "mesas", href: "/admin/mesas", label: "Mesas", icon: LayoutGrid },
       { id: "cardapio", href: "/admin/cardapio", label: "Cardápio", icon: UtensilsCrossed },
       { id: "despacho", href: "/admin/despacho", label: "Despacho", icon: Bike },
     ],

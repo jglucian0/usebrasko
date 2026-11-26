@@ -12,6 +12,18 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   CANCELED: "Cancelado",
 };
 
+/**
+ * Rótulo do status conforme o tipo: no salão o pedido não é "retirado"/"entregue" por entregador,
+ * ele fica "pronto p/ servir" e depois "servido".
+ */
+export function statusLabelFor(status: OrderStatus, deliveryType: DeliveryType): string {
+  if (deliveryType === "DINE_IN") {
+    if (status === "READY_FOR_PICKUP") return "Pronto p/ servir";
+    if (status === "DELIVERED") return "Servido";
+  }
+  return ORDER_STATUS_LABELS[status];
+}
+
 /** Etapas do fluxo feliz (usadas pela barra de progresso do cliente). */
 export function getProgressSteps(deliveryType: DeliveryType): OrderStatus[] {
   return deliveryType === "DELIVERY"
