@@ -47,6 +47,9 @@ const MIGRATIONS = [
   "dre-precision",
   "receipts",
   "recipe-components",
+  "dine-in",
+  "waiter-performance",
+  "table-merge",
 ];
 
 console.log(`Migrando com ${envFile}\n`);
