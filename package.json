@@ -51,6 +51,7 @@
     "db:migrate-financial-alerts": "tsx --env-file=.env.local src/infra/db/migrate-financial-alerts.ts",
     "db:migrate-whatsapp": "tsx --env-file=.env.local src/infra/db/migrate-whatsapp.ts",
     "push:keys": "node scripts/generate-vapid.mjs",
+    "saipos:homolog": "node --env-file=.env.local scripts/saipos-homologacao.mjs",
     "brand:upload": "node --env-file=.env.local scripts/upload-brand.mjs",
     "photos:upload": "node --env-file=.env.local scripts/upload-photos.mjs",
     "db:sync-images": "tsx --env-file=.env.local src/infra/db/sync-images.ts",
