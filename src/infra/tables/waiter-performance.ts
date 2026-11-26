@@ -1,8 +1,9 @@
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 
-import { calculateWaiterPerformance, type PerfOrder, type PerfSession, type WaiterPerformance } from "@/core/tables/waiter-performance";
+import { calculateWaiterPerformance, commissionFor, type PerfOrder, type PerfSession, type WaiterPerformance } from "@/core/tables/waiter-performance";
 import { db } from "@/infra/db";
 import { orders, tableSessions, waiters } from "@/infra/db/schema";
+import { recordWaiterPayout } from "@/infra/finance/ledger";
 import { loadDineInSettings } from "@/infra/tables/tables";
 
 export type WaiterPerformanceRow = WaiterPerformance & { name: string; isActive: boolean };
@@ -95,7 +96,7 @@ export async function settleWaiter(
   waiterId: string,
   from: Date,
   to: Date,
-): Promise<{ orders: number; sessions: number }> {
+): Promise<{ orders: number; sessions: number; commissionCents: number }> {
   const closedSessions = db
     .select({ id: tableSessions.id })
     .from(tableSessions)
@@ -116,7 +117,7 @@ export async function settleWaiter(
         inArray(orders.tableSessionId, closedSessions),
       ),
     )
-    .returning({ id: orders.id });
+    .returning({ id: orders.id, totalCents: orders.totalCents });
   const settledSessions = await db
     .update(tableSessions)
     .set({ waiterFeeSettledAt: now })
@@ -131,5 +132,15 @@ export async function settleWaiter(
       ),
     )
     .returning({ id: tableSessions.id });
-  return { orders: settledOrders.length, sessions: settledSessions.length };
+  // Comissão paga agora = % sobre as vendas que acabaram de ser acertadas; vira custo (4.04) na DRE.
+  const [settings, [waiter]] = await Promise.all([
+    loadDineInSettings(tenantId),
+    db.select({ name: waiters.name }).from(waiters).where(and(eq(waiters.id, waiterId), eq(waiters.tenantId, tenantId))).limit(1),
+  ]);
+  const commissionCents = commissionFor(
+    settledOrders.reduce((sum, o) => sum + o.totalCents, 0),
+    settings.waiterCommissionPct,
+  );
+  await recordWaiterPayout(tenantId, { waiterId, waiterName: waiter?.name ?? "Garçom", commissionCents, settledAt: now });
+  return { orders: settledOrders.length, sessions: settledSessions.length, commissionCents };
 }

@@ -7,6 +7,7 @@ import {
 } from "@/core/finance/chart-of-accounts";
 import {
   buildCourierPayoutEntry,
+  buildWaiterPayoutEntry,
   planOrderSync,
   resolveFinanceSettings,
   storeDate,
@@ -326,6 +327,28 @@ export async function recordCourierPayouts(tenantId: string, orderIds: readonly 
     await insertPlannedEntries(tenantId, planned, await loadAccounts(tenantId));
   } catch (error) {
     console.error("[finance] falha ao lançar repasse de entregador:", error instanceof Error ? error.message : "erro");
+  }
+}
+
+/** Lança a comissão (4.04) de um acerto de garçom. Idempotente por acerto; nunca lança erro. */
+export async function recordWaiterPayout(
+  tenantId: string,
+  input: { waiterId: string; waiterName: string; commissionCents: number; settledAt: Date },
+): Promise<void> {
+  if (!(input.commissionCents > 0)) return;
+  try {
+    // Planos criados antes do salão não têm a conta 4.04: o seed só acrescenta o que falta.
+    await seedDefaultChartOfAccounts(tenantId);
+    const entry = buildWaiterPayoutEntry({
+      waiterId: input.waiterId,
+      waiterName: input.waiterName,
+      commissionCents: input.commissionCents,
+      settledAtIso: input.settledAt.toISOString(),
+      settlementDate: storeDate(input.settledAt),
+    });
+    await insertPlannedEntries(tenantId, entry ? [entry] : [], await loadAccounts(tenantId));
+  } catch (error) {
+    console.error("[finance] falha ao lançar comissão de garçom:", error instanceof Error ? error.message : "erro");
   }
 }
 

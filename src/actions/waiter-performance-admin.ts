@@ -31,7 +31,7 @@ export async function getWaiterPerformance(days: number): Promise<WaiterPerforma
 const settleSchema = z.object({ waiterId: uuidSchema, fromIso: z.string().datetime(), toIso: z.string().datetime() });
 
 /** "Marcar como acertado": o período e o instante vêm da tela que o dono viu (nada que chegou depois entra). */
-export async function settleWaiterAction(input: unknown): Promise<ActionResult<{ orders: number; sessions: number }>> {
+export async function settleWaiterAction(input: unknown): Promise<ActionResult<{ orders: number; sessions: number; commissionCents: number }>> {
   const session = await getActiveAdminSession();
   if (!session) return failure("Sessão expirada. Faça login novamente.");
   if (session.role !== "OWNER") return failure("Somente o proprietário pode acertar garçons.");

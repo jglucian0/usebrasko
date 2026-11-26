@@ -6,6 +6,7 @@ import {
   DEFAULT_FINANCE_SETTINGS,
   addDaysIso,
   buildCourierPayoutEntry,
+  buildWaiterPayoutEntry,
   buildOrderEntries,
   buildRefundEntries,
   entryKey,
@@ -352,5 +353,15 @@ describe("pedido de salão no razão", () => {
     const sales = (entries: typeof counter) => entries.find((e) => e.accountCode.startsWith("1.0") && e.description.includes("produtos"))?.accountCode;
     expect(sales(dineIn)).toBe(sales(counter));
     expect(sales(dineIn)).not.toBe(sales(buildOrderEntries(order({ deliveryType: "DELIVERY" }), settings, TODAY)));
+  });
+});
+
+describe("buildWaiterPayoutEntry", () => {
+  it("comissão vira custo 4.04 liquidado na data do acerto, uma por acerto", () => {
+    const e = buildWaiterPayoutEntry({ waiterId: "w1", waiterName: "Carlos", commissionCents: 1200, settledAtIso: "2026-11-26T22:00:00.000Z", settlementDate: "2026-11-26" });
+    expect(e).toMatchObject({ accountCode: "4.04", amountCents: 1200, status: "SETTLED", sourceType: "WAITER_SETTLEMENT", sourceId: "w1:2026-11-26T22:00:00.000Z", competenceDate: "2026-11-26" });
+  });
+  it("sem comissão não lança nada", () => {
+    expect(buildWaiterPayoutEntry({ waiterId: "w1", waiterName: "C", commissionCents: 0, settledAtIso: "x", settlementDate: "2026-11-26" })).toBeNull();
   });
 });

@@ -48,6 +48,7 @@ const SOURCE_LABEL: Record<string, string> = {
   ORDER_REFUND: "Estorno",
   PAYMENT_FEE: "Taxa de pagamento",
   MOTOBOY_SETTLEMENT: "Entregador",
+  WAITER_SETTLEMENT: "Garçom",
   PURCHASE_MANUAL: "Compra",
   NFE_XML: "NF-e",
   RECEIPT: "Notinha",

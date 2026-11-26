@@ -89,7 +89,7 @@ function WaiterCard({ row, rank, data, metrics, onToast }: { row: WaiterPerforma
             A acertar: <b className="text-slate-900">{formatCents(pending)}</b>
           </p>
           <p>
-            Comissão {formatCents(row.pendingCommissionCents)} + taxa de serviço {formatCents(row.pendingServiceFeeCents)}
+            Comissão {formatCents(row.pendingCommissionCents)} (entra na DRE como custo) + taxa de serviço {formatCents(row.pendingServiceFeeCents)} (só repasse, não é custo)
           </p>
         </div>
         {confirming ? (

@@ -301,3 +301,33 @@ export function buildCourierPayoutEntry(input: {
     sourceId: input.orderId,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Acerto de garçom                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Comissão paga ao garçom no acerto = custo variável em 4.04, liquidado na data do acerto (que também é a competência:
+ * um lançamento por acerto). A taxa de serviço repassada NÃO entra: não é receita da loja, só passa por ela.
+ */
+export function buildWaiterPayoutEntry(input: {
+  waiterId: string;
+  waiterName: string;
+  commissionCents: number;
+  /** Instante do acerto (ISO): é a chave de idempotência junto com o garçom. */
+  settledAtIso: string;
+  settlementDate: string;
+}): PlannedEntry | null {
+  if (!(input.commissionCents > 0)) return null;
+  return {
+    accountCode: SYSTEM_CODES.WAITER_COMMISSION,
+    description: `Comissão do garçom ${input.waiterName}`,
+    amountCents: input.commissionCents,
+    competenceDate: input.settlementDate,
+    settlementDate: input.settlementDate,
+    status: "SETTLED",
+    paymentMethod: "CASH",
+    sourceType: "WAITER_SETTLEMENT",
+    sourceId: `${input.waiterId}:${input.settledAtIso}`,
+  };
+}

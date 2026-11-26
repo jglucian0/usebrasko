@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_DINE_IN_SETTINGS } from "@/core/store/dine-in-settings";
-import { orders, storeSettings, tableSessions, waiters } from "@/infra/db/schema";
+import { financialEntries, orders, storeSettings, tableSessions, waiters } from "@/infra/db/schema";
 import { getTestDb, resetTestDb } from "@/test/pg-harness";
 import { seedProduct, seedTenant } from "@/test/seed";
 
@@ -54,12 +54,17 @@ describe("desempenho do garçom", () => {
   it("acertar zera o pendente e repetir não duplica", async () => {
     await closedTable("1");
     const [from, to] = window();
-    expect(await settleWaiter(tenantId, carlos, from, to)).toEqual({ orders: 1, sessions: 1 });
+    expect(await settleWaiter(tenantId, carlos, from, to)).toEqual({ orders: 1, sessions: 1, commissionCents: 600 });
+    const { db } = await getTestDb();
+    const ledger = await db.select().from(financialEntries).where(eq(financialEntries.sourceType, "WAITER_SETTLEMENT"));
+    expect(ledger).toHaveLength(1);
+    expect(ledger[0]).toMatchObject({ amountCents: 600, status: "SETTLED" });
     const after = (await loadWaiterPerformance(tenantId, from, to)).rows[0];
     expect(after.pendingCommissionCents).toBe(0);
     expect(after.pendingServiceFeeCents).toBe(0);
     expect(after.commissionCents).toBe(600); // o total do período continua aparecendo
-    expect(await settleWaiter(tenantId, carlos, from, to)).toEqual({ orders: 0, sessions: 0 });
+    expect(await settleWaiter(tenantId, carlos, from, to)).toEqual({ orders: 0, sessions: 0, commissionCents: 0 });
+    expect(await db.select().from(financialEntries).where(eq(financialEntries.sourceType, "WAITER_SETTLEMENT"))).toHaveLength(1);
   });
 
   it("conta ainda aberta não entra no acerto", async () => {
@@ -70,7 +75,7 @@ describe("desempenho do garçom", () => {
     if (!o.ok) throw new Error(o.error);
     const [from, to] = window();
     expect((await loadWaiterPerformance(tenantId, from, to)).rows[0].pendingCommissionCents).toBe(0);
-    expect(await settleWaiter(tenantId, carlos, from, to)).toEqual({ orders: 0, sessions: 0 });
+    expect(await settleWaiter(tenantId, carlos, from, to)).toEqual({ orders: 0, sessions: 0, commissionCents: 0 });
     const [row] = await db.select().from(orders).where(and(eq(orders.id, o.orderId)));
     expect(row.waiterSettledAt).toBeNull();
     expect((await db.select().from(tableSessions).where(eq(tableSessions.id, o.sessionId)))[0].waiterFeeSettledAt).toBeNull();

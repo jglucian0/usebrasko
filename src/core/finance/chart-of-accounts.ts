@@ -27,6 +27,7 @@ export const ENTRY_SOURCE_TYPES = [
   "ORDER_REFUND",
   "PAYMENT_FEE",
   "MOTOBOY_SETTLEMENT",
+  "WAITER_SETTLEMENT",
   "PURCHASE_MANUAL",
   "NFE_XML",
   "RECEIPT",
@@ -69,6 +70,7 @@ export const SYSTEM_CODES = {
   CMV_PACKAGING: "3.02",
   PAYMENT_FEES: "4.01",
   COURIER_PAYOUT: "4.02",
+  WAITER_COMMISSION: "4.04",
 } as const;
 
 export const DEFAULT_CHART_OF_ACCOUNTS: readonly DefaultAccount[] = [
@@ -83,6 +85,7 @@ export const DEFAULT_CHART_OF_ACCOUNTS: readonly DefaultAccount[] = [
   { code: "4.01", name: "Taxas de Meio de Pagamento (PIX / Cartão)", dreGroup: "VARIABLE_EXPENSES", nature: "DEBIT" },
   { code: "4.02", name: "Repasse de Entregadores (Motoboys)", dreGroup: "VARIABLE_EXPENSES", nature: "DEBIT" },
   { code: "4.03", name: "Comissões de Marketplaces", dreGroup: "VARIABLE_EXPENSES", nature: "DEBIT" },
+  { code: "4.04", name: "Comissões de Garçons", dreGroup: "VARIABLE_EXPENSES", nature: "DEBIT" },
   { code: "5.01", name: "Aluguel, Condomínio e IPTU", dreGroup: "FIXED_EXPENSES", nature: "DEBIT" },
   { code: "5.02", name: "Energia, Água e Gás", dreGroup: "FIXED_EXPENSES", nature: "DEBIT" },
   { code: "5.03", name: "Internet, Sistemas e Telefonia", dreGroup: "FIXED_EXPENSES", nature: "DEBIT" },
