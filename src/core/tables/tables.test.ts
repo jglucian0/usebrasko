@@ -117,3 +117,31 @@ describe("tipo de pedido remoto", () => {
     expect(deliveryTypeSchema.safeParse("DINE_IN").success).toBe(true);
   });
 });
+
+describe("conta dividida por itens", () => {
+  it("cada um paga o que consumiu, item compartilhado divide e a taxa fecha sem perder centavo", async () => {
+    const { splitByItems } = await import("./bill");
+    const r = splitByItems(
+      [
+        { id: "1", totalCents: 5000, persons: [0] },
+        { id: "2", totalCents: 3000, persons: [1] },
+        { id: "3", totalCents: 1001, persons: [0, 1] }, // porção dividida
+      ],
+      2,
+      { serviceFeePct: 10, applyServiceFee: true },
+    );
+    expect(r.shares.map((s) => s.itemsCents)).toEqual([5501, 3500]);
+    expect(r.unassignedCents).toBe(0);
+    const total = r.shares.reduce((a, s) => a + s.totalCents, 0);
+    expect(total).toBe(9001 + 900); // subtotal + taxa de 10% (900,1 arredonda para 900)
+  });
+  it("item sem dono não entra e fica separado; sem taxa quando recusada", async () => {
+    const { splitByItems } = await import("./bill");
+    const r = splitByItems([{ id: "1", totalCents: 2000, persons: [] }, { id: "2", totalCents: 1000, persons: [0] }], 2, { serviceFeePct: 10, applyServiceFee: false });
+    expect(r.unassignedCents).toBe(2000);
+    expect(r.shares).toEqual([
+      { itemsCents: 1000, serviceFeeCents: 0, totalCents: 1000 },
+      { itemsCents: 0, serviceFeeCents: 0, totalCents: 0 },
+    ]);
+  });
+});

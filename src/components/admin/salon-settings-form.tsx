@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import type { DineInSettings } from "@/core/store/dine-in-settings";
+import { WAITER_METRICS, WAITER_METRIC_LABELS } from "@/core/tables/waiter-performance";
 import type { TableBoardRow } from "@/infra/tables/tables";
 import { cn } from "@/lib/utils";
 
@@ -125,6 +126,28 @@ export function SalonSettingsForm({ settings, tables }: { settings: DineInSettin
           <FormField label="Alerta de tempo de mesa" suffix="min" hint="A mesa fica em vermelho no painel depois deste tempo.">
             <Input type="number" inputMode="numeric" min={15} max={480} value={form.tableTimeAlertMinutes} onChange={num("tableTimeAlertMinutes")} className={inputCls} disabled={!form.enabled} />
           </FormField>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-sm font-bold text-slate-900">Métricas do desempenho dos garçons</p>
+          <p className="text-xs text-slate-500">Marque o que aparece em Garçons (a comissão e o acerto continuam disponíveis).</p>
+          <div className="flex flex-wrap gap-2">
+            {WAITER_METRICS.map((m) => {
+              const on = form.waiterMetrics.includes(m);
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={on}
+                  disabled={!form.enabled}
+                  onClick={() => set("waiterMetrics", on ? form.waiterMetrics.filter((x) => x !== m) : WAITER_METRICS.filter((x) => x === m || form.waiterMetrics.includes(x)))}
+                  className={cn("rounded-full px-3 py-1.5 text-xs font-bold disabled:opacity-60", on ? "bg-amber-500 text-slate-900" : "bg-slate-100 text-slate-600")}
+                >
+                  {WAITER_METRIC_LABELS[m]}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {localError || error ? (

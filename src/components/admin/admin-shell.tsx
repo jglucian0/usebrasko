@@ -4,6 +4,7 @@ import {
   Bike,
   ExternalLink,
   AlertTriangle,
+  Award,
   LayoutGrid,
   MapPinned,
   Users,
@@ -63,6 +64,7 @@ const SECTIONS: readonly { title: string; items: readonly NavItem[] }[] = [
     title: "Gestão",
     items: [
       { id: "financeiro", href: "/admin/financeiro", label: "Financeiro", icon: Wallet, ownerOnly: true },
+      { id: "garcons", href: "/admin/garcons", label: "Garçons", icon: Award, ownerOnly: true },
       { id: "estoque", href: "/admin/estoque", label: "Estoque", icon: Package, ownerOnly: true },
       { id: "clientes", href: "/admin/clientes", label: "Clientes", icon: Users, ownerOnly: true },
       { id: "entregas", href: "/admin/entregas", label: "Áreas e Frete", icon: MapPinned, ownerOnly: true },

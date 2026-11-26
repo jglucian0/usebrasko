@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WAITER_METRICS, type WaiterMetric } from "@/core/tables/waiter-performance";
 
 /**
  * Salão (mesas, QR de mesa e garçons). Desligado por padrão: a loja só delivery não vê nada disso.
@@ -22,6 +23,8 @@ export type DineInSettings = {
   waiterCommissionPct: number;
   /** Botões "Chamar garçom" e "Pedir a conta" no QR. */
   callWaiterEnabled: boolean;
+  /** Métricas mostradas no desempenho dos garçons (o dono escolhe). */
+  waiterMetrics: WaiterMetric[];
   /** Minutos de mesa ocupada a partir dos quais o painel destaca a mesa. */
   tableTimeAlertMinutes: number;
 };
@@ -34,6 +37,7 @@ export const DEFAULT_DINE_IN_SETTINGS: DineInSettings = {
   serviceFeeOptional: true,
   waiterCommissionPct: 0,
   callWaiterEnabled: true,
+  waiterMetrics: [...WAITER_METRICS],
   tableTimeAlertMinutes: 90,
 };
 
@@ -45,6 +49,7 @@ export const dineInSettingsSchema = z.object({
   serviceFeeOptional: z.boolean(),
   waiterCommissionPct: z.number().int().min(0).max(50),
   callWaiterEnabled: z.boolean(),
+  waiterMetrics: z.array(z.enum(WAITER_METRICS)).max(WAITER_METRICS.length),
   tableTimeAlertMinutes: z.number().int().min(15).max(480),
 });
 

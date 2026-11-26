@@ -532,6 +532,8 @@ export const orders = pgTable(
     tableLabel: text("table_label"),
     waiterId: uuid("waiter_id").references(() => waiters.id, { onDelete: "set null" }),
     origin: text("origin").$type<OrderOrigin>(),
+    /** Quando a comissão deste pedido (garçom) foi acertada com o dono. */
+    waiterSettledAt: timestamp("waiter_settled_at", { withTimezone: true }),
     saiposSyncedAt: timestamp("saipos_synced_at", { withTimezone: true }),
     /** Estorno/chargeback após a aprovação do pagamento (nulo = nenhum). */
     financialAlertType: text("financial_alert_type").$type<FinancialAlertType>(),
@@ -1296,6 +1298,8 @@ export const tableSessions = pgTable(
     closedBy: text("closed_by"),
     /** Quem abriu: "CLIENT" (QR), "WAITER" ou "PANEL". */
     openedBy: text("opened_by").notNull().default("PANEL"),
+    /** Quando a taxa de serviço desta conta foi repassada/acertada com o garçom. */
+    waiterFeeSettledAt: timestamp("waiter_fee_settled_at", { withTimezone: true }),
   },
   (t) => [
     index("table_sessions_tenant_status_idx").on(t.tenantId, t.status),
@@ -1816,4 +1820,29 @@ export const bankTransactionEntries = pgTable(
     uniqueIndex("bank_transaction_entries_entry_uq").on(t.entryId),
     index("bank_transaction_entries_tx_idx").on(t.transactionId),
   ],
+);
+
+export type ReservationStatus = "BOOKED" | "SEATED" | "CANCELED" | "NO_SHOW";
+
+/** Reserva de mesa (Fase 3). Só "BOOKED" segura a mesa; ao sentar vira "SEATED" e aponta a conta aberta. */
+export const tableReservations = pgTable(
+  "table_reservations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    tableId: uuid("table_id")
+      .notNull()
+      .references(() => diningTables.id, { onDelete: "cascade" }),
+    customerName: text("customer_name").notNull(),
+    phone: text("phone"),
+    guests: integer("guests").notNull().default(2),
+    reservedFor: timestamp("reserved_for", { withTimezone: true }).notNull(),
+    notes: text("notes"),
+    status: text("status").$type<ReservationStatus>().notNull().default("BOOKED"),
+    sessionId: uuid("session_id").references(() => tableSessions.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("table_reservations_tenant_time_idx").on(t.tenantId, t.reservedFor), index("table_reservations_table_idx").on(t.tableId, t.status)],
 );

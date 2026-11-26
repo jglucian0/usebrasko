@@ -45,6 +45,7 @@
     "db:migrate-banking": "tsx --env-file=.env.local src/infra/db/migrate-banking.ts",
     "db:migrate-recipe-components": "tsx --env-file=.env.local src/infra/db/migrate-recipe-components.ts",
     "db:migrate-dine-in": "tsx --env-file=.env.local src/infra/db/migrate-dine-in.ts",
+    "db:migrate-waiter-performance": "tsx --env-file=.env.local src/infra/db/migrate-waiter-performance.ts",
     "db:migrate-receipts": "tsx --env-file=.env.local src/infra/db/migrate-receipts.ts",
     "db:migrate-dre-precision": "tsx --env-file=.env.local src/infra/db/migrate-dre-precision.ts",
     "db:migrate-financial-alerts": "tsx --env-file=.env.local src/infra/db/migrate-financial-alerts.ts",
