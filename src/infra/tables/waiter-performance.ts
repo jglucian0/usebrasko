@@ -27,7 +27,8 @@ export async function loadWaiterPerformance(tenantId: string, from: Date, to: Da
     db.select({ id: waiters.id, name: waiters.name, isActive: waiters.isActive }).from(waiters).where(eq(waiters.tenantId, tenantId)).orderBy(asc(waiters.name)),
     db
       .select({
-        waiterId: orders.waiterId,
+        // O crédito da venda é do garçom INICIAL da conta (quem abriu/assumiu), não de quem lançou o pedido.
+        waiterId: tableSessions.waiterId,
         totalCents: orders.totalCents,
         status: orders.status,
         settledAt: orders.waiterSettledAt,
@@ -97,10 +98,11 @@ export async function settleWaiter(
   from: Date,
   to: Date,
 ): Promise<{ orders: number; sessions: number; commissionCents: number }> {
+  // Contas fechadas em que ELE é o garçom inicial: todos os pedidos delas (de qualquer garçom) contam para ele.
   const closedSessions = db
     .select({ id: tableSessions.id })
     .from(tableSessions)
-    .where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.status, "CLOSED")));
+    .where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.status, "CLOSED"), eq(tableSessions.waiterId, waiterId)));
   const now = new Date();
   const settledOrders = await db
     .update(orders)
@@ -108,7 +110,6 @@ export async function settleWaiter(
     .where(
       and(
         eq(orders.tenantId, tenantId),
-        eq(orders.waiterId, waiterId),
         eq(orders.deliveryType, "DINE_IN"),
         isNull(orders.waiterSettledAt),
         sql`${orders.status} <> 'CANCELED'`,

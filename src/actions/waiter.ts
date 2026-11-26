@@ -21,7 +21,7 @@ import { diningTables, orders, tableSessions, waiters } from "@/infra/db/schema"
 import { syncOrderBooks } from "@/infra/finance/order-books";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
 import { getTenantRef } from "@/infra/tenant/resolve";
-import { createTableOrder, loadDineInSettings, mergeTables, openTableSession, unmergeTable } from "@/infra/tables/tables";
+import { createTableOrder, loadDineInSettings, mergeTables, openTableSession, releaseTable, takeSession, unmergeTable } from "@/infra/tables/tables";
 import { isStoreOpenNow } from "@/lib/cron/guard";
 import { sendOrderToSaipos } from "@/lib/saipos";
 
@@ -129,6 +129,8 @@ export async function waiterPlaceOrder(input: unknown): Promise<ActionResult<{ o
       mayOpenTable: true,
     });
     if (!r.ok) return failure(r.error);
+    // Conta sem garçom (aberta pelo QR ou pelo caixa): quem lança o pedido inicial vira o garçom dela. Depois, todos atendem.
+    await takeSession(tenantId, r.sessionId, waiterId);
 
     const orderId = r.orderId;
     after(() => sendOrderToSaipos(orderId));
@@ -193,24 +195,21 @@ export async function waiterRequestBill(input: unknown): Promise<ActionResult> {
   });
 }
 
-/** Assume uma conta aberta que ainda não tem garçom (ex.: aberta pelo QR). Só vale se ninguém assumiu antes. */
+/** Assume uma conta aberta que ainda não tem garçom inicial. Só vale se ninguém assumiu antes. */
 export async function waiterTakeTable(input: unknown): Promise<ActionResult> {
   return guardWaiter(async ({ tenantId, waiterId }) => {
     const parsed = z.object({ sessionId: uuidSchema }).safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
-    const done = await db
-      .update(tableSessions)
-      .set({ waiterId })
-      .where(
-        and(
-          eq(tableSessions.id, parsed.data.sessionId),
-          eq(tableSessions.tenantId, tenantId),
-          eq(tableSessions.status, "OPEN"),
-          sql`${tableSessions.waiterId} is null`,
-        ),
-      )
-      .returning({ id: tableSessions.id });
-    return done.length > 0 ? success(null) : failure("Esta conta já tem garçom.");
+    return (await takeSession(tenantId, parsed.data.sessionId, waiterId)) ? success(null) : failure("Esta conta já tem garçom.");
+  });
+}
+
+/** Mesa limpa: qualquer garçom (ou o caixa) libera. Não mexe em mesa com conta aberta. */
+export async function waiterReleaseTable(input: unknown): Promise<ActionResult> {
+  return guardWaiter(async ({ tenantId }) => {
+    const parsed = tableIdSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    return (await releaseTable(tenantId, parsed.data.tableId)) ? success(null) : failure("Esta mesa já foi liberada ou está em uso.");
   });
 }
 

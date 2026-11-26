@@ -68,7 +68,7 @@ function WaiterOrderInner({ categories, storeOpen, tableId, tableLabel, guests, 
 
   return (
     <div className="min-h-dvh bg-[#071329]">
-      <header className="sticky top-0 z-30 flex h-auto items-center justify-between gap-3 border-b border-white/10 bg-[#071329] px-3 pb-2 pt-[calc(max(env(safe-area-inset-top),2rem)+2rem)]">
+      <header className="sticky top-0 z-30 flex h-auto items-center justify-between gap-3 border-b border-white/10 bg-[#071329] px-3 pb-2 pt-[calc(max(env(safe-area-inset-top),2rem)+2.375rem)]">
         <button type="button" onClick={onBack} className="flex h-10 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-white/80">
           <ArrowLeft className="h-5 w-5" /> Mesas
         </button>

@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, CheckCircle2, ConciergeBell, Link2, Loader2, LogOut, Plus, Receipt, Unlink, Users } from "lucide-react";
+import { BellRing, CheckCircle2, ConciergeBell, Link2, Loader2, LogOut, Plus, Receipt, Sparkles, Unlink, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PublicTenant } from "@/actions/storefront";
@@ -9,6 +9,7 @@ import {
   waiterAttendTable,
   waiterMergeTables,
   waiterOpenTable,
+  waiterReleaseTable,
   waiterRequestBill,
   waiterServeOrder,
   waiterTakeTable,
@@ -44,6 +45,8 @@ function beep(ctx: AudioContext | null) {
   }
 }
 
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+
 const STATE_STYLE: Record<WaiterTable["state"], string> = {
   FREE: "border-emerald-400/40 bg-emerald-500/10",
   OCCUPIED: "border-amber-400/50 bg-amber-500/10",
@@ -62,7 +65,7 @@ type Props = {
 
 export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertMinutes }: Props) {
   const [board, setBoard] = useState<WaiterBoard>(initial);
-  const [tab, setTab] = useState<"mine" | "all">("mine");
+  const [tab, setTab] = useState<"mine" | "all">("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [ordering, setOrdering] = useState<{ tableId: string; label: string; guests: number } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -74,6 +77,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
 
   const signatureRef = useRef(initial.signature);
   const seenReady = useRef(new Set(initial.ready.map((o) => o.id)));
+  const seenClean = useRef(new Set(initial.tables.filter((t) => t.state === "NEEDS_CLEANING").map((t) => t.id)));
   const seenCalls = useRef(new Set(initial.tables.filter((t) => t.callWaiterAt).map((t) => `${t.id}:${t.callWaiterAt}`)));
   const audioRef = useRef<AudioContext | null>(null);
 
@@ -105,12 +109,19 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
       const next = data as WaiterBoard;
       signatureRef.current = next.signature;
 
-      // Aviso (som + vibração) só para o que é novo e é meu: pedido pronto das minhas mesas e chamado nas minhas mesas.
+      // Aviso (som + vibração) para o que é novo, para TODOS os garçons: a mesa não é exclusiva de quem a abriu.
       let alert = false;
       for (const o of next.ready) {
         if (!seenReady.current.has(o.id)) {
           seenReady.current.add(o.id);
-          if (o.mine) alert = true;
+          alert = true;
+        }
+      }
+      for (const t of next.tables) {
+        if (t.state !== "NEEDS_CLEANING") seenClean.current.delete(t.id);
+        else if (!seenClean.current.has(t.id)) {
+          seenClean.current.add(t.id);
+          alert = true;
         }
       }
       for (const t of next.tables) {
@@ -118,7 +129,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
         const key = `${t.id}:${t.callWaiterAt}`;
         if (!seenCalls.current.has(key)) {
           seenCalls.current.add(key);
-          if (t.mine || !t.session?.waiterName) alert = true;
+          alert = true;
         }
       }
       if (alert) {
@@ -157,7 +168,9 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
     return list;
   }, [board.tables, tab]);
   const selectedTable = selected ? (board.tables.find((t) => t.id === selected) ?? null) : null;
-  const readyMine = board.ready.filter((o) => o.mine || !board.tables.some((t) => t.label === o.tableLabel && t.session?.waiterName));
+  // Pedidos prontos e mesas a limpar são de TODOS: qualquer garçom serve e limpa.
+  const readyAll = board.ready;
+  const toClean = board.tables.filter((t) => t.state === "NEEDS_CLEANING");
 
   async function run(key: string, fn: () => Promise<{ ok: boolean; error?: string }>, success?: string) {
     unlockAudio();
@@ -195,7 +208,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
 
   return (
     <div onPointerDown={unlockAudio} className="mx-auto min-h-dvh max-w-2xl pb-[calc(env(safe-area-inset-bottom)+6rem)]">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/10 bg-[#060E1F]/95 px-4 pb-3 pt-[calc(max(env(safe-area-inset-top),2rem)+2rem)] backdrop-blur">
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/10 bg-[#060E1F]/95 px-4 pb-3 pt-[calc(max(env(safe-area-inset-top),2rem)+2.375rem)] backdrop-blur">
         <div className="min-w-0">
           <p className="truncate text-base font-extrabold">Olá, {name.split(" ")[0]}</p>
           <p className="text-xs text-white/60">
@@ -213,15 +226,15 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
         <p className="m-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-4 text-sm text-amber-100">O salão está desligado pela loja. Fale com o gerente.</p>
       ) : null}
 
-      {readyMine.length > 0 ? (
+      {readyAll.length > 0 ? (
         <section className="space-y-2 px-4 pt-4" aria-label="Prontos para servir">
           <h2 className="flex items-center gap-2 text-sm font-bold text-emerald-300">
-            <ConciergeBell className="h-4 w-4" /> Prontos para servir ({readyMine.length})
+            <ConciergeBell className="h-4 w-4" /> Prontos para servir ({readyAll.length})
           </h2>
-          {readyMine.map((o) => (
+          {readyAll.map((o) => (
             <div key={o.id} className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-400/40 bg-emerald-500/10 p-3">
               <p className="font-bold">
-                Mesa {o.tableLabel} <span className="text-sm font-normal text-white/60">• pedido #{o.orderNumber}</span>
+                Mesa {o.tableLabel} <span className="text-sm font-normal text-white/60">• pedido #{o.orderNumber}{o.mine ? " • sua mesa" : ""}</span>
               </p>
               <button
                 type="button"
@@ -236,11 +249,34 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
         </section>
       ) : null}
 
+      {toClean.length > 0 ? (
+        <section className="space-y-2 px-4 pt-4" aria-label="Mesas para limpar">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-sky-300">
+            <Sparkles className="h-4 w-4" /> Para limpar ({toClean.length})
+          </h2>
+          {toClean.map((t) => (
+            <div key={t.id} className="flex items-center justify-between gap-3 rounded-2xl border border-sky-400/40 bg-sky-500/10 p-3">
+              <p className="font-bold">
+                Mesa {t.label} <span className="text-sm font-normal text-white/60">• conta fechada</span>
+              </p>
+              <button
+                type="button"
+                disabled={busy === `clean-${t.id}`}
+                onClick={() => run(`clean-${t.id}`, () => waiterReleaseTable({ tableId: t.id }), `Mesa ${t.label} liberada.`)}
+                className="flex h-11 items-center gap-1 rounded-xl bg-sky-500 px-4 text-sm font-extrabold text-sky-950 disabled:opacity-60"
+              >
+                {busy === `clean-${t.id}` ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Limpei
+              </button>
+            </div>
+          ))}
+        </section>
+      ) : null}
+
       <div className="flex gap-2 px-4 pt-4">
         {(
           [
-            ["mine", "Minhas mesas"],
             ["all", "Todas as mesas"],
+            ["mine", "Minhas (crédito)"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -272,7 +308,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                     setMergePick([]);
                     setSelected(t.id);
                   }}
-                  className={cn("relative flex min-h-[112px] w-full flex-col justify-between rounded-2xl border p-3 text-left", STATE_STYLE[t.state], t.mine && "ring-2 ring-amber-400")}
+                  className={cn("relative flex min-h-[112px] w-full flex-col justify-between rounded-2xl border p-3 text-left", STATE_STYLE[t.state], t.mine && "ring-2 ring-amber-400", t.billRequestedAt && "border-sky-300 bg-sky-500/20")}
                 >
                   <div className="flex items-start justify-between gap-1">
                     <span className="text-2xl font-extrabold leading-none">{[t.label, ...t.mergedWith.map((m) => m.label)].join(" + ")}</span>
@@ -283,6 +319,8 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                   </div>
                   <div className="text-xs text-white/70">
                     <p className="font-semibold">{TABLE_STATE_LABELS[t.state]}</p>
+                    {t.billRequestedAt ? <p className="font-extrabold text-sky-300">Conta pedida às {hhmm(t.billRequestedAt)}</p> : null}
+                    {t.callWaiterAt ? <p className="font-extrabold text-amber-300">Chamando</p> : null}
                     {t.session ? (
                       <>
                         <p className={cn(over && "font-bold text-red-300")}>
@@ -317,7 +355,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
               <>
                 <p className="text-sm text-white/70">
                   {selectedTable.session.guests} {selectedTable.session.guests === 1 ? "pessoa" : "pessoas"} • conta parcial {formatCents(selectedTable.session.subtotalCents)}
-                  {selectedTable.session.waiterName ? ` • ${selectedTable.session.waiterName}` : " • sem garçom"}
+                  {selectedTable.session.waiterName ? ` • garçom inicial: ${selectedTable.session.waiterName}` : " • sem garçom"}
                 </p>
                 <button
                   type="button"
@@ -329,6 +367,11 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                 >
                   <Plus className="h-5 w-5" /> Lançar pedido
                 </button>
+                {selectedTable.billRequestedAt ? (
+                  <p className="rounded-xl border border-sky-400/40 bg-sky-500/15 p-3 text-sm font-semibold text-sky-100">
+                    A conta desta mesa já foi pedida às {hhmm(selectedTable.billRequestedAt)}. O caixa já sabe e vai fechar.
+                  </p>
+                ) : null}
                 <div className="grid grid-cols-2 gap-2">
                   {!selectedTable.session.waiterName ? (
                     <button
@@ -367,7 +410,21 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                 <p className="text-xs text-white/50">A conta é fechada e paga no caixa (painel).</p>
               </>
             ) : selectedTable.state === "NEEDS_CLEANING" ? (
-              <p className="rounded-xl bg-sky-500/10 p-4 text-sm text-sky-100">Esta mesa está sendo limpa. O caixa libera quando estiver pronta (você ainda pode abrir se alguém já sentou).</p>
+              <div className="space-y-2">
+                <p className="rounded-xl bg-sky-500/10 p-4 text-sm text-sky-100">A conta foi fechada: esta mesa precisa ser limpa. Quem limpar, qualquer garçom, libera a mesa aqui (ou o caixa).</p>
+                <button
+                  type="button"
+                  disabled={!!busy}
+                  onClick={async () => {
+                    const t = selectedTable;
+                    await run("release", () => waiterReleaseTable({ tableId: t.id }), `Mesa ${t.label} liberada.`);
+                    setSelected(null);
+                  }}
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-sky-500 text-lg font-extrabold text-sky-950 disabled:opacity-60"
+                >
+                  {busy === "release" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Sparkles className="h-5 w-5" />} Já limpei, liberar mesa
+                </button>
+              </div>
             ) : null}
 
             {!selectedTable.session ? (

@@ -9,12 +9,13 @@ import { seedProduct, seedTenant } from "@/test/seed";
 
 vi.mock("@/infra/db", async () => (await import("@/test/pg-db-module")).makeModule());
 
-import { closeTableSession, createTableOrder, saveDineInSettings, saveTable } from "./tables";
+import { closeTableSession, createTableOrder, openTableSession, saveDineInSettings, saveTable, takeSession } from "./tables";
 import { loadWaiterPerformance, settleWaiter } from "./waiter-performance";
 
 let tenantId: string;
 let burger: string;
 let carlos: string;
+let ana: string;
 
 beforeEach(async () => {
   await resetTestDb();
@@ -24,6 +25,7 @@ beforeEach(async () => {
   await db.insert(storeSettings).values({ tenantId, openingHours: {} as never });
   await saveDineInSettings(tenantId, { ...DEFAULT_DINE_IN_SETTINGS, enabled: true, waiterCommissionPct: 10 });
   [{ id: carlos }] = await db.insert(waiters).values({ tenantId, name: "Carlos", phone: "44999990001", passwordHash: "x" }).returning({ id: waiters.id });
+  [{ id: ana }] = await db.insert(waiters).values({ tenantId, name: "Ana", phone: "44999990002", passwordHash: "x" }).returning({ id: waiters.id });
 });
 
 /** Mesa com um pedido de 2 X-Burger (R$ 60) do Carlos, servido e com a conta paga. */
@@ -79,5 +81,37 @@ describe("desempenho do garçom", () => {
     const [row] = await db.select().from(orders).where(and(eq(orders.id, o.orderId)));
     expect(row.waiterSettledAt).toBeNull();
     expect((await db.select().from(tableSessions).where(eq(tableSessions.id, o.sessionId)))[0].waiterFeeSettledAt).toBeNull();
+  });
+
+  it("o crédito é do garçom INICIAL da conta: pedidos de outros garçons nela contam para ele", async () => {
+    const { db } = await getTestDb();
+    const t = await saveTable(tenantId, { label: "7", seats: 4, area: null });
+    if (!t.ok) throw new Error(t.error);
+    const first = await createTableOrder({ tenantId, tableId: t.id, items: [{ productId: burger, quantity: 1, addons: [] }], origin: "WAITER", waiterId: carlos, mayOpenTable: true });
+    if (!first.ok) throw new Error(first.error);
+    // A Ana atende a mesma mesa depois (qualquer garçom atende): o pedido é dela, a venda continua do Carlos.
+    const second = await createTableOrder({ tenantId, tableId: t.id, items: [{ productId: burger, quantity: 1, addons: [] }], origin: "WAITER", waiterId: ana, mayOpenTable: true });
+    if (!second.ok) throw new Error(second.error);
+    await db.update(orders).set({ status: "READY_FOR_PICKUP" }).where(eq(orders.tableSessionId, first.sessionId));
+    const c = await closeTableSession({ tenantId, sessionId: first.sessionId, applyServiceFee: false, payments: [{ method: "PIX", amountCents: 6000 }], closedBy: "Dono" });
+    if (!c.ok) throw new Error(c.error);
+
+    const [from, to] = window();
+    const report = await loadWaiterPerformance(tenantId, from, to);
+    expect(report.rows.find((r) => r.name === "Carlos")).toMatchObject({ revenueCents: 6000, orders: 2, tables: 1, pendingCommissionCents: 600 });
+    expect(report.rows.find((r) => r.name === "Ana")).toMatchObject({ revenueCents: 0, orders: 0, tables: 0 });
+    expect(await settleWaiter(tenantId, ana, from, to)).toMatchObject({ orders: 0, commissionCents: 0 });
+    expect(await settleWaiter(tenantId, carlos, from, to)).toMatchObject({ orders: 2, commissionCents: 600 });
+  });
+
+  it("conta aberta sem garçom: o primeiro a assumir fica com o crédito e o segundo não tira", async () => {
+    const t = await saveTable(tenantId, { label: "8", seats: 4, area: null });
+    if (!t.ok) throw new Error(t.error);
+    const opened = await openTableSession({ tenantId, tableId: t.id, openedBy: "PANEL" });
+    if (!opened.ok) throw new Error(opened.error);
+    expect(await takeSession(tenantId, opened.sessionId, ana)).toBe(true);
+    expect(await takeSession(tenantId, opened.sessionId, carlos)).toBe(false);
+    const { db } = await getTestDb();
+    expect((await db.select().from(tableSessions).where(eq(tableSessions.id, opened.sessionId)))[0].waiterId).toBe(ana);
   });
 });

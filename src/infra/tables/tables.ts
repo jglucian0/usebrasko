@@ -932,3 +932,16 @@ export async function unmergeTable(tenantId: string, sessionId: string, tableId:
     .returning({ id: tableSessionLinks.id });
   return done.length > 0;
 }
+
+/**
+ * Define o garçom INICIAL da conta, só se ela ainda não tem um (atômico: dois garçons juntos, só um ganha). A partir daí
+ * qualquer garçom atende a mesa normalmente; este só é quem recebe o crédito da venda.
+ */
+export async function takeSession(tenantId: string, sessionId: string, waiterId: string): Promise<boolean> {
+  const done = await db
+    .update(tableSessions)
+    .set({ waiterId })
+    .where(and(eq(tableSessions.id, sessionId), eq(tableSessions.tenantId, tenantId), eq(tableSessions.status, "OPEN"), sql`${tableSessions.waiterId} is null`))
+    .returning({ id: tableSessions.id });
+  return done.length > 0;
+}
