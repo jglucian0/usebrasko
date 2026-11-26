@@ -285,6 +285,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                           {formatDuration(minutes)} • {formatCents(t.session.subtotalCents)}
                         </p>
                         {t.session.readyCount > 0 ? <p className="font-bold text-emerald-300">{t.session.readyCount} pronto(s)</p> : null}
+                        {t.mergedInto ? <p className="font-semibold text-violet-300">Junta c/ {t.mergedInto}</p> : null}
                         {!t.mine && t.session.waiterName ? <p className="truncate">{t.session.waiterName}</p> : null}
                       </>
                     ) : (

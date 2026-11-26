@@ -8,6 +8,7 @@ import { dineInSettingsSchema, type DineInSettings } from "@/core/store/dine-in-
 import {
   assignWaiterSchema,
   closeSessionSchema,
+  mergeTablesSchema,
   moveSessionSchema,
   openTableSchema,
   reservationIdSchema,
@@ -17,6 +18,7 @@ import {
   tableActiveSchema,
   tableIdSchema,
   tableInputSchema,
+  unmergeTableSchema,
 } from "@/core/schemas/tables";
 import { getActiveAdminSession } from "@/infra/auth/active-session";
 import type { AdminSession } from "@/infra/auth/session";
@@ -32,6 +34,7 @@ import {
   loadDineInSettings,
   loadSessionDetail,
   loadTablesBoard,
+  mergeTables,
   moveTableSession,
   openTableSession,
   releaseTable,
@@ -39,6 +42,7 @@ import {
   saveDineInSettings,
   saveTable,
   setTableActive,
+  unmergeTable,
   type SessionDetail,
   type TableBoardRow,
 } from "@/infra/tables/tables";
@@ -296,5 +300,28 @@ export async function seatReservationAction(input: unknown): Promise<ActionResul
     if (!parsed.success) return fromZod(parsed.error);
     const r = await seatReservation(session.tenantId, parsed.data.reservationId);
     return r.ok ? success({ sessionId: r.sessionId }) : failure(r.error);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Junção de mesas                                                     */
+/* ------------------------------------------------------------------ */
+
+/** Junta mesas à conta aberta (festas, grupos grandes). */
+export async function mergeTablesAction(input: unknown): Promise<ActionResult<{ merged: number }>> {
+  return guard(async (session) => {
+    const parsed = mergeTablesSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const r = await mergeTables(session.tenantId, parsed.data.sessionId, parsed.data.tableIds);
+    return r.ok ? success({ merged: r.merged }) : failure(r.error);
+  });
+}
+
+export async function unmergeTableAction(input: unknown): Promise<ActionResult> {
+  return guard(async (session) => {
+    const parsed = unmergeTableSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const ok = await unmergeTable(session.tenantId, parsed.data.sessionId, parsed.data.tableId);
+    return ok ? success(null) : failure("Esta mesa não está junta a essa conta.");
   });
 }

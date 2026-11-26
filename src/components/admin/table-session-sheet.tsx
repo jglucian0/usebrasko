@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRightLeft, Minus, Plus, Receipt, Search, Send } from "lucide-react";
+import { ArrowRightLeft, Link2, Minus, Plus, Receipt, Search, Send, Unlink } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { advanceOrder } from "@/actions/admin";
@@ -9,7 +9,9 @@ import {
   closeSession,
   getSessionDetail,
   getTableMenu,
+  mergeTablesAction,
   moveSession,
+  unmergeTableAction,
   placeTableOrder,
   type TableMenuProduct,
 } from "@/actions/tables-admin";
@@ -152,7 +154,7 @@ export function TableSessionSheet({
           {!detail ? (
             <p className="py-10 text-center text-sm text-slate-400">Carregando…</p>
           ) : tab === "CONTA" ? (
-            <AccountTab detail={detail} busy={busy} allTables={allTables} currentTableId={table.id} run={run} sessionId={sessionId} onMoved={onClose} />
+            <AccountTab detail={detail} busy={busy} allTables={allTables} table={table} currentTableId={table.id} run={run} sessionId={sessionId} onMoved={onClose} />
           ) : tab === "PEDIDO" ? (
             <NewOrderTab
               tableId={table.id}
@@ -190,9 +192,11 @@ function AccountTab({
   run,
   sessionId,
   allTables,
+  table,
   currentTableId,
   onMoved,
 }: {
+  table: TableBoardRow;
   detail: SessionDetail;
   busy: boolean;
   run: Run;
@@ -249,6 +253,9 @@ function AccountTab({
         <Row label="Total" value={formatCents(detail.bill.totalCents)} strong />
       </div>
 
+      <MergeBlock table={table} allTables={allTables} sessionId={sessionId} busy={busy} run={run} />
+
+      {table.mergedInto ? null : (
       <div className="rounded-xl border border-slate-200 p-3">
         <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
           <ArrowRightLeft className="h-3.5 w-3.5" /> Trocar de mesa
@@ -272,6 +279,7 @@ function AccountTab({
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -598,6 +606,107 @@ function SplitByItems({
           </ul>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/** Juntar mesas para grupos grandes: a conta, o garçom e a cozinha continuam os mesmos; pedidos de qualquer mesa entram nela. */
+function MergeBlock({
+  table,
+  allTables,
+  sessionId,
+  busy,
+  run,
+}: {
+  table: TableBoardRow;
+  allTables: TableBoardRow[];
+  sessionId: string;
+  busy: boolean;
+  run: Run;
+}) {
+  const [picked, setPicked] = useState<string[]>([]);
+
+  if (table.mergedInto) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm text-violet-900">
+        <p className="flex items-center gap-1.5 font-bold">
+          <Link2 className="h-4 w-4" /> Mesa {table.label} está junta com a mesa {table.mergedInto}
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void run(() => unmergeTableAction({ sessionId, tableId: table.id }).then((r) => (r.ok ? { ok: true as const, data: null } : r)))}
+          className="flex h-9 items-center gap-1 rounded-lg border border-violet-300 bg-white px-3 text-xs font-bold disabled:opacity-60"
+        >
+          <Unlink className="h-3.5 w-3.5" /> Separar esta mesa
+        </button>
+      </div>
+    );
+  }
+
+  const candidates = allTables.filter((t) => t.isActive && t.id !== table.id && t.state !== "OCCUPIED");
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+
+  return (
+    <div className="space-y-3 rounded-xl border border-slate-200 p-3">
+      <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-400">
+        <Link2 className="h-3.5 w-3.5" /> Juntar mesas (grupo grande)
+      </p>
+
+      {table.mergedWith.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {table.mergedWith.map((m) => (
+            <span key={m.id} className="flex items-center gap-1 rounded-lg bg-violet-100 py-1 pl-2.5 pr-1 text-xs font-bold text-violet-900">
+              Mesa {m.label}
+              <button
+                type="button"
+                disabled={busy}
+                aria-label={"Separar a mesa " + m.label}
+                onClick={() => void run(() => unmergeTableAction({ sessionId, tableId: m.id }).then((r) => (r.ok ? { ok: true as const, data: null } : r)))}
+                className="flex h-6 w-6 items-center justify-center rounded-md hover:bg-violet-200 disabled:opacity-60"
+              >
+                <Unlink className="h-3.5 w-3.5" />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {candidates.length === 0 ? (
+        <p className="text-xs text-slate-500">Não há mesa livre para juntar agora.</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {candidates.map((t) => {
+              const on = picked.includes(t.id);
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => toggle(t.id)}
+                  className={cn("h-9 min-w-10 rounded-lg px-3 text-xs font-bold", on ? "bg-violet-600 text-white" : "bg-slate-100 text-slate-600")}
+                >
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            disabled={busy || picked.length === 0}
+            onClick={() =>
+              void run(
+                () => mergeTablesAction({ sessionId, tableIds: picked }).then((r) => (r.ok ? { ok: true as const, data: null } : r)),
+                () => setPicked([]),
+              )
+            }
+            className="h-10 w-full rounded-lg bg-violet-600 text-sm font-bold text-white disabled:opacity-50"
+          >
+            {picked.length > 0 ? "Juntar " + picked.length + (picked.length === 1 ? " mesa" : " mesas") : "Escolha as mesas"}
+          </button>
+        </>
+      )}
     </div>
   );
 }

@@ -1846,3 +1846,26 @@ export const tableReservations = pgTable(
   },
   (t) => [index("table_reservations_tenant_time_idx").on(t.tenantId, t.reservedFor), index("table_reservations_table_idx").on(t.tableId, t.status)],
 );
+
+/**
+ * Junção de mesas (festas, grupos grandes): as mesas ligadas a uma conta aberta. A mesa principal é a da própria conta
+ * (`table_sessions.table_id`); estas são as extras. Uma mesa só pode estar ligada a UMA conta por vez; ao fechar a
+ * conta os vínculos somem e todas as mesas ficam "a limpar".
+ */
+export const tableSessionLinks = pgTable(
+  "table_session_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => tableSessions.id, { onDelete: "cascade" }),
+    tableId: uuid("table_id")
+      .notNull()
+      .references(() => diningTables.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("table_session_links_table_uq").on(t.tableId), index("table_session_links_session_idx").on(t.sessionId)],
+);

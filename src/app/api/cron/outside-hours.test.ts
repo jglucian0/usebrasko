@@ -17,6 +17,7 @@ vi.mock("@/infra/whatsapp/followups", () => ({ dispatchDueFollowups: followups.d
 vi.mock("@/infra/marketing/campaigns", () => ({ runWinbackCampaign: followups.runWinbackCampaign }));
 vi.mock("@/infra/marketing/payment-recovery", () => ({ runPaymentRecovery: followups.runPaymentRecovery }));
 vi.mock("@/infra/whatsapp/ratings", () => ({ runRatingRequests: followups.runRatingRequests }));
+vi.mock("@/infra/whatsapp/reservation-notify", () => ({ runReservationReminders: async () => ({ sent: 0, skipped: 0 }) }));
 
 import { NextRequest } from "next/server";
 

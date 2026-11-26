@@ -12,6 +12,8 @@ export type WaiterTable = {
   seats: number;
   area: string | null;
   state: TableBoardRow["state"];
+  /** Mesa junta com outra (nome da principal). */
+  mergedInto: string | null;
   /** A conta aberta é minha (eu sou o garçom dela). */
   mine: boolean;
   callWaiterAt: string | null;
@@ -61,6 +63,7 @@ export async function loadWaiterBoard(tenantId: string, waiterId: string, knownS
     seats: t.seats,
     area: t.area,
     state: t.state,
+    mergedInto: t.mergedInto,
     mine: !!t.session && t.session.waiterId === waiterId,
     callWaiterAt: t.callWaiterAt,
     billRequestedAt: t.billRequestedAt,

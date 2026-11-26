@@ -74,7 +74,7 @@ export function TablesBoard({ initial, isOwner }: { initial: TablesBoardData; is
       free: count("FREE"),
       occupied: count("OCCUPIED"),
       cleaning: count("NEEDS_CLEANING"),
-      inRoomCents: active.reduce((sum, t) => sum + (t.session?.subtotalCents ?? 0), 0),
+      inRoomCents: active.filter((t) => !t.mergedInto).reduce((sum, t) => sum + (t.session?.subtotalCents ?? 0), 0),
       calls: active.filter((t) => t.callWaiterAt || t.billRequestedAt).length,
     };
   }, [tables]);
@@ -253,6 +253,9 @@ function TableCard({
             </div>
           </div>
         ) : null}
+
+        {table.mergedInto ? <p className="mt-1 text-xs font-bold text-violet-700">Junta com a mesa {table.mergedInto}</p> : null}
+        {table.mergedWith.length > 0 ? <p className="mt-1 text-xs font-bold text-violet-700">+ mesa {table.mergedWith.map((m) => m.label).join(", ")}</p> : null}
 
         {table.state === "RESERVED" && table.nextReservationAt ? (
           <p className="mt-2 text-xs font-bold">

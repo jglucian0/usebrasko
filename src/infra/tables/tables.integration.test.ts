@@ -22,6 +22,8 @@ import {
   saveTable,
   findTableByQrToken,
   removeOrDeactivateTable,
+  mergeTables,
+  unmergeTable,
 } from "./tables";
 
 let tenantId: string;
@@ -242,5 +244,86 @@ describe("trocar de mesa e remover", () => {
     expect(await removeOrDeactivateTable(tenantId, used)).toEqual({ ok: true, deactivated: true });
     expect(await removeOrDeactivateTable(tenantId, unused)).toEqual({ ok: true, deactivated: false });
     expect(await db.select().from(diningTables).where(eq(diningTables.tenantId, tenantId))).toHaveLength(1);
+  });
+});
+
+describe("junção de mesas", () => {
+  async function party() {
+    const main = await newTable("1");
+    const extra = await newTable("2");
+    const extra2 = await newTable("3");
+    const opened = await openTableSession({ tenantId, tableId: main, guests: 10, openedBy: "PANEL" });
+    if (!opened.ok) throw new Error(opened.error);
+    return { main, extra, extra2, sessionId: opened.sessionId };
+  }
+
+  it("junta mesas livres: todas aparecem ocupadas, com a mesma conta, e a principal lista as extras", async () => {
+    const p = await party();
+    expect(await mergeTables(tenantId, p.sessionId, [p.extra, p.extra2])).toEqual({ ok: true, merged: 2 });
+    const board = await loadTablesBoard(tenantId);
+    const row = (id: string) => board.find((b) => b.id === id)!;
+    expect(row(p.extra)).toMatchObject({ state: "OCCUPIED", mergedInto: "1" });
+    expect(row(p.extra).session?.id).toBe(p.sessionId);
+    expect(row(p.main).mergedWith.map((m) => m.label).sort()).toEqual(["2", "3"]);
+    expect(row(p.main).mergedInto).toBeNull();
+  });
+
+  it("recusa mesa com conta aberta, mesa já junta a outra conta e a própria principal", async () => {
+    const p = await party();
+    const other = await newTable("9");
+    const openedOther = await openTableSession({ tenantId, tableId: other, openedBy: "PANEL" });
+    if (!openedOther.ok) throw new Error(openedOther.error);
+    expect(await mergeTables(tenantId, p.sessionId, [other])).toMatchObject({ ok: false });
+    expect(await mergeTables(tenantId, p.sessionId, [p.main])).toMatchObject({ ok: false });
+    expect(await mergeTables(tenantId, p.sessionId, [p.extra])).toMatchObject({ ok: true });
+    // Outra conta não pode levar a mesma mesa.
+    const free = await newTable("10");
+    const second = await openTableSession({ tenantId, tableId: free, openedBy: "PANEL" });
+    if (!second.ok) throw new Error(second.error);
+    expect(await mergeTables(tenantId, second.sessionId, [p.extra])).toEqual({ ok: false, error: "Uma das mesas já está junta a outra conta." });
+  });
+
+  it("não abre conta nem troca a conta para uma mesa que está junta", async () => {
+    const p = await party();
+    await mergeTables(tenantId, p.sessionId, [p.extra]);
+    expect(await openTableSession({ tenantId, tableId: p.extra, openedBy: "PANEL" })).toMatchObject({ ok: false });
+    expect(await moveTableSession(tenantId, p.sessionId, p.extra)).toMatchObject({ ok: false });
+  });
+
+  it("pedido feito da mesa junta (ex.: QR) entra na conta da principal, com a mesa de onde veio", async () => {
+    const { db } = await getTestDb();
+    const p = await party();
+    await mergeTables(tenantId, p.sessionId, [p.extra]);
+    const r = await createTableOrder({ tenantId, tableId: p.extra, items: [{ productId: burger, quantity: 1, addons: [] }], origin: "QR", mayOpenTable: false });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.sessionId).toBe(p.sessionId);
+    const [o] = await db.select().from(orders).where(eq(orders.id, r.orderId));
+    expect(o).toMatchObject({ tableSessionId: p.sessionId, tableLabel: "2" });
+    const [row] = await db.select().from(diningTables).where(eq(diningTables.id, p.extra));
+    expect(await findTableByQrToken(row.qrToken)).toMatchObject({ hasOpenSession: true });
+  });
+
+  it("fechar a conta deixa TODAS as mesas a limpar e desfaz a junção", async () => {
+    const { db } = await getTestDb();
+    const p = await party();
+    await mergeTables(tenantId, p.sessionId, [p.extra, p.extra2]);
+    const o = await createTableOrder({ tenantId, tableId: p.main, items: [{ productId: burger, quantity: 1, addons: [] }], origin: "WAITER", mayOpenTable: true });
+    if (!o.ok) throw new Error(o.error);
+    await db.update(orders).set({ status: "READY_FOR_PICKUP" }).where(eq(orders.id, o.orderId));
+    const c = await closeTableSession({ tenantId, sessionId: p.sessionId, applyServiceFee: false, payments: [{ method: "PIX", amountCents: 3000 }], closedBy: "Dono" });
+    expect(c.ok).toBe(true);
+    const board = await loadTablesBoard(tenantId);
+    for (const id of [p.main, p.extra, p.extra2]) expect(board.find((b) => b.id === id)).toMatchObject({ state: "NEEDS_CLEANING", mergedInto: null, mergedWith: [] });
+  });
+
+  it("separar devolve a mesa e limita o tamanho do grupo", async () => {
+    const p = await party();
+    await mergeTables(tenantId, p.sessionId, [p.extra]);
+    expect(await unmergeTable(tenantId, p.sessionId, p.extra)).toBe(true);
+    expect(await unmergeTable(tenantId, p.sessionId, p.extra)).toBe(false);
+    expect((await loadTablesBoard(tenantId)).find((b) => b.id === p.extra)?.state).toBe("FREE");
+    const many: string[] = [];
+    for (let i = 0; i < 11; i++) many.push(await newTable(`M${i}`));
+    expect(await mergeTables(tenantId, p.sessionId, many)).toMatchObject({ ok: false });
   });
 });

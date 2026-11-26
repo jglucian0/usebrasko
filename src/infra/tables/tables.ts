@@ -16,6 +16,7 @@ import {
   orders,
   storeSettings,
   tableReservations,
+  tableSessionLinks,
   tableSessions,
   waiters,
   type OrderOrigin,
@@ -186,11 +187,15 @@ export type TableBoardRow = {
   /** Próxima reserva ativa da mesa (hora e nome), se houver. */
   nextReservationAt: string | null;
   reservationName: string | null;
+  /** Esta mesa está JUNTA à conta de outra (nome da mesa principal); a conta é a mesma. */
+  mergedInto: string | null;
+  /** Mesas extras ligadas à conta desta mesa principal. */
+  mergedWith: { id: string; label: string }[];
   session: TableBoardSession | null;
 };
 
 export async function loadTablesBoard(tenantId: string, now: number = Date.now()): Promise<TableBoardRow[]> {
-  const [tables, sessions, bookings] = await Promise.all([
+  const [tables, sessions, bookings, links] = await Promise.all([
     db.select().from(diningTables).where(eq(diningTables.tenantId, tenantId)),
     db
       .select({
@@ -210,6 +215,7 @@ export async function loadTablesBoard(tenantId: string, now: number = Date.now()
       .from(tableReservations)
       .where(and(eq(tableReservations.tenantId, tenantId), eq(tableReservations.status, "BOOKED"), gte(tableReservations.reservedFor, new Date(now - RESERVATION_GRACE_MS))))
       .orderBy(asc(tableReservations.reservedFor)),
+    db.select({ tableId: tableSessionLinks.tableId, sessionId: tableSessionLinks.sessionId }).from(tableSessionLinks).where(eq(tableSessionLinks.tenantId, tenantId)),
   ]);
   // A mais próxima de cada mesa (a lista já vem em ordem de horário).
   const nextBooking = new Map<string, { at: Date; name: string }>();
@@ -240,10 +246,16 @@ export async function loadTablesBoard(tenantId: string, now: number = Date.now()
     });
   }
   const sessionByTable = new Map(sessions.map((s) => [s.tableId, s.id]));
+  const labelById = new Map(tables.map((t) => [t.id, t.label]));
+  const mainLabelBySession = new Map(sessions.map((s) => [s.id, labelById.get(s.tableId) ?? ""]));
+  // Mesa ligada: enxerga a conta da principal (mesma conta, mesmo garçom, mesmo consumo).
+  const linkedSession = new Map(links.map((l) => [l.tableId, l.sessionId]));
+  const linksBySession = new Map<string, { id: string; label: string }[]>();
+  for (const l of links) linksBySession.set(l.sessionId, [...(linksBySession.get(l.sessionId) ?? []), { id: l.tableId, label: labelById.get(l.tableId) ?? "" }]);
 
   return tables
     .map((t): TableBoardRow => {
-      const sid = sessionByTable.get(t.id);
+      const sid = sessionByTable.get(t.id) ?? linkedSession.get(t.id);
       const session = sid ? (bySession.get(sid) ?? null) : null;
       return {
         id: t.id,
@@ -257,6 +269,8 @@ export async function loadTablesBoard(tenantId: string, now: number = Date.now()
         billRequestedAt: t.billRequestedAt?.toISOString() ?? null,
         nextReservationAt: nextBooking.get(t.id)?.at.toISOString() ?? null,
         reservationName: nextBooking.get(t.id)?.name ?? null,
+        mergedInto: linkedSession.has(t.id) ? (mainLabelBySession.get(linkedSession.get(t.id)!) ?? null) : null,
+        mergedWith: (sid && !linkedSession.has(t.id) ? linksBySession.get(sid) : null) ?? [],
         session,
       };
     })
@@ -286,6 +300,9 @@ export async function openTableSession(
     .limit(1);
   if (!table) return { ok: false, error: "Mesa não encontrada." };
   if (!table.isActive) return { ok: false, error: "Esta mesa está desativada." };
+
+  const link = await linkedSessionForTable(input.tableId);
+  if (link) return { ok: false, error: `Esta mesa está junta com a mesa ${link.mainLabel}. Peça pela conta dela ou separe as mesas.` };
 
   const findOpen = async () => {
     const [row] = await db
@@ -361,6 +378,10 @@ export async function createTableOrder(input: TableOrderInput): Promise<TableOrd
     .from(tableSessions)
     .where(and(eq(tableSessions.tableId, table.id), eq(tableSessions.status, "OPEN")))
     .limit(1);
+  if (!open) {
+    const link = await linkedSessionForTable(table.id);
+    if (link) open = { id: link.sessionId };
+  }
   if (!open) {
     if (!input.mayOpenTable) return { ok: false, error: "Esta mesa ainda não foi aberta. Chame o garçom." };
     const opened = await openTableSession({
@@ -580,6 +601,8 @@ export async function moveTableSession(
     .limit(1);
   if (!session) return { ok: false, error: "Conta não encontrada ou já fechada." };
   if (session.tableId === toTableId) return { ok: true };
+  const targetLink = await linkedSessionForTable(toTableId);
+  if (targetLink) return { ok: false, error: `A mesa de destino está junta com a mesa ${targetLink.mainLabel}. Separe-a antes.` };
 
   try {
     await db.update(tableSessions).set({ tableId: toTableId }).where(eq(tableSessions.id, sessionId));
@@ -669,6 +692,7 @@ export async function closeTableSession(input: CloseSessionInput): Promise<Close
   const predominant = [...byMethod.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] as BillPayment["method"] | undefined;
 
   const valid = sessionOrders.filter((o) => o.status !== "CANCELED");
+  const linkedIds = (await db.select({ tableId: tableSessionLinks.tableId }).from(tableSessionLinks).where(eq(tableSessionLinks.sessionId, input.sessionId))).map((l) => l.tableId);
   const statements = [
     db
       .update(orders)
@@ -685,7 +709,8 @@ export async function closeTableSession(input: CloseSessionInput): Promise<Close
     db
       .update(diningTables)
       .set({ needsCleaning: true, callWaiterAt: null, billRequestedAt: null })
-      .where(eq(diningTables.id, session.tableId)),
+      .where(inArray(diningTables.id, [session.tableId, ...linkedIds])),
+    db.delete(tableSessionLinks).where(eq(tableSessionLinks.sessionId, input.sessionId)),
   ] as const;
   await db.batch(statements as unknown as Parameters<typeof db.batch>[0]);
 
@@ -766,7 +791,8 @@ export async function findTableByQrToken(token: string): Promise<QrTable | null>
     .from(tableSessions)
     .where(and(eq(tableSessions.tableId, row.id), eq(tableSessions.status, "OPEN")))
     .limit(1);
-  return { ...row, hasOpenSession: !!open };
+  const link = open ? null : await linkedSessionForTable(row.id);
+  return { ...row, hasOpenSession: !!open || !!link };
 }
 
 /** O cliente pediu o garçom ou a conta pelo QR. Só vale com conta aberta (evita trote em mesa vazia). */
@@ -805,4 +831,81 @@ export async function lastClosedSession(tenantId: string, tableId: string) {
     .orderBy(desc(tableSessions.closedAt))
     .limit(1);
   return row ?? null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Junção de mesas                                                     */
+/* ------------------------------------------------------------------ */
+
+/** A mesa está ligada à conta de outra? Devolve a conta e o nome da mesa principal. */
+export async function linkedSessionForTable(tableId: string): Promise<{ sessionId: string; mainLabel: string } | null> {
+  const [row] = await db
+    .select({ sessionId: tableSessionLinks.sessionId, mainLabel: diningTables.label })
+    .from(tableSessionLinks)
+    .innerJoin(tableSessions, eq(tableSessions.id, tableSessionLinks.sessionId))
+    .innerJoin(diningTables, eq(diningTables.id, tableSessions.tableId))
+    .where(and(eq(tableSessionLinks.tableId, tableId), eq(tableSessions.status, "OPEN")))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Quantas mesas extras uma conta pode juntar (o salão inteiro não cabe numa festa). */
+export const MAX_MERGED_TABLES = 10;
+
+/**
+ * Junta mesas livres à conta aberta (festa, grupo grande): a conta, o garçom e a cozinha continuam os mesmos; os pedidos
+ * feitos de qualquer mesa do grupo entram na mesma conta. Só mesas ativas, sem conta aberta e sem outra junção.
+ */
+export async function mergeTables(
+  tenantId: string,
+  sessionId: string,
+  tableIds: string[],
+): Promise<{ ok: true; merged: number } | { ok: false; error: string }> {
+  const ids = [...new Set(tableIds)];
+  if (ids.length === 0) return { ok: false, error: "Escolha ao menos uma mesa." };
+
+  const [session] = await db
+    .select({ id: tableSessions.id, tableId: tableSessions.tableId })
+    .from(tableSessions)
+    .where(and(eq(tableSessions.id, sessionId), eq(tableSessions.tenantId, tenantId), eq(tableSessions.status, "OPEN")))
+    .limit(1);
+  if (!session) return { ok: false, error: "Conta não encontrada ou já fechada." };
+  if (ids.includes(session.tableId)) return { ok: false, error: "A mesa principal já faz parte da conta." };
+
+  const current = await db.select({ id: tableSessionLinks.id }).from(tableSessionLinks).where(eq(tableSessionLinks.sessionId, sessionId));
+  if (current.length + ids.length > MAX_MERGED_TABLES) return { ok: false, error: `Uma conta junta no máximo ${MAX_MERGED_TABLES} mesas extras.` };
+
+  const found = await db
+    .select({ id: diningTables.id, label: diningTables.label, isActive: diningTables.isActive })
+    .from(diningTables)
+    .where(and(eq(diningTables.tenantId, tenantId), inArray(diningTables.id, ids)));
+  if (found.length !== ids.length) return { ok: false, error: "Mesa não encontrada." };
+  const inactive = found.find((t) => !t.isActive);
+  if (inactive) return { ok: false, error: `A mesa ${inactive.label} está desativada.` };
+
+  const busy = await db
+    .select({ label: diningTables.label })
+    .from(tableSessions)
+    .innerJoin(diningTables, eq(diningTables.id, tableSessions.tableId))
+    .where(and(eq(tableSessions.status, "OPEN"), inArray(tableSessions.tableId, ids)));
+  if (busy.length > 0) return { ok: false, error: `A mesa ${busy[0].label} já tem uma conta aberta.` };
+
+  try {
+    await db.insert(tableSessionLinks).values(ids.map((tableId) => ({ tenantId, sessionId, tableId })));
+  } catch (error) {
+    if (isUniqueViolation(error)) return { ok: false, error: "Uma das mesas já está junta a outra conta." };
+    throw error;
+  }
+  // Mesa que estava "a limpar" entra no grupo já em uso.
+  await db.update(diningTables).set({ needsCleaning: false }).where(inArray(diningTables.id, ids));
+  return { ok: true, merged: ids.length };
+}
+
+/** Separa uma mesa do grupo (antes de fechar a conta). A mesa volta a ficar livre. */
+export async function unmergeTable(tenantId: string, sessionId: string, tableId: string): Promise<boolean> {
+  const done = await db
+    .delete(tableSessionLinks)
+    .where(and(eq(tableSessionLinks.tenantId, tenantId), eq(tableSessionLinks.sessionId, sessionId), eq(tableSessionLinks.tableId, tableId)))
+    .returning({ id: tableSessionLinks.id });
+  return done.length > 0;
 }
