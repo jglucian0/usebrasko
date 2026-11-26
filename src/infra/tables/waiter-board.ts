@@ -12,8 +12,8 @@ export type WaiterTable = {
   seats: number;
   area: string | null;
   state: TableBoardRow["state"];
-  /** Mesa junta com outra (nome da principal). */
-  mergedInto: string | null;
+  /** Mesas extras juntas a esta (a conta é uma só). */
+  mergedWith: { id: string; label: string }[];
   /** A conta aberta é minha (eu sou o garçom dela). */
   mine: boolean;
   callWaiterAt: string | null;
@@ -47,7 +47,8 @@ export async function loadWaiterBoard(tenantId: string, waiterId: string, knownS
   const [settings, rows] = await Promise.all([loadDineInSettings(tenantId), loadTablesBoard(tenantId)]);
   if (!settings.enabled) return { tables: [], ready: [], enabled: false, signature: "off" };
 
-  const active = rows.filter((t) => t.isActive);
+  // Mesas juntas aparecem como UM cartão (o da principal); as extras não entram na lista.
+  const active = rows.filter((t) => t.isActive && !t.mergedInto);
   const sessionIds = active.map((t) => t.session?.id).filter((id): id is string => !!id);
   const readyRows = sessionIds.length
     ? await db
@@ -63,7 +64,7 @@ export async function loadWaiterBoard(tenantId: string, waiterId: string, knownS
     seats: t.seats,
     area: t.area,
     state: t.state,
-    mergedInto: t.mergedInto,
+    mergedWith: t.mergedWith,
     mine: !!t.session && t.session.waiterId === waiterId,
     callWaiterAt: t.callWaiterAt,
     billRequestedAt: t.billRequestedAt,
@@ -90,7 +91,7 @@ export async function loadWaiterBoard(tenantId: string, waiterId: string, knownS
   const signature = createHash("sha1")
     .update(
       JSON.stringify([
-        tables.map((t) => [t.id, t.state, t.mine, t.session?.id ?? "", t.session?.waiterName ?? "", t.session?.kitchenCount ?? 0, t.session?.readyCount ?? 0, t.session?.subtotalCents ?? 0, t.callWaiterAt, t.billRequestedAt]),
+        tables.map((t) => [t.id, t.state, t.mine, t.session?.id ?? "", t.session?.waiterName ?? "", t.session?.kitchenCount ?? 0, t.session?.readyCount ?? 0, t.session?.subtotalCents ?? 0, t.callWaiterAt, t.billRequestedAt, t.mergedWith.map((m) => m.id)]),
         ready.map((o) => o.id),
       ]),
     )

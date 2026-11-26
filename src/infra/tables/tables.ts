@@ -253,6 +253,15 @@ export async function loadTablesBoard(tenantId: string, now: number = Date.now()
   const linksBySession = new Map<string, { id: string; label: string }[]>();
   for (const l of links) linksBySession.set(l.sessionId, [...(linksBySession.get(l.sessionId) ?? []), { id: l.tableId, label: labelById.get(l.tableId) ?? "" }]);
 
+  // Mesas juntas são um grupo só: o chamado de qualquer uma aparece na principal (e é limpo junto).
+  const tableById = new Map(tables.map((t) => [t.id, t]));
+  const groupRequest = (t: (typeof tables)[number], field: "callWaiterAt" | "billRequestedAt"): string | null => {
+    const sid = sessionByTable.get(t.id);
+    const ids = [t.id, ...(sid ? (linksBySession.get(sid) ?? []).map((l) => l.id) : [])];
+    const times = ids.map((id) => tableById.get(id)?.[field]).filter((d): d is Date => !!d);
+    return times.length ? new Date(Math.min(...times.map((d) => d.getTime()))).toISOString() : null;
+  };
+
   return tables
     .map((t): TableBoardRow => {
       const sid = sessionByTable.get(t.id) ?? linkedSession.get(t.id);
@@ -265,8 +274,8 @@ export async function loadTablesBoard(tenantId: string, now: number = Date.now()
         qrToken: t.qrToken,
         isActive: t.isActive,
         state: deriveTableState({ hasOpenSession: !!session, needsCleaning: t.needsCleaning, nextReservationAt: nextBooking.get(t.id)?.at.toISOString() ?? null }, now),
-        callWaiterAt: t.callWaiterAt?.toISOString() ?? null,
-        billRequestedAt: t.billRequestedAt?.toISOString() ?? null,
+        callWaiterAt: groupRequest(t, "callWaiterAt"),
+        billRequestedAt: groupRequest(t, "billRequestedAt"),
         nextReservationAt: nextBooking.get(t.id)?.at.toISOString() ?? null,
         reservationName: nextBooking.get(t.id)?.name ?? null,
         mergedInto: linkedSession.has(t.id) ? (mainLabelBySession.get(linkedSession.get(t.id)!) ?? null) : null,
@@ -736,10 +745,24 @@ export async function releaseTable(tenantId: string, tableId: string): Promise<b
 
 /** Atende o chamado do cliente ("Chamar garçom" / "Pedir a conta"). */
 export async function clearTableRequests(tenantId: string, tableId: string): Promise<void> {
+  // Limpa a mesa e, se ela faz parte de um grupo (mesas juntas), todas as do grupo.
+  const ids = new Set([tableId]);
+  const [own] = await db
+    .select({ id: tableSessions.id, tableId: tableSessions.tableId })
+    .from(tableSessions)
+    .where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.tableId, tableId), eq(tableSessions.status, "OPEN")))
+    .limit(1);
+  const link = own ? null : await linkedSessionForTable(tableId);
+  const sessionId = own?.id ?? link?.sessionId;
+  if (sessionId) {
+    const [main] = await db.select({ tableId: tableSessions.tableId }).from(tableSessions).where(eq(tableSessions.id, sessionId)).limit(1);
+    if (main) ids.add(main.tableId);
+    for (const l of await db.select({ tableId: tableSessionLinks.tableId }).from(tableSessionLinks).where(eq(tableSessionLinks.sessionId, sessionId))) ids.add(l.tableId);
+  }
   await db
     .update(diningTables)
     .set({ callWaiterAt: null, billRequestedAt: null })
-    .where(and(eq(diningTables.id, tableId), eq(diningTables.tenantId, tenantId)));
+    .where(and(inArray(diningTables.id, [...ids]), eq(diningTables.tenantId, tenantId)));
 }
 
 /** Atribui (ou tira) o garçom responsável pela conta aberta. */

@@ -81,7 +81,8 @@ export function TablesBoard({ initial, isOwner }: { initial: TablesBoardData; is
 
   const groups = useMemo(() => {
     const map = new Map<string, TableBoardRow[]>();
-    for (const t of tables.filter((x) => x.isActive)) {
+    // Mesas juntas viram UM cartão (o da principal), com os nomes somados.
+    for (const t of tables.filter((x) => x.isActive && !x.mergedInto)) {
       const key = t.area ?? "Salão";
       map.set(key, [...(map.get(key) ?? []), t]);
     }
@@ -141,8 +142,8 @@ export function TablesBoard({ initial, isOwner }: { initial: TablesBoardData; is
           <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-500">{area}</h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {list.map((t) => (
+              <div key={t.id} className={cn(t.mergedWith.length > 0 && "col-span-2")}>
               <TableCard
-                key={t.id}
                 table={t}
                 now={now}
                 limitMin={settings.tableTimeAlertMinutes}
@@ -156,6 +157,7 @@ export function TablesBoard({ initial, isOwner }: { initial: TablesBoardData; is
                   if (booking) void act(t.id, () => seatReservationAction({ reservationId: booking.id }));
                 }}
               />
+              </div>
             ))}
           </div>
         </section>
@@ -231,7 +233,7 @@ function TableCard({
     >
       <button type="button" onClick={table.state === "OCCUPIED" ? onOpen : undefined} className="flex-1 text-left" aria-label={`Mesa ${table.label}`}>
         <div className="flex items-start justify-between gap-2">
-          <span className="text-2xl font-extrabold leading-none">{table.label}</span>
+          <span className="text-2xl font-extrabold leading-none">{[table.label, ...table.mergedWith.map((m) => m.label)].join(" + ")}</span>
           <span className="rounded-md bg-white/70 px-1.5 py-0.5 text-[10px] font-bold uppercase">{TABLE_STATE_LABELS[table.state]}</span>
         </div>
         <p className="mt-1 flex items-center gap-1 text-xs opacity-70">
@@ -255,7 +257,7 @@ function TableCard({
         ) : null}
 
         {table.mergedInto ? <p className="mt-1 text-xs font-bold text-violet-700">Junta com a mesa {table.mergedInto}</p> : null}
-        {table.mergedWith.length > 0 ? <p className="mt-1 text-xs font-bold text-violet-700">+ mesa {table.mergedWith.map((m) => m.label).join(", ")}</p> : null}
+        {table.mergedWith.length > 0 ? <p className="mt-1 text-xs font-bold text-violet-700">{table.mergedWith.length + 1} mesas juntas</p> : null}
 
         {table.state === "RESERVED" && table.nextReservationAt ? (
           <p className="mt-2 text-xs font-bold">

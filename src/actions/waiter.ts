@@ -9,7 +9,7 @@ import { z } from "zod";
 
 import { phoneInput } from "@/core/schemas/auth";
 import { uuidSchema } from "@/core/schemas/common";
-import { openTableSchema, placeTableOrderSchema, tableIdSchema } from "@/core/schemas/tables";
+import { mergeTablesSchema, openTableSchema, placeTableOrderSchema, tableIdSchema, unmergeTableSchema } from "@/core/schemas/tables";
 import {
   clearWaiterSessionCookie,
   getWaiterSession,
@@ -21,7 +21,7 @@ import { diningTables, orders, tableSessions, waiters } from "@/infra/db/schema"
 import { syncOrderBooks } from "@/infra/finance/order-books";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
 import { getTenantRef } from "@/infra/tenant/resolve";
-import { createTableOrder, loadDineInSettings, openTableSession } from "@/infra/tables/tables";
+import { createTableOrder, loadDineInSettings, mergeTables, openTableSession, unmergeTable } from "@/infra/tables/tables";
 import { isStoreOpenNow } from "@/lib/cron/guard";
 import { sendOrderToSaipos } from "@/lib/saipos";
 
@@ -95,10 +95,16 @@ async function guardWaiter<T>(
 /** Garçom abre a conta de uma mesa livre e passa a ser o responsável por ela. */
 export async function waiterOpenTable(input: unknown): Promise<ActionResult<{ sessionId: string }>> {
   return guardWaiter(async ({ tenantId, waiterId }) => {
-    const parsed = openTableSchema.safeParse(input);
+    const parsed = openTableSchema.extend({ mergeTableIds: z.array(uuidSchema).max(10).optional() }).safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
     const r = await openTableSession({ tenantId, tableId: parsed.data.tableId, guests: parsed.data.guests, waiterId, openedBy: "WAITER" });
-    return r.ok ? success({ sessionId: r.sessionId }) : failure(r.error);
+    if (!r.ok) return failure(r.error);
+    // Já abre a mesa juntando as outras: o grupo todo vira uma conta só desde o primeiro pedido.
+    if (parsed.data.mergeTableIds?.length) {
+      const merged = await mergeTables(tenantId, r.sessionId, parsed.data.mergeTableIds);
+      if (!merged.ok) return failure(`A mesa foi aberta, mas não deu para juntar: ${merged.error}`);
+    }
+    return success({ sessionId: r.sessionId });
   });
 }
 
@@ -205,5 +211,24 @@ export async function waiterTakeTable(input: unknown): Promise<ActionResult> {
       )
       .returning({ id: tableSessions.id });
     return done.length > 0 ? success(null) : failure("Esta conta já tem garçom.");
+  });
+}
+
+/** Juntar mesas à conta aberta (o garçom junta na hora que o grupo chega e já pede tudo numa conta só). */
+export async function waiterMergeTables(input: unknown): Promise<ActionResult<{ merged: number }>> {
+  return guardWaiter(async ({ tenantId }) => {
+    const parsed = mergeTablesSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const r = await mergeTables(tenantId, parsed.data.sessionId, parsed.data.tableIds);
+    return r.ok ? success({ merged: r.merged }) : failure(r.error);
+  });
+}
+
+export async function waiterUnmergeTable(input: unknown): Promise<ActionResult> {
+  return guardWaiter(async ({ tenantId }) => {
+    const parsed = unmergeTableSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const ok = await unmergeTable(tenantId, parsed.data.sessionId, parsed.data.tableId);
+    return ok ? success(null) : failure("Esta mesa não está junta a essa conta.");
   });
 }

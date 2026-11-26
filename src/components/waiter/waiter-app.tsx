@@ -1,16 +1,18 @@
 "use client";
 
-import { BellRing, CheckCircle2, ConciergeBell, Loader2, LogOut, Plus, Receipt, Users } from "lucide-react";
+import { BellRing, CheckCircle2, ConciergeBell, Link2, Loader2, LogOut, Plus, Receipt, Unlink, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { PublicTenant } from "@/actions/storefront";
 import {
   logoutWaiter,
   waiterAttendTable,
+  waiterMergeTables,
   waiterOpenTable,
   waiterRequestBill,
   waiterServeOrder,
   waiterTakeTable,
+  waiterUnmergeTable,
 } from "@/actions/waiter";
 import type { CatalogCategory } from "@/core/schemas/product";
 import { formatDuration, occupiedMinutes, TABLE_STATE_LABELS } from "@/core/tables/table-status";
@@ -66,6 +68,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [guests, setGuests] = useState(2);
+  const [mergePick, setMergePick] = useState<string[]>([]);
   const [now, setNow] = useState(() => Date.now());
   const [closed, setClosed] = useState(false);
 
@@ -191,8 +194,8 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
   }
 
   return (
-    <div onPointerDown={unlockAudio} className="mx-auto min-h-dvh max-w-2xl pb-24">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/10 bg-[#060E1F]/95 px-4 py-3 backdrop-blur">
+    <div onPointerDown={unlockAudio} className="mx-auto min-h-dvh max-w-2xl pb-[calc(env(safe-area-inset-bottom)+6rem)]">
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/10 bg-[#060E1F]/95 px-4 pb-3 pt-[calc(max(env(safe-area-inset-top),2rem)+1.75rem)] backdrop-blur">
         <div className="min-w-0">
           <p className="truncate text-base font-extrabold">Olá, {name.split(" ")[0]}</p>
           <p className="text-xs text-white/60">
@@ -261,17 +264,18 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
             const minutes = occupiedMinutes(t.session?.openedAt, now);
             const over = !!t.session && minutes >= alertMinutes;
             return (
-              <li key={t.id}>
+              <li key={t.id} className={cn(t.mergedWith.length > 0 && "col-span-2")}>
                 <button
                   type="button"
                   onClick={() => {
                     unlockAudio();
+                    setMergePick([]);
                     setSelected(t.id);
                   }}
                   className={cn("relative flex min-h-[112px] w-full flex-col justify-between rounded-2xl border p-3 text-left", STATE_STYLE[t.state], t.mine && "ring-2 ring-amber-400")}
                 >
                   <div className="flex items-start justify-between gap-1">
-                    <span className="text-2xl font-extrabold leading-none">{t.label}</span>
+                    <span className="text-2xl font-extrabold leading-none">{[t.label, ...t.mergedWith.map((m) => m.label)].join(" + ")}</span>
                     <span className="flex gap-1">
                       {t.callWaiterAt ? <BellRing className="h-4 w-4 animate-pulse text-amber-300" aria-label="Chamando" /> : null}
                       {t.billRequestedAt ? <Receipt className="h-4 w-4 text-sky-300" aria-label="Pediu a conta" /> : null}
@@ -285,7 +289,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                           {formatDuration(minutes)} • {formatCents(t.session.subtotalCents)}
                         </p>
                         {t.session.readyCount > 0 ? <p className="font-bold text-emerald-300">{t.session.readyCount} pronto(s)</p> : null}
-                        {t.mergedInto ? <p className="font-semibold text-violet-300">Junta c/ {t.mergedInto}</p> : null}
+                        {t.mergedWith.length > 0 ? <p className="flex items-center gap-1 font-semibold text-violet-300"><Link2 className="h-3 w-3" /> {t.mergedWith.length + 1} mesas juntas</p> : null}
                         {!t.mine && t.session.waiterName ? <p className="truncate">{t.session.waiterName}</p> : null}
                       </>
                     ) : (
@@ -305,7 +309,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
         <div className="fixed inset-0 z-40 flex items-end bg-black/70" onClick={() => setSelected(null)}>
           <div className="mx-auto w-full max-w-2xl space-y-3 rounded-t-3xl bg-[#0B1B36] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-extrabold">Mesa {selectedTable.label}</h2>
+              <h2 className="text-xl font-extrabold">{selectedTable.mergedWith.length > 0 ? "Mesas " : "Mesa "}{[selectedTable.label, ...selectedTable.mergedWith.map((m) => m.label)].join(" + ")}</h2>
               <span className="text-sm text-white/60">{TABLE_STATE_LABELS[selectedTable.state]}</span>
             </div>
 
@@ -350,6 +354,16 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                     {selectedTable.billRequestedAt ? "Conta já pedida" : "Pedir fechamento"}
                   </button>
                 </div>
+                <MergePicker
+                  tables={board.tables}
+                  currentId={selectedTable.id}
+                  merged={selectedTable.mergedWith}
+                  picked={mergePick}
+                  onPick={setMergePick}
+                  busy={!!busy}
+                  onMerge={() => run("merge", async () => { const r = await waiterMergeTables({ sessionId: selectedTable.session!.id, tableIds: mergePick }); if (r.ok) setMergePick([]); return r; }, "Mesas juntas: agora é uma conta só.")}
+                  onSplit={(id) => run("split", () => waiterUnmergeTable({ sessionId: selectedTable.session!.id, tableId: id }), "Mesa separada.")}
+                />
                 <p className="text-xs text-white/50">A conta é fechada e paga no caixa (painel).</p>
               </>
             ) : selectedTable.state === "NEEDS_CLEANING" ? (
@@ -370,6 +384,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                     </button>
                   </span>
                 </div>
+                <MergePicker tables={board.tables} currentId={selectedTable.id} merged={[]} picked={mergePick} onPick={setMergePick} busy={!!busy} label="Juntar com outras mesas (opcional)" />
                 <button
                   type="button"
                   disabled={!!busy}
@@ -378,12 +393,13 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                     await run(
                       "open",
                       async () => {
-                        const r = await waiterOpenTable({ tableId: t.id, guests });
+                        const r = await waiterOpenTable({ tableId: t.id, guests, mergeTableIds: mergePick });
                         if (r.ok) setOrdering({ tableId: t.id, label: t.label, guests });
                         return r;
                       },
                     );
                     setSelected(null);
+                    setMergePick([]);
                   }}
                   className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#F59E0B] text-lg font-extrabold text-[#0A2540] disabled:opacity-60"
                 >
@@ -400,9 +416,81 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
       ) : null}
 
       {toast ? (
-        <div role="status" className="fixed inset-x-4 bottom-6 z-50 mx-auto max-w-md rounded-2xl bg-white p-3 text-center text-sm font-bold text-slate-900 shadow-xl">
+        <div role="status" className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+1.5rem)] z-50 mx-auto max-w-md rounded-2xl bg-white p-3 text-center text-sm font-bold text-slate-900 shadow-xl">
           {toast}
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Escolha de mesas para juntar: só mesas livres; as já juntas ao grupo aparecem com "separar". */
+function MergePicker({
+  tables,
+  currentId,
+  merged,
+  picked,
+  onPick,
+  busy,
+  onMerge,
+  onSplit,
+  label = "Juntar mesas (grupo grande)",
+}: {
+  tables: WaiterTable[];
+  currentId: string;
+  merged: { id: string; label: string }[];
+  picked: string[];
+  onPick: (ids: string[]) => void;
+  busy: boolean;
+  onMerge?: () => void;
+  onSplit?: (id: string) => void;
+  label?: string;
+}) {
+  const candidates = tables.filter((t) => t.id !== currentId && !t.session);
+  const toggle = (id: string) => onPick(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
+  return (
+    <div className="space-y-2 rounded-xl bg-white/5 p-3">
+      <p className="flex items-center gap-1.5 text-sm font-semibold">
+        <Link2 className="h-4 w-4" /> {label}
+      </p>
+      {merged.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {merged.map((m) => (
+            <span key={m.id} className="flex items-center gap-1 rounded-lg bg-violet-500/20 py-1 pl-3 pr-1 text-sm font-bold text-violet-100">
+              Mesa {m.label}
+              {onSplit ? (
+                <button type="button" disabled={busy} aria-label={"Separar a mesa " + m.label} onClick={() => onSplit(m.id)} className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-white/10 disabled:opacity-60">
+                  <Unlink className="h-4 w-4" />
+                </button>
+              ) : null}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {candidates.length === 0 ? (
+        <p className="text-xs text-white/50">Não há mesa livre para juntar.</p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {candidates.map((t) => {
+            const on = picked.includes(t.id);
+            return (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggle(t.id)}
+                className={cn("h-11 min-w-11 rounded-xl px-3 text-sm font-bold", on ? "bg-violet-500 text-white" : "bg-white/10 text-white/70")}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {onMerge ? (
+        <button type="button" disabled={busy || picked.length === 0} onClick={onMerge} className="h-12 w-full rounded-xl bg-violet-500 text-sm font-extrabold text-white disabled:opacity-50">
+          {picked.length > 0 ? "Juntar " + picked.length + (picked.length === 1 ? " mesa" : " mesas") : "Escolha as mesas"}
+        </button>
       ) : null}
     </div>
   );

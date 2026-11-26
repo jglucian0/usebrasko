@@ -3,13 +3,13 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DEFAULT_DINE_IN_SETTINGS } from "@/core/store/dine-in-settings";
-import { orders, storeSettings, waiters } from "@/infra/db/schema";
+import { diningTables, orders, storeSettings, waiters } from "@/infra/db/schema";
 import { getTestDb, resetTestDb } from "@/test/pg-harness";
 import { seedProduct, seedTenant } from "@/test/seed";
 
 vi.mock("@/infra/db", async () => (await import("@/test/pg-db-module")).makeModule());
 
-import { createTableOrder, openTableSession, saveDineInSettings, saveTable } from "./tables";
+import { clearTableRequests, createTableOrder, loadTablesBoard, mergeTables, openTableSession, saveDineInSettings, saveTable } from "./tables";
 import { loadWaiterBoard } from "./waiter-board";
 
 let tenantId: string;
@@ -79,5 +79,30 @@ describe("quadro do garçom", () => {
     await openTableSession({ tenantId, tableId: t1, waiterId: carlos, openedBy: "WAITER" });
     const next = await loadWaiterBoard(tenantId, carlos, first!.signature);
     expect(next?.signature).not.toBe(first!.signature);
+  });
+
+  it("mesas juntas aparecem como UM cartão (o da principal) e o chamado de qualquer uma vai para ele", async () => {
+    const { db } = await getTestDb();
+    const t1 = await table("1");
+    const t2 = await table("2");
+    const t3 = await table("3");
+    const opened = await openTableSession({ tenantId, tableId: t1, waiterId: carlos, openedBy: "WAITER" });
+    if (!opened.ok) throw new Error(opened.error);
+    expect(await mergeTables(tenantId, opened.sessionId, [t2])).toMatchObject({ ok: true });
+
+    const board = await loadWaiterBoard(tenantId, carlos);
+    expect(board?.tables.map((t) => t.label).sort()).toEqual(["1", "3"]); // a 2 sumiu da lista: está junta à 1
+    expect(board?.tables.find((t) => t.label === "1")?.mergedWith).toEqual([{ id: t2, label: "2" }]);
+    expect(board?.tables.find((t) => t.id === t3)?.mergedWith).toEqual([]);
+
+    // O cliente da mesa 2 (extra) chama o garçom: o cartão da principal mostra o chamado.
+    await db.update(diningTables).set({ callWaiterAt: new Date() }).where(eq(diningTables.id, t2));
+    expect((await loadTablesBoard(tenantId)).find((t) => t.id === t1)?.callWaiterAt).not.toBeNull();
+
+    // "Atendi" na principal limpa o grupo todo.
+    await clearTableRequests(tenantId, t1);
+    const [extra] = await db.select().from(diningTables).where(eq(diningTables.id, t2));
+    expect(extra.callWaiterAt).toBeNull();
+    expect((await loadTablesBoard(tenantId)).find((t) => t.id === t1)?.callWaiterAt).toBeNull();
   });
 });
