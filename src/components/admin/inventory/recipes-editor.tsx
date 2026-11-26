@@ -14,7 +14,8 @@ import { findRecipeCycle } from "@/core/inventory/recipe-graph";
 import { BASE_UNIT_LABELS, formatCostPerUnit, type BaseUnit } from "@/core/inventory/units";
 import { cn, formatCents } from "@/lib/utils";
 
-const selectCls = "h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500";
+import { SearchableSelect, type SearchableOption } from "./searchable-select";
+
 const inputCls = "h-10 border-slate-300 bg-white text-slate-900";
 
 type Target = {
@@ -258,24 +259,23 @@ export function RecipesEditor({
                 const compHasRecipe = comp ? (draftBook?.products.get(comp.id)?.length ?? 0) > 0 : false;
                 return (
                   <li key={index} className="grid grid-cols-[1fr_6.5rem_5.5rem_auto] items-center gap-2">
-                    <select className={selectCls} value={l.ref} onChange={(e) => setLine(index, { ref: e.target.value, wasteFactor: e.target.value.startsWith("p:") ? "1,00" : l.wasteFactor })} aria-label="Insumo ou produto">
-                      <option value="">Escolha o insumo ou produto…</option>
-                      <optgroup label="Insumos">
-                        {ingredients.filter((i) => `i:${i.id}` === l.ref || !usedRefs.has(`i:${i.id}`)).map((i) => (
-                          <option key={i.id} value={`i:${i.id}`}>{i.name}</option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Produtos (usa a ficha dele)">
-                        {componentOptions.filter((p) => `p:${p.id}` === l.ref || !usedRefs.has(`p:${p.id}`)).map((p) => {
-                          const has = (savedBook.prods.get(p.id)?.length ?? 0) > 0;
-                          return (
-                            <option key={p.id} value={`p:${p.id}`} disabled={!has && `p:${p.id}` !== l.ref}>
-                              {p.name}{has ? "" : " — sem ficha ainda"}
-                            </option>
-                          );
-                        })}
-                      </optgroup>
-                    </select>
+                    <SearchableSelect
+                      value={l.ref}
+                      ariaLabel="Insumo ou produto"
+                      placeholder="Escolha o insumo ou produto…"
+                      onChange={(ref) => setLine(index, { ref, wasteFactor: ref.startsWith("p:") ? "1,00" : l.wasteFactor })}
+                      options={[
+                        ...ingredients
+                          .filter((i) => `i:${i.id}` === l.ref || !usedRefs.has(`i:${i.id}`))
+                          .map((i): SearchableOption => ({ value: `i:${i.id}`, label: i.name, group: "Insumos" })),
+                        ...componentOptions
+                          .filter((p) => `p:${p.id}` === l.ref || !usedRefs.has(`p:${p.id}`))
+                          .map((p): SearchableOption => {
+                            const has = (savedBook.prods.get(p.id)?.length ?? 0) > 0;
+                            return { value: `p:${p.id}`, label: p.name, group: "Produtos (usa a ficha dele)", disabled: !has && `p:${p.id}` !== l.ref, hint: has ? undefined : "sem ficha ainda" };
+                          }),
+                      ]}
+                    />
                     <div className="relative">
                       <Input className={cn(inputCls, "pr-9")} inputMode="numeric" value={l.netQty} onChange={(e) => setLine(index, { netQty: e.target.value })} aria-label="Quantidade" placeholder="0" />
                       <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-slate-400">{isProduct ? "un" : ing ? BASE_UNIT_LABELS[ing.baseUnit] : ""}</span>
