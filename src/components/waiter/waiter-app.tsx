@@ -195,7 +195,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
 
   return (
     <div onPointerDown={unlockAudio} className="mx-auto min-h-dvh max-w-2xl pb-[calc(env(safe-area-inset-bottom)+6rem)]">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/10 bg-[#060E1F]/95 px-4 pb-3 pt-[calc(max(env(safe-area-inset-top),2rem)+1.75rem)] backdrop-blur">
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/10 bg-[#060E1F]/95 px-4 pb-3 pt-[calc(max(env(safe-area-inset-top),2rem)+2rem)] backdrop-blur">
         <div className="min-w-0">
           <p className="truncate text-base font-extrabold">Olá, {name.split(" ")[0]}</p>
           <p className="text-xs text-white/60">
