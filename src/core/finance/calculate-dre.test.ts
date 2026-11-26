@@ -213,3 +213,18 @@ describe("deltaPct", () => {
     expect(deltaPct(-50, -100)).toBe(50);
   });
 });
+
+describe("contas transitórias (taxa de serviço a repassar) ficam fora da DRE", () => {
+  it("entrada 7.01 e saída 7.02 não mexem em receita, custo nem resultado", () => {
+    const base = calculateDre({ month: MONTH, basis: "COMPETENCE", accounts, entries });
+    const withFee = calculateDre({
+      month: MONTH,
+      basis: "COMPETENCE",
+      accounts,
+      entries: [...entries, e("7.01", 20_000, "2026-05-08"), e("7.02", 8_000, "2026-05-09")],
+    });
+    expect(withFee.lines).toEqual(base.lines);
+    expect(withFee.groups.map((g) => g.group)).not.toContain("PASS_THROUGH");
+    expect(withFee.lines.grossRevenueCents).toBe(base.lines.grossRevenueCents);
+  });
+});

@@ -3,11 +3,16 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, like, lt, ne, or, sql } fr
 import {
   DEFAULT_CHART_OF_ACCOUNTS,
   SYSTEM_CODES,
+  type EntrySourceType,
   type EntryStatus,
 } from "@/core/finance/chart-of-accounts";
 import {
   buildCourierPayoutEntry,
+  buildOrderEntries,
+  buildServiceFeeEntries,
+  buildServiceFeePayoutEntry,
   buildWaiterPayoutEntry,
+  entryKey,
   planOrderSync,
   resolveFinanceSettings,
   storeDate,
@@ -21,8 +26,11 @@ import {
   chartOfAccounts,
   financeSettings,
   financialEntries,
+  diningTables,
+  orderItems,
   orders,
   payments,
+  tableSessions,
 } from "@/infra/db/schema";
 
 import { lastDayOfMonth as lastDay } from "@/core/finance/closing";
@@ -253,6 +261,66 @@ export async function syncOrderLedger(orderId: string): Promise<void> {
   }
 }
 
+/**
+ * O pedido mudou depois de entrar no razão (item cancelado ou transferido): alinha os valores dos lançamentos que ele já
+ * tem com o que ele vale agora (receita, taxa estimada e provisão de imposto). Pedido ainda sem lançamento não precisa:
+ * a primeira sincronização já lê os valores atuais. Lançamento que deixou de existir (valor zero) é cancelado.
+ * Quem chama confere antes se o período está aberto. Nunca lança erro.
+ */
+export async function rematerializeOrderLedger(orderId: string): Promise<void> {
+  try {
+    const [row] = await db.select(orderColumns).from(orders).where(eq(orders.id, orderId)).limit(1);
+    if (!row) return;
+    const tenantId = row.tenantId;
+    // Pedido cancelado por inteiro segue o fluxo normal de estorno. Só o que foi cancelado por ficar SEM itens (todos os
+    // itens retirados) não teve venda: os lançamentos dele deixam de valer.
+    const emptied = row.status === "CANCELED" && (await db.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, orderId)).limit(1)).length === 0;
+    if (row.status === "CANCELED" && !emptied) return;
+
+    const existing = await db
+      .select({ id: financialEntries.id, sourceType: financialEntries.sourceType, sourceId: financialEntries.sourceId, amountCents: financialEntries.amountCents, competenceDate: financialEntries.competenceDate, settlementDate: financialEntries.settlementDate })
+      .from(financialEntries)
+      .where(
+        and(
+          eq(financialEntries.tenantId, tenantId),
+          inArray(financialEntries.sourceType, ["ORDER", "PAYMENT_FEE"]),
+          ne(financialEntries.status, "CANCELLED"),
+          sql`split_part(${financialEntries.sourceId}, ':', 1) = ${orderId}`,
+        ),
+      );
+    if (existing.length === 0) return;
+
+    const [settings, paid, realFees, taxProvisions] = await Promise.all([
+      loadFinanceSettings(tenantId),
+      paidAtByOrder([orderId]),
+      realFeeByOrder([orderId]),
+      planTaxProvisions(tenantId, [row]),
+    ]);
+    const planned = emptied
+      ? []
+      : buildOrderEntries(
+      { ...row, paidAt: paid.get(orderId) ?? null, taxProvisionCents: taxProvisions.get(orderId), paymentFeeCents: realFees.get(orderId) },
+      settings,
+      storeDate(new Date()),
+    );
+    const byKey = new Map(planned.map((p) => [entryKey(p), p]));
+
+    const months = new Set<string>();
+    for (const e of existing) {
+      const want = byKey.get(entryKey(e as { sourceType: EntrySourceType; sourceId: string }));
+      if (want && want.amountCents === e.amountCents) continue;
+      await db
+        .update(financialEntries)
+        .set(want ? { amountCents: want.amountCents, description: want.description } : { status: "CANCELLED" as EntryStatus })
+        .where(eq(financialEntries.id, e.id));
+      for (const m of monthsAffected(e)) months.add(m);
+    }
+    await invalidateDreCache(tenantId, [...months]);
+  } catch (error) {
+    console.error("[finance] falha ao ajustar o razão do pedido editado:", error instanceof Error ? error.message : "erro");
+  }
+}
+
 /** Primeiro instante do mês em Brasília e do mês seguinte. */
 export function monthRange(month: string): { from: Date; to: Date } {
   const [y, m] = month.split("-").map(Number);
@@ -283,6 +351,24 @@ export async function reconcileMonth(tenantId: string, month: string): Promise<n
   const [lock] = await db.select({ closedUntil: financeSettings.accountingClosedUntil }).from(financeSettings).where(eq(financeSettings.tenantId, tenantId)).limit(1);
   const monthLocked = !!lock?.closedUntil && lastDay(month) <= lock.closedUntil;
   const inserted = monthLocked ? 0 : await syncOrders(tenantId, pending);
+  // Taxa de serviço (conta transitória) de contas de mesa fechadas no mês que escaparam do gancho do fechamento.
+  if (!monthLocked) {
+    const closed = await db
+      .select({ id: tableSessions.id })
+      .from(tableSessions)
+      .where(
+        and(
+          eq(tableSessions.tenantId, tenantId),
+          eq(tableSessions.status, "CLOSED"),
+          eq(tableSessions.serviceFeeApplied, true),
+          sql`${tableSessions.serviceFeeCents} > 0`,
+          gte(tableSessions.closedAt, from),
+          lt(tableSessions.closedAt, to),
+        ),
+      )
+      .limit(300);
+    for (const c of closed) await recordServiceFee(tenantId, c.id);
+  }
 
   const today = storeDate(new Date());
   const promoted = await db
@@ -327,6 +413,67 @@ export async function recordCourierPayouts(tenantId: string, orderIds: readonly 
     await insertPlannedEntries(tenantId, planned, await loadAccounts(tenantId));
   } catch (error) {
     console.error("[finance] falha ao lançar repasse de entregador:", error instanceof Error ? error.message : "erro");
+  }
+}
+
+/**
+ * Taxa de serviço de uma conta de mesa FECHADA, na conta transitória 7.01 (fora da DRE), um lançamento por meio de
+ * pagamento. Faz o valor total pago pelo cliente (consumo + taxa) fechar com o extrato bancário sem inflar a receita.
+ * Idempotente por conta+meio; nunca lança erro.
+ */
+export async function recordServiceFee(tenantId: string, sessionId: string): Promise<void> {
+  try {
+    const [row] = await db
+      .select({
+        status: tableSessions.status,
+        closedAt: tableSessions.closedAt,
+        feeCents: tableSessions.serviceFeeCents,
+        feeApplied: tableSessions.serviceFeeApplied,
+        totalCents: tableSessions.totalCents,
+        payments: tableSessions.payments,
+        label: diningTables.label,
+      })
+      .from(tableSessions)
+      .innerJoin(diningTables, eq(diningTables.id, tableSessions.tableId))
+      .where(and(eq(tableSessions.id, sessionId), eq(tableSessions.tenantId, tenantId)))
+      .limit(1);
+    if (!row || row.status !== "CLOSED" || !row.closedAt || !row.feeApplied || !((row.feeCents ?? 0) > 0)) return;
+
+    // Planos criados antes do salão não têm as contas 7.0x: o seed só acrescenta o que falta.
+    await seedDefaultChartOfAccounts(tenantId);
+    const planned = buildServiceFeeEntries({
+      sessionId,
+      tableLabel: row.label,
+      closedOn: storeDate(row.closedAt),
+      today: storeDate(new Date()),
+      feeCents: row.feeCents ?? 0,
+      totalCents: row.totalCents ?? 0,
+      payments: (row.payments ?? []).map((p) => ({ method: p.method, amountCents: p.amountCents })),
+    });
+    await insertPlannedEntries(tenantId, planned, await loadAccounts(tenantId));
+  } catch (error) {
+    console.error("[finance] falha ao lançar a taxa de serviço:", error instanceof Error ? error.message : "erro");
+  }
+}
+
+/** Repasse da taxa de serviço aos garçons no acerto (7.02, zera a transitória). Idempotente por acerto; nunca lança erro. */
+export async function recordServiceFeePayout(
+  tenantId: string,
+  input: { waiterId: string; waiterName: string; amountCents: number; settledAt: Date },
+): Promise<void> {
+  if (!(input.amountCents > 0)) return;
+  try {
+    await seedDefaultChartOfAccounts(tenantId);
+    const entry = buildServiceFeePayoutEntry({
+      waiterId: input.waiterId,
+      waiterName: input.waiterName,
+      amountCents: input.amountCents,
+      settledAtIso: input.settledAt.toISOString(),
+      settlementDate: storeDate(input.settledAt),
+    });
+    await insertPlannedEntries(tenantId, entry ? [entry] : [], await loadAccounts(tenantId));
+  } catch (error) {
+    console.error("[finance] falha ao lançar o repasse da taxa de serviço:", error instanceof Error ? error.message : "erro");
   }
 }
 

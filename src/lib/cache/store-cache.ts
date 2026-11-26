@@ -2,10 +2,11 @@ import { eq } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 
 import type { CatalogDeliveryZone } from "@/core/schemas/product";
+import { resolveDineInSettings } from "@/core/store/dine-in-settings";
 import type { OpeningHours } from "@/core/store/opening-hours";
 import { db } from "@/infra/db";
 import { loadCatalog, loadDeliveryZones, type CatalogCategoryWithStatus } from "@/infra/db/queries";
-import { tenants } from "@/infra/db/schema";
+import { storeSettings, tenants } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 
 import type { OperatingSchedule } from "@/lib/cron/operating-window";
@@ -90,6 +91,22 @@ export function getCachedOperatingSchedule(tenantId: string): Promise<OperatingS
     },
     ["operating-schedule", tenantId],
     { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.operatingSchedule },
+  )();
+}
+
+/**
+ * O salão está ligado? (`dine_in_settings.enabled`). Lido do cache (R2 via OpenNext): o polling do app do garçom
+ * consulta isto ANTES de qualquer leitura do Neon, então loja sem salão nunca acorda o banco por causa dele.
+ * Mudou em Config → Salão & Mesas? A ação invalida a tag `store-config`.
+ */
+export function getCachedDineInEnabled(tenantId: string): Promise<boolean> {
+  return unstable_cache(
+    async (): Promise<boolean> => {
+      const [row] = await db.select({ raw: storeSettings.dineInSettings }).from(storeSettings).where(eq(storeSettings.tenantId, tenantId)).limit(1);
+      return resolveDineInSettings(row?.raw).enabled;
+    },
+    ["dine-in-enabled", tenantId],
+    { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.storeConfig },
   )();
 }
 

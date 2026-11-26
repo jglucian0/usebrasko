@@ -118,8 +118,8 @@ async function loadRecipeBook(tenantId: string, productIds: string[], addonIds: 
   return { products, addons };
 }
 
-/** Baixa o estoque pelas fichas técnicas dos itens (e adicionais) do pedido. Idempotente por pedido+insumo. */
-async function consumeOrderRecipeStock(tenantId: string, orderId: string): Promise<void> {
+/** O que o pedido consome HOJE pelas fichas técnicas dos itens que ele tem agora (sem baixar nada). */
+async function currentConsumptionLines(tenantId: string, orderId: string) {
   const items = await db
     .select({ productId: orderItems.productId, quantity: orderItems.quantity, addons: orderItems.addonsSnapshot })
     .from(orderItems)
@@ -133,7 +133,7 @@ async function consumeOrderRecipeStock(tenantId: string, orderId: string): Promi
   const productIds = [...new Set(input.flatMap((i) => (i.productId ? [i.productId] : [])))];
   const addonIds = [...new Set(input.flatMap((i) => i.addons.flatMap((a) => (a.addonId ? [a.addonId] : []))))];
   const book = await loadRecipeBook(tenantId, productIds, addonIds);
-  if (book.products.size === 0 && book.addons.size === 0) return;
+  if (book.products.size === 0 && book.addons.size === 0) return [];
 
   const used = [...new Set([...book.products.values(), ...book.addons.values()].flatMap((lines) => lines.flatMap((l) => ("ingredientId" in l ? [l.ingredientId] : []))))];
   const costRows = await db
@@ -142,7 +142,12 @@ async function consumeOrderRecipeStock(tenantId: string, orderId: string): Promi
     .where(and(eq(ingredients.tenantId, tenantId), inArray(ingredients.id, used)));
   const costs = new Map(costRows.map((r) => [r.id, r.avg]));
 
-  const { lines } = computeOrderConsumption(input, book, costs);
+  return computeOrderConsumption(input, book, costs).lines;
+}
+
+/** Baixa o estoque pelas fichas técnicas dos itens (e adicionais) do pedido. Idempotente por pedido+insumo. */
+async function consumeOrderRecipeStock(tenantId: string, orderId: string): Promise<void> {
+  const lines = await currentConsumptionLines(tenantId, orderId);
   await applyMovements(
     tenantId,
     lines.map((l) => ({
@@ -157,21 +162,95 @@ async function consumeOrderRecipeStock(tenantId: string, orderId: string): Promi
   );
 }
 
-/** Cancelamento: devolve ao estoque exatamente o que o pedido tinha baixado (se tinha). */
-async function restoreOrderRecipeStock(tenantId: string, orderId: string): Promise<void> {
-  const out = await db
+/** Movimentos do pedido: a baixa original (`ORDER`) e os ajustes de edição de itens (`ORDER_ADJUST`, `<pedido>:<evento>`). */
+async function orderMovements(tenantId: string, orderId: string) {
+  return db
     .select({
       ingredientId: stockMovements.ingredientId,
+      type: stockMovements.type,
+      sourceType: stockMovements.sourceType,
       qtyBaseUnit: stockMovements.qtyBaseUnit,
       unitCostMicro: stockMovements.unitCostMicro,
       totalCostCents: stockMovements.totalCostCents,
     })
     .from(stockMovements)
-    .where(and(eq(stockMovements.tenantId, tenantId), eq(stockMovements.sourceType, "ORDER"), eq(stockMovements.sourceId, orderId)));
-  await applyMovements(
-    tenantId,
-    buildCancelReversal(out).map((r) => ({ ...r, type: "ORDER_CANCEL_IN" as const, sourceType: "ORDER_CANCEL", sourceId: orderId })),
-  );
+    .where(
+      and(
+        eq(stockMovements.tenantId, tenantId),
+        or(
+          and(eq(stockMovements.sourceType, "ORDER"), eq(stockMovements.sourceId, orderId)),
+          and(eq(stockMovements.sourceType, "ORDER_ADJUST"), sql`${stockMovements.sourceId} like ${orderId + ":%"}`),
+        ),
+      ),
+    );
+}
+
+/** Cancelamento: devolve ao estoque exatamente o que o pedido ainda tem baixado (baixa original menos os ajustes). */
+async function restoreOrderRecipeStock(tenantId: string, orderId: string): Promise<void> {
+  const rows = await orderMovements(tenantId, orderId);
+  const net = new Map<string, { qty: number; cost: number; unitCostMicro: number }>();
+  for (const r of rows) {
+    const cur = net.get(r.ingredientId) ?? { qty: 0, cost: 0, unitCostMicro: r.unitCostMicro };
+    cur.qty += r.qtyBaseUnit; // saída negativa, devolução positiva
+    cur.cost += r.type === "ORDER_OUT" ? r.totalCostCents : -r.totalCostCents;
+    net.set(r.ingredientId, cur);
+  }
+  const reversal = [...net.entries()]
+    .filter(([, v]) => v.qty < 0)
+    .map(([ingredientId, v]) => ({
+      ingredientId,
+      type: "ORDER_CANCEL_IN" as const,
+      qtyBaseUnit: -v.qty,
+      unitCostMicro: v.unitCostMicro,
+      totalCostCents: Math.max(0, v.cost),
+      sourceType: "ORDER_CANCEL",
+      sourceId: orderId,
+    }));
+  await applyMovements(tenantId, reversal);
+}
+
+/**
+ * O pedido mudou depois de baixar o estoque (item cancelado ou transferido): acerta a diferença entre o que ele consome
+ * agora e o que já foi baixado, com movimentos de ajuste (`ORDER_ADJUST`, um por evento). Pedido que ainda não baixou
+ * nada não precisa de ajuste: a primeira baixa já lê os itens atuais. Nunca lança erro.
+ */
+export async function rematerializeOrderStock(orderId: string): Promise<void> {
+  try {
+    const [order] = await db.select({ tenantId: orders.tenantId, status: orders.status }).from(orders).where(eq(orders.id, orderId)).limit(1);
+    if (!order || order.status === "CANCELED") return;
+    const rows = await orderMovements(order.tenantId, orderId);
+    if (!rows.some((r) => r.sourceType === "ORDER")) return;
+
+    const consumed = new Map<string, { qty: number; unitCostMicro: number }>();
+    for (const r of rows) {
+      const cur = consumed.get(r.ingredientId) ?? { qty: 0, unitCostMicro: r.unitCostMicro };
+      cur.qty += -r.qtyBaseUnit;
+      consumed.set(r.ingredientId, cur);
+    }
+    const desired = new Map((await currentConsumptionLines(order.tenantId, orderId)).map((l) => [l.ingredientId, l]));
+
+    const eventId = crypto.randomUUID();
+    const movements: NewMovement[] = [];
+    for (const ingredientId of new Set([...consumed.keys(), ...desired.keys()])) {
+      const have = consumed.get(ingredientId)?.qty ?? 0;
+      const want = desired.get(ingredientId)?.qty ?? 0;
+      const delta = want - have;
+      if (delta === 0) continue;
+      const unitCostMicro = delta > 0 ? (desired.get(ingredientId)?.unitCostMicro ?? 0) : (consumed.get(ingredientId)?.unitCostMicro ?? 0);
+      movements.push({
+        ingredientId,
+        type: delta > 0 ? "ORDER_OUT" : "ORDER_CANCEL_IN",
+        qtyBaseUnit: -delta, // consumir mais = saída (negativo); consumir menos = devolução (positivo)
+        unitCostMicro,
+        totalCostCents: costCents(Math.abs(delta), unitCostMicro),
+        sourceType: "ORDER_ADJUST",
+        sourceId: `${orderId}:${eventId}`,
+      });
+    }
+    await applyMovements(order.tenantId, movements);
+  } catch (error) {
+    console.error("[inventory] falha ao ajustar o estoque do pedido editado:", error instanceof Error ? error.message : "erro");
+  }
 }
 
 /**

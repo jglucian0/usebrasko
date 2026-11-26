@@ -331,3 +331,93 @@ export function buildWaiterPayoutEntry(input: {
     sourceId: `${input.waiterId}:${input.settledAtIso}`,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Taxa de serviço (conta transitória, fora da DRE)                    */
+/* ------------------------------------------------------------------ */
+
+type SessionPayment = { method: OrderPaymentMethod; amountCents: number };
+
+/** Pagamentos já sem o troco: só dinheiro dá troco, então ele sai da parcela em dinheiro. */
+function netPayments(payments: readonly SessionPayment[], totalCents: number): SessionPayment[] {
+  const merged = new Map<OrderPaymentMethod, number>();
+  for (const p of payments) if (p.amountCents > 0) merged.set(p.method, (merged.get(p.method) ?? 0) + p.amountCents);
+  const paid = [...merged.values()].reduce((a, b) => a + b, 0);
+  const change = Math.max(0, paid - totalCents);
+  if (change > 0 && merged.has("CASH")) merged.set("CASH", Math.max(0, (merged.get("CASH") ?? 0) - change));
+  return [...merged.entries()].filter(([, amount]) => amount > 0).map(([method, amountCents]) => ({ method, amountCents }));
+}
+
+/**
+ * A taxa de serviço cobrada na mesa entra no banco junto com a venda, mas NÃO é receita: é dinheiro dos garçons que passa
+ * pela loja. Vira lançamento em 7.01 (conta transitória, fora da DRE), um por meio de pagamento, na data de caixa de cada
+ * meio (Pix D0, débito D+1, crédito D+30), para a conciliação do extrato OFX fechar com o valor TOTAL pago pelo cliente.
+ * A taxa é dividida entre os meios na proporção do que cada um pagou (o resto de centavos vai para o maior), sem perder centavo.
+ */
+export function buildServiceFeeEntries(input: {
+  sessionId: string;
+  tableLabel: string;
+  /** Dia do fechamento da conta (`YYYY-MM-DD`). */
+  closedOn: string;
+  today: string;
+  feeCents: number;
+  /** Total da conta (consumo + taxa) para descontar o troco. */
+  totalCents: number;
+  payments: readonly SessionPayment[];
+}): PlannedEntry[] {
+  if (!(input.feeCents > 0)) return [];
+  const paid = netPayments(input.payments, input.totalCents);
+  const total = paid.reduce((s, p) => s + p.amountCents, 0);
+  if (total <= 0) return [];
+
+  const shares = paid.map((p) => ({ ...p, fee: Math.floor((input.feeCents * p.amountCents) / total) }));
+  let left = input.feeCents - shares.reduce((s, x) => s + x.fee, 0);
+  [...shares]
+    .sort((a, b) => b.amountCents - a.amountCents)
+    .forEach((x) => {
+      if (left > 0) {
+        x.fee += 1;
+        left -= 1;
+      }
+    });
+
+  return shares
+    .filter((x) => x.fee > 0)
+    .map((x) => {
+      const method = FINANCE_METHOD[x.method];
+      const settlementDate = settlementDateFor(method, input.closedOn);
+      return {
+        accountCode: SYSTEM_CODES.SERVICE_FEE_IN,
+        description: `Mesa ${input.tableLabel} — taxa de serviço a repassar aos garçons`,
+        amountCents: x.fee,
+        competenceDate: input.closedOn,
+        settlementDate,
+        status: settlementDate <= input.today ? ("SETTLED" as const) : ("PENDING" as const),
+        paymentMethod: method,
+        sourceType: "SERVICE_FEE" as const,
+        sourceId: `${input.sessionId}:${x.method}`,
+      };
+    });
+}
+
+/** Repasse da taxa de serviço aos garçons no acerto: a saída 7.02 que zera a conta transitória. Um lançamento por acerto. */
+export function buildServiceFeePayoutEntry(input: {
+  waiterId: string;
+  waiterName: string;
+  amountCents: number;
+  settledAtIso: string;
+  settlementDate: string;
+}): PlannedEntry | null {
+  if (!(input.amountCents > 0)) return null;
+  return {
+    accountCode: SYSTEM_CODES.SERVICE_FEE_OUT,
+    description: `Repasse da taxa de serviço — ${input.waiterName}`,
+    amountCents: input.amountCents,
+    competenceDate: input.settlementDate,
+    settlementDate: input.settlementDate,
+    status: "SETTLED",
+    paymentMethod: "CASH",
+    sourceType: "SERVICE_FEE_PAYOUT",
+    sourceId: `${input.waiterId}:${input.settledAtIso}`,
+  };
+}

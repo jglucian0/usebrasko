@@ -7,6 +7,7 @@ import { z } from "zod";
 import { dineInSettingsSchema, type DineInSettings } from "@/core/store/dine-in-settings";
 import {
   assignWaiterSchema,
+  cancelItemSchema,
   closeSessionSchema,
   mergeTablesSchema,
   moveSessionSchema,
@@ -18,6 +19,7 @@ import {
   tableActiveSchema,
   tableIdSchema,
   tableInputSchema,
+  transferItemsSchema,
   unmergeTableSchema,
 } from "@/core/schemas/tables";
 import { getActiveAdminSession } from "@/infra/auth/active-session";
@@ -25,7 +27,11 @@ import type { AdminSession } from "@/infra/auth/session";
 import { db } from "@/infra/db";
 import { loadCatalog } from "@/infra/db/queries";
 import { waiters } from "@/infra/db/schema";
-import { syncOrderBooks } from "@/infra/finance/order-books";
+import { recordServiceFee } from "@/infra/finance/ledger";
+import { resyncOrderBooksAfterEdit, syncOrderBooks } from "@/infra/finance/order-books";
+import { cancelOrderItem, transferItems } from "@/infra/tables/items";
+import { enqueuePreBill, loadPreBillData } from "@/infra/printing/prebill";
+import type { PreBillData } from "@/lib/escpos-prebill";
 import {
   assignSessionWaiter,
   clearTableRequests,
@@ -48,6 +54,7 @@ import {
 } from "@/infra/tables/tables";
 import { notifyReservation } from "@/infra/whatsapp/reservation-notify";
 import { closeReservation, createReservation, loadUpcomingReservations, seatReservation, type ReservationRow } from "@/infra/tables/reservations";
+import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
 import { sendOrderToSaipos } from "@/lib/saipos";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
@@ -181,8 +188,12 @@ export async function closeSession(
 
     // Razão e estoque (idempotentes): o meio de pagamento real já está gravado nos pedidos.
     const ids = r.orderIds;
+    const { tenantId } = session;
+    const closedSessionId = parsed.data.sessionId;
     after(async () => {
       await Promise.allSettled(ids.map((id) => syncOrderBooks(id)));
+      // A taxa de serviço (não é receita) vai para a conta transitória 7.01, para a conciliação do extrato fechar.
+      await recordServiceFee(tenantId, closedSessionId);
     });
     return success({ totalCents: r.bill.totalCents, serviceFeeCents: r.bill.serviceFeeCents, changeCents: r.changeCents });
   });
@@ -262,6 +273,8 @@ export async function saveDineInSettingsAction(input: unknown): Promise<ActionRe
     const parsed = dineInSettingsSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
     await saveDineInSettings(session.tenantId, parsed.data);
+    // O polling do app do garçom lê o flag `enabled` do cache: invalida para valer na hora.
+    revalidateStoreCache(CACHE_TAGS.storeConfig);
     return success(null);
   });
 }
@@ -323,5 +336,54 @@ export async function unmergeTableAction(input: unknown): Promise<ActionResult> 
     if (!parsed.success) return fromZod(parsed.error);
     const ok = await unmergeTable(session.tenantId, parsed.data.sessionId, parsed.data.tableId);
     return ok ? success(null) : failure("Esta mesa não está junta a essa conta.");
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Itens da conta: cancelar com motivo e transferir                     */
+/* ------------------------------------------------------------------ */
+
+/** Cancela um item (inclusive já enviado à cozinha). Motivo obrigatório; fica registrado quem cancelou e quando. */
+export async function cancelItemAction(input: unknown): Promise<ActionResult<{ orderCanceled: boolean }>> {
+  return guard(async (session) => {
+    const parsed = cancelItemSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const r = await cancelOrderItem({ tenantId: session.tenantId, itemId: parsed.data.itemId, reason: parsed.data.reason, actorName: session.name });
+    if (!r.ok) return failure(r.error);
+    const orderId = r.orderId;
+    after(() => resyncOrderBooksAfterEdit(orderId));
+    return success({ orderCanceled: r.orderCanceled });
+  });
+}
+
+/** Passa itens para outra mesa com conta aberta; as duas contas são recalculadas. */
+export async function transferItemsAction(input: unknown): Promise<ActionResult<{ moved: number }>> {
+  return guard(async (session) => {
+    const parsed = transferItemsSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const r = await transferItems({ tenantId: session.tenantId, itemIds: parsed.data.itemIds, toSessionId: parsed.data.toSessionId, actorName: session.name });
+    if (!r.ok) return failure(r.error);
+    const { sourceOrderIds, newOrderIds } = r;
+    after(async () => {
+      for (const id of sourceOrderIds) await resyncOrderBooksAfterEdit(id);
+      for (const id of newOrderIds) await syncOrderBooks(id);
+    });
+    return success({ moved: parsed.data.itemIds.length });
+  });
+}
+
+/**
+ * "Imprimir conferência": manda a pré-conta para a impressora do caixa (agente). Sem agente conectado devolve os dados
+ * para o painel imprimir pelo navegador (`printed: false`).
+ */
+export async function printPreBillAction(input: unknown): Promise<ActionResult<{ printed: boolean; data: PreBillData | null }>> {
+  return guard<{ printed: boolean; data: PreBillData | null }>(async (session) => {
+    const parsed = sessionIdSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const r = await enqueuePreBill(session.tenantId, parsed.data.sessionId);
+    if (r.ok) return success({ printed: true, data: null });
+    if (r.reason === "NOT_FOUND") return failure("Conta não encontrada ou já fechada.");
+    const data = await loadPreBillData(session.tenantId, parsed.data.sessionId);
+    return data ? success({ printed: false, data }) : failure("Conta não encontrada ou já fechada.");
   });
 }

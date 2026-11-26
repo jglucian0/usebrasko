@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, gte, inArray, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, max, or, sql } from "drizzle-orm";
 
 import { calculateCart } from "@/core/cart/calculate-cart";
 import type { CartItemInput } from "@/core/schemas/cart";
 import { resolveDineInSettings, type DineInSettings } from "@/core/store/dine-in-settings";
+import type { SessionHistoryEntry } from "@/core/tables/item-ops";
 import { calculateBill, checkPayments, type Bill, type BillPayment } from "@/core/tables/bill";
 import { compareTableLabels, SALON_CUSTOMER_NAME, SALON_CUSTOMER_PHONE, tableNote } from "@/core/tables/salon-customer";
 import { deriveTableState, RESERVATION_GRACE_MS, type TableState } from "@/core/tables/table-status";
@@ -15,6 +16,7 @@ import {
   orderItems,
   orders,
   storeSettings,
+  tableItemEvents,
   tableReservations,
   tableSessionLinks,
   tableSessions,
@@ -479,6 +481,7 @@ export async function createTableOrder(input: TableOrderInput): Promise<TableOrd
 }
 
 export type SessionOrderLine = {
+  id: string;
   name: string;
   quantity: number;
   totalCents: number;
@@ -507,6 +510,8 @@ export type SessionDetail = {
   serviceFeePct: number;
   orders: SessionOrder[];
   bill: Bill;
+  /** Cancelamentos (com motivo) e transferências de itens, em ordem. */
+  history: SessionHistoryEntry[];
 };
 
 /** Conta da mesa com todos os pedidos e itens (para o painel e o app do garçom). */
@@ -548,6 +553,7 @@ export async function loadSessionDetail(tenantId: string, sessionId: string): Pr
   const items = ids.length
     ? await db
         .select({
+          id: orderItems.id,
           orderId: orderItems.orderId,
           name: orderItems.productNameSnapshot,
           quantity: orderItems.quantity,
@@ -569,11 +575,30 @@ export async function loadSessionDetail(tenantId: string, sessionId: string): Pr
     lines: items
       .filter((i) => i.orderId === o.id)
       .map((i) => ({
+        id: i.id,
         name: i.name,
         quantity: i.quantity,
         totalCents: i.totalCents,
         addons: (i.addons ?? []).map((a) => (a.quantity > 1 ? `${a.quantity}x ${a.name}` : a.name)),
       })),
+  }));
+
+  const historyRows = await db
+    .select()
+    .from(tableItemEvents)
+    .where(and(eq(tableItemEvents.tenantId, tenantId), or(eq(tableItemEvents.sessionId, sessionId), eq(tableItemEvents.targetSessionId, sessionId))))
+    .orderBy(asc(tableItemEvents.createdAt));
+  const history: SessionHistoryEntry[] = historyRows.map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    itemName: r.itemName,
+    quantity: r.quantity,
+    amountCents: r.amountCents,
+    reason: r.reason,
+    fromLabel: r.fromLabel,
+    toLabel: r.toLabel,
+    actorName: r.actorName,
+    createdAt: r.createdAt.toISOString(),
   }));
 
   return {
@@ -587,6 +612,7 @@ export async function loadSessionDetail(tenantId: string, sessionId: string): Pr
     serviceFeePct: s.serviceFeePct,
     orders: sessionOrders,
     bill: calculateBill(orderRows, { serviceFeePct: s.serviceFeePct, applyServiceFee: s.serviceFeeApplied }),
+    history,
   };
 }
 
@@ -944,4 +970,36 @@ export async function takeSession(tenantId: string, sessionId: string, waiterId:
     .where(and(eq(tableSessions.id, sessionId), eq(tableSessions.tenantId, tenantId), eq(tableSessions.status, "OPEN"), sql`${tableSessions.waiterId} is null`))
     .returning({ id: tableSessions.id });
   return done.length > 0;
+}
+
+/**
+ * Pedido de conta (cliente pelo QR ou garçom). Mantém o horário do PRIMEIRO pedido e diz se este foi o primeiro do grupo
+ * de mesas (só ele dispara a impressão automática da conferência: cliques repetidos não imprimem de novo).
+ */
+export async function requestBillOnce(
+  tenantId: string,
+  tableId: string,
+): Promise<{ ok: false } | { ok: true; firstTime: boolean; sessionId: string }> {
+  const [own] = await db
+    .select({ id: tableSessions.id, tableId: tableSessions.tableId })
+    .from(tableSessions)
+    .where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.tableId, tableId), eq(tableSessions.status, "OPEN")))
+    .limit(1);
+  const link = own ? null : await linkedSessionForTable(tableId);
+  const sessionId = own?.id ?? link?.sessionId;
+  if (!sessionId) return { ok: false };
+
+  const [main] = await db.select({ tableId: tableSessions.tableId }).from(tableSessions).where(eq(tableSessions.id, sessionId)).limit(1);
+  const linked = await db.select({ tableId: tableSessionLinks.tableId }).from(tableSessionLinks).where(eq(tableSessionLinks.sessionId, sessionId));
+  const groupIds = [main?.tableId ?? tableId, ...linked.map((l) => l.tableId)];
+  const asked = await db
+    .select({ id: diningTables.id })
+    .from(diningTables)
+    .where(and(eq(diningTables.tenantId, tenantId), inArray(diningTables.id, groupIds), sql`${diningTables.billRequestedAt} is not null`));
+
+  await db
+    .update(diningTables)
+    .set({ billRequestedAt: new Date() })
+    .where(and(eq(diningTables.id, tableId), eq(diningTables.tenantId, tenantId), isNull(diningTables.billRequestedAt)));
+  return { ok: true, firstTime: asked.length === 0, sessionId };
 }

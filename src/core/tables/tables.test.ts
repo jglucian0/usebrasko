@@ -145,3 +145,14 @@ describe("conta dividida por itens", () => {
     ]);
   });
 });
+
+describe("impressão da pré-conta (autoPrintPreBill)", () => {
+  it("vem DESLIGADA por padrão (a maioria das lojas só tem a impressora da cozinha) e respeita o que o dono ligou", () => {
+    expect(DEFAULT_DINE_IN_SETTINGS.autoPrintPreBill).toBe(false);
+    expect(resolveDineInSettings(null).autoPrintPreBill).toBe(false);
+    expect(resolveDineInSettings({ autoPrintPreBill: true }).autoPrintPreBill).toBe(true);
+  });
+  it("valor inválido volta ao padrão desligado", () => {
+    expect(resolveDineInSettings({ autoPrintPreBill: "sim" }).autoPrintPreBill).toBe(false);
+  });
+});

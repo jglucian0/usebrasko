@@ -21,7 +21,8 @@ import { diningTables, orders, tableSessions, waiters } from "@/infra/db/schema"
 import { syncOrderBooks } from "@/infra/finance/order-books";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
 import { getTenantRef } from "@/infra/tenant/resolve";
-import { createTableOrder, loadDineInSettings, mergeTables, openTableSession, releaseTable, takeSession, unmergeTable } from "@/infra/tables/tables";
+import { createTableOrder, loadDineInSettings, mergeTables, openTableSession, releaseTable, requestBillOnce, takeSession, unmergeTable } from "@/infra/tables/tables";
+import { autoPrintPreBillIfEnabled } from "@/infra/printing/prebill";
 import { isStoreOpenNow } from "@/lib/cron/guard";
 import { sendOrderToSaipos } from "@/lib/saipos";
 
@@ -176,21 +177,20 @@ export async function waiterAttendTable(input: unknown): Promise<ActionResult> {
   });
 }
 
-/** O garçom avisa o caixa de que a mesa quer fechar (a conta é fechada no painel). */
+/**
+ * O garçom avisa o caixa de que a mesa quer fechar (a conta é fechada no painel). O horário do primeiro pedido é mantido
+ * e, se o dono ligou a impressão automática, só o primeiro pedido imprime a conferência.
+ */
 export async function waiterRequestBill(input: unknown): Promise<ActionResult> {
   return guardWaiter(async ({ tenantId }) => {
     const parsed = tableIdSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
-    const [open] = await db
-      .select({ id: tableSessions.id })
-      .from(tableSessions)
-      .where(and(eq(tableSessions.tableId, parsed.data.tableId), eq(tableSessions.tenantId, tenantId), eq(tableSessions.status, "OPEN")))
-      .limit(1);
-    if (!open) return failure("Esta mesa não tem conta aberta.");
-    await db
-      .update(diningTables)
-      .set({ billRequestedAt: new Date() })
-      .where(and(eq(diningTables.id, parsed.data.tableId), eq(diningTables.tenantId, tenantId)));
+    const r = await requestBillOnce(tenantId, parsed.data.tableId);
+    if (!r.ok) return failure("Esta mesa não tem conta aberta.");
+    if (r.firstTime) {
+      const sessionId = r.sessionId;
+      after(() => autoPrintPreBillIfEnabled(tenantId, sessionId));
+    }
     return success(null);
   });
 }

@@ -120,7 +120,8 @@ export function calculateDre(input: DreInput): Dre {
   const nonOperationalCents = resultTotals.get("NON_OPERATIONAL") ?? 0;
   const netResultCents = operatingResultCents + nonOperationalCents;
 
-  const groups: DreGroupDetail[] = DRE_GROUPS.map((group) => {
+  // Contas transitórias (taxa de serviço a repassar) existem no razão e na conciliação, mas nunca aparecem na DRE.
+  const groups: DreGroupDetail[] = DRE_GROUPS.filter((g) => g !== "PASS_THROUGH").map((group) => {
     const lines = input.accounts
       .filter((a) => a.dreGroup === group && totals.has(a.id))
       .sort((a, b) => a.code.localeCompare(b.code, "pt-BR", { numeric: true }))

@@ -10,6 +10,8 @@ export const DRE_GROUPS = [
   "VARIABLE_EXPENSES",
   "FIXED_EXPENSES",
   "NON_OPERATIONAL",
+  /** Conta transitória: dinheiro que passa pela loja mas não é dela (ex.: taxa de serviço dos garçons). Fica FORA da DRE. */
+  "PASS_THROUGH",
 ] as const;
 export type DreGroup = (typeof DRE_GROUPS)[number];
 
@@ -28,6 +30,8 @@ export const ENTRY_SOURCE_TYPES = [
   "PAYMENT_FEE",
   "MOTOBOY_SETTLEMENT",
   "WAITER_SETTLEMENT",
+  "SERVICE_FEE",
+  "SERVICE_FEE_PAYOUT",
   "PURCHASE_MANUAL",
   "NFE_XML",
   "RECEIPT",
@@ -44,6 +48,7 @@ export const DRE_GROUP_LABELS: Record<DreGroup, string> = {
   VARIABLE_EXPENSES: "Despesas Variáveis",
   FIXED_EXPENSES: "Despesas Fixas",
   NON_OPERATIONAL: "Movimentações Não Operacionais",
+  PASS_THROUGH: "Contas transitórias (fora da DRE)",
 };
 
 /** Natureza esperada de cada grupo: conta de natureza oposta dentro do grupo reduz o total (ex.: estorno de despesa). */
@@ -54,6 +59,7 @@ export const GROUP_NATURE: Record<DreGroup, AccountNature> = {
   VARIABLE_EXPENSES: "DEBIT",
   FIXED_EXPENSES: "DEBIT",
   NON_OPERATIONAL: "DEBIT",
+  PASS_THROUGH: "CREDIT",
 };
 
 export type DefaultAccount = { code: string; name: string; dreGroup: DreGroup; nature: AccountNature };
@@ -71,6 +77,8 @@ export const SYSTEM_CODES = {
   PAYMENT_FEES: "4.01",
   COURIER_PAYOUT: "4.02",
   WAITER_COMMISSION: "4.04",
+  SERVICE_FEE_IN: "7.01",
+  SERVICE_FEE_OUT: "7.02",
 } as const;
 
 export const DEFAULT_CHART_OF_ACCOUNTS: readonly DefaultAccount[] = [
@@ -93,6 +101,8 @@ export const DEFAULT_CHART_OF_ACCOUNTS: readonly DefaultAccount[] = [
   { code: "5.05", name: "Marketing e Tráfego Pago", dreGroup: "FIXED_EXPENSES", nature: "DEBIT" },
   { code: "5.06", name: "Manutenção e Outras Despesas Fixas", dreGroup: "FIXED_EXPENSES", nature: "DEBIT" },
   { code: "6.01", name: "Aportes / Retiradas de Sócios (Pró-labore)", dreGroup: "NON_OPERATIONAL", nature: "DEBIT" },
+  { code: "7.01", name: "Taxa de Serviço a Repassar (transitória)", dreGroup: "PASS_THROUGH", nature: "CREDIT" },
+  { code: "7.02", name: "Repasse da Taxa de Serviço aos Garçons (transitória)", dreGroup: "PASS_THROUGH", nature: "DEBIT" },
 ];
 
 /** Sinal do lançamento dentro do seu grupo: +1 quando a natureza da conta é a do grupo, -1 quando é oposta. */

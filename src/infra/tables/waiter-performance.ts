@@ -3,7 +3,7 @@ import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "dri
 import { calculateWaiterPerformance, commissionFor, type PerfOrder, type PerfSession, type WaiterPerformance } from "@/core/tables/waiter-performance";
 import { db } from "@/infra/db";
 import { orders, tableSessions, waiters } from "@/infra/db/schema";
-import { recordWaiterPayout } from "@/infra/finance/ledger";
+import { recordServiceFeePayout, recordWaiterPayout } from "@/infra/finance/ledger";
 import { loadDineInSettings } from "@/infra/tables/tables";
 
 export type WaiterPerformanceRow = WaiterPerformance & { name: string; isActive: boolean };
@@ -132,7 +132,7 @@ export async function settleWaiter(
         lte(tableSessions.closedAt, to),
       ),
     )
-    .returning({ id: tableSessions.id });
+    .returning({ id: tableSessions.id, feeCents: tableSessions.serviceFeeCents });
   // Comissão paga agora = % sobre as vendas que acabaram de ser acertadas; vira custo (4.04) na DRE.
   const [settings, [waiter]] = await Promise.all([
     loadDineInSettings(tenantId),
@@ -143,5 +143,12 @@ export async function settleWaiter(
     settings.waiterCommissionPct,
   );
   await recordWaiterPayout(tenantId, { waiterId, waiterName: waiter?.name ?? "Garçom", commissionCents, settledAt: now });
+  // A taxa de serviço repassada sai da conta transitória (7.02): zera o que entrou em 7.01 na conta dessas mesas.
+  await recordServiceFeePayout(tenantId, {
+    waiterId,
+    waiterName: waiter?.name ?? "Garçom",
+    amountCents: settledSessions.reduce((sum, x) => sum + (x.feeCents ?? 0), 0),
+    settledAt: now,
+  });
   return { orders: settledOrders.length, sessions: settledSessions.length, commissionCents };
 }

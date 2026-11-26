@@ -6,6 +6,8 @@ import {
   DEFAULT_FINANCE_SETTINGS,
   addDaysIso,
   buildCourierPayoutEntry,
+  buildServiceFeeEntries,
+  buildServiceFeePayoutEntry,
   buildWaiterPayoutEntry,
   buildOrderEntries,
   buildRefundEntries,
@@ -363,5 +365,57 @@ describe("buildWaiterPayoutEntry", () => {
   });
   it("sem comissão não lança nada", () => {
     expect(buildWaiterPayoutEntry({ waiterId: "w1", waiterName: "C", commissionCents: 0, settledAtIso: "x", settlementDate: "2026-11-26" })).toBeNull();
+  });
+});
+
+describe("taxa de serviço: conta transitória (fora da Receita Bruta)", () => {
+  const base = { sessionId: "s1", tableLabel: "12", closedOn: "2026-11-26", today: "2026-11-26" };
+
+  it("a taxa vira UM lançamento por meio de pagamento, em 7.01, com a data de caixa de cada meio", () => {
+    const entries = buildServiceFeeEntries({
+      ...base,
+      feeCents: 1000,
+      totalCents: 11000,
+      payments: [
+        { method: "PIX", amountCents: 7700 },
+        { method: "CREDIT_CARD", amountCents: 3300 },
+      ],
+    });
+    expect(entries.map((e) => [e.accountCode, e.sourceType, e.sourceId, e.amountCents, e.paymentMethod])).toEqual([
+      ["7.01", "SERVICE_FEE", "s1:PIX", 700, "PIX"],
+      ["7.01", "SERVICE_FEE", "s1:CREDIT_CARD", 300, "CREDIT_CARD"],
+    ]);
+    expect(entries[0]).toMatchObject({ settlementDate: "2026-11-26", status: "SETTLED" }); // Pix cai no dia
+    expect(entries[1]).toMatchObject({ status: "PENDING" }); // crédito é D+30
+    expect(entries[1].settlementDate! > "2026-11-26").toBe(true);
+    // nunca em receita nem em despesa: só a conta transitória
+    expect(entries.every((e) => e.accountCode === "7.01")).toBe(true);
+  });
+
+  it("a soma dos lançamentos é exatamente a taxa (sem perder centavo) e o troco em dinheiro não infla a parcela", () => {
+    const entries = buildServiceFeeEntries({
+      ...base,
+      feeCents: 1001,
+      totalCents: 11011,
+      payments: [
+        { method: "CASH", amountCents: 6000 }, // deu R$ 60 para uma conta de R$ 40 em dinheiro: R$ 20 de troco
+        { method: "PIX", amountCents: 7011 },
+      ],
+    });
+    expect(entries.reduce((s, e) => s + e.amountCents, 0)).toBe(1001);
+    const cash = entries.find((e) => e.paymentMethod === "CASH")!;
+    const pix = entries.find((e) => e.paymentMethod === "PIX")!;
+    expect(cash.amountCents).toBeLessThan(pix.amountCents); // dinheiro líquido (4000) < pix (7011)
+  });
+
+  it("sem taxa cobrada ou sem pagamentos não lança nada", () => {
+    expect(buildServiceFeeEntries({ ...base, feeCents: 0, totalCents: 5000, payments: [{ method: "PIX", amountCents: 5000 }] })).toEqual([]);
+    expect(buildServiceFeeEntries({ ...base, feeCents: 500, totalCents: 5500, payments: [] })).toEqual([]);
+  });
+
+  it("o repasse da taxa aos garçons é a saída 7.02 (zera a conta transitória)", () => {
+    const e = buildServiceFeePayoutEntry({ waiterId: "w1", waiterName: "Carlos", amountCents: 1000, settledAtIso: "2026-11-27T01:00:00.000Z", settlementDate: "2026-11-26" });
+    expect(e).toMatchObject({ accountCode: "7.02", amountCents: 1000, sourceType: "SERVICE_FEE_PAYOUT", sourceId: "w1:2026-11-27T01:00:00.000Z", status: "SETTLED" });
+    expect(buildServiceFeePayoutEntry({ waiterId: "w1", waiterName: "C", amountCents: 0, settledAtIso: "x", settlementDate: "2026-11-26" })).toBeNull();
   });
 });

@@ -129,6 +129,14 @@ export function SalonSettingsForm({ settings, tables }: { settings: DineInSettin
         </div>
 
         <Toggle
+          label="Imprimir a conferência ao pedir a conta"
+          text="Quando o cliente ou o garçom pede a conta, a pré-conta (consumo, serviço e total, sem valor fiscal) sai na impressora do caixa. Precisa do agente de impressão conectado. Desligado, o botão Imprimir conferência continua na conta da mesa."
+          checked={form.autoPrintPreBill}
+          disabled={!form.enabled}
+          onChange={(v) => set("autoPrintPreBill", v)}
+        />
+
+        <Toggle
           label="Avisar reservas pelo WhatsApp"
           text="Confirma e lembra 1 h antes, só se o cliente falou com a loja nas últimas 24 h (texto livre, sem custo). Fora disso nada é enviado."
           checked={form.reservationMessages}

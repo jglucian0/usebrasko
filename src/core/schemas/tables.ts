@@ -82,3 +82,6 @@ export const reservationIdSchema = z.object({ reservationId: uuidSchema });
 
 export const mergeTablesSchema = z.object({ sessionId: uuidSchema, tableIds: z.array(uuidSchema).min(1, "Escolha ao menos uma mesa.").max(10) });
 export const unmergeTableSchema = z.object({ sessionId: uuidSchema, tableId: uuidSchema });
+
+export const cancelItemSchema = z.object({ itemId: uuidSchema, reason: z.string().max(400) });
+export const transferItemsSchema = z.object({ itemIds: z.array(uuidSchema).min(1, "Escolha ao menos um item.").max(50), toSessionId: uuidSchema });

@@ -11,8 +11,10 @@ import {
   findTableByQrToken,
   loadDineInSettings,
   recentQrOrdersCount,
+  requestBillOnce,
   requestFromTable,
 } from "@/infra/tables/tables";
+import { autoPrintPreBillIfEnabled } from "@/infra/printing/prebill";
 import { isStoreOpenNow } from "@/lib/cron/guard";
 import { sendOrderToSaipos } from "@/lib/saipos";
 
@@ -80,6 +82,18 @@ export async function requestWaiterFromQr(input: unknown): Promise<ActionResult>
 
   const settings = await loadDineInSettings(table.tenantId);
   if (!settings.enabled || !settings.callWaiterEnabled) return failure("Este recurso não está disponível.");
+
+  if (parsed.data.kind === "BILL") {
+    const bill = await requestBillOnce(table.tenantId, table.id);
+    if (!bill.ok) return failure("Faça um pedido primeiro ou chame o garçom pessoalmente.");
+    // Só o primeiro pedido de conta imprime a conferência (e só se o dono ligou a opção): cliques repetidos não reimprimem.
+    if (bill.firstTime) {
+      const { tenantId } = table;
+      const sessionId = bill.sessionId;
+      after(() => autoPrintPreBillIfEnabled(tenantId, sessionId));
+    }
+    return success(null);
+  }
 
   const ok = await requestFromTable(table, parsed.data.kind);
   return ok ? success(null) : failure("Faça um pedido primeiro ou chame o garçom pessoalmente.");

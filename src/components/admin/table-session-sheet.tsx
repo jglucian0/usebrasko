@@ -9,8 +9,11 @@ import {
   closeSession,
   getSessionDetail,
   getTableMenu,
+  cancelItemAction,
   mergeTablesAction,
   moveSession,
+  printPreBillAction,
+  transferItemsAction,
   unmergeTableAction,
   placeTableOrder,
   type TableMenuProduct,
@@ -24,6 +27,8 @@ import type { SessionDetail, TableBoardRow } from "@/infra/tables/tables";
 import { cn, formatCents } from "@/lib/utils";
 
 import { Sheet } from "../ui/sheet";
+import { PreBillDialog } from "./pre-bill-dialog";
+import type { PreBillData } from "@/lib/escpos-prebill";
 
 type Tab = "CONTA" | "PEDIDO" | "FECHAR";
 
@@ -207,6 +212,17 @@ function AccountTab({
 }) {
   const freeTables = allTables.filter((t) => t.isActive && t.id !== currentTableId && t.state !== "OCCUPIED");
   const [target, setTarget] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [cancelingId, setCancelingId] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [destSession, setDestSession] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [preBill, setPreBill] = useState<PreBillData | null>(null);
+  const [printMsg, setPrintMsg] = useState<string | null>(null);
+  const open = detail.status === "OPEN";
+  // Mesas com conta aberta (que não sejam esta): destino das transferências. Mesas juntas contam uma vez (a principal).
+  const transferTargets = allTables.filter((t) => t.isActive && t.session && t.session.id !== sessionId && !t.mergedInto);
+  const togglePick = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   return (
     <div className="space-y-4">
@@ -222,13 +238,58 @@ function AccountTab({
               <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-bold", STATUS_STYLE[o.status])}>{statusLabelFor(o.status as OrderStatus, "DINE_IN")}</span>
             </div>
             <ul className="mt-2 space-y-1 text-sm text-slate-700">
-              {o.lines.map((l, i) => (
-                <li key={i} className="flex justify-between gap-3">
-                  <span>
-                    {l.quantity}x {l.name}
-                    {l.addons.length ? <span className="block text-xs text-slate-400">+ {l.addons.join(", ")}</span> : null}
-                  </span>
-                  <span className="shrink-0 text-slate-500">{formatCents(l.totalCents)}</span>
+              {o.lines.map((l) => (
+                <li key={l.id} className="space-y-1.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <label className="flex min-w-0 items-start gap-2">
+                      {open && o.status !== "CANCELED" ? (
+                        <input type="checkbox" checked={picked.includes(l.id)} onChange={() => togglePick(l.id)} className="mt-1 h-4 w-4 shrink-0" aria-label={"Selecionar " + l.name + " para transferir"} />
+                      ) : null}
+                      <span>
+                        {l.quantity}x {l.name}
+                        {l.addons.length ? <span className="block text-xs text-slate-400">+ {l.addons.join(", ")}</span> : null}
+                      </span>
+                    </label>
+                    <span className="flex shrink-0 items-center gap-2 text-slate-500">
+                      {formatCents(l.totalCents)}
+                      {open && o.status !== "CANCELED" ? (
+                        <button type="button" onClick={() => { setCancelingId(cancelingId === l.id ? null : l.id); setReason(""); setLocalError(null); }} className="rounded-md border border-red-200 px-2 py-0.5 text-[11px] font-bold text-red-600">
+                          Cancelar
+                        </button>
+                      ) : null}
+                    </span>
+                  </div>
+                  {cancelingId === l.id ? (
+                    <div className="space-y-1.5 rounded-lg bg-red-50 p-2">
+                      <input
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        maxLength={200}
+                        placeholder="Motivo do cancelamento (mín. 5 letras)"
+                        className="h-9 w-full rounded-md border border-red-200 bg-white px-2 text-sm text-slate-900"
+                        aria-label="Motivo do cancelamento"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          disabled={busy || reason.trim().length < 5}
+                          onClick={() =>
+                            void run(
+                              () => cancelItemAction({ itemId: l.id, reason }).then((r) => (r.ok ? { ok: true as const, data: null } : r)),
+                              () => setCancelingId(null),
+                            )
+                          }
+                          className="h-9 flex-1 rounded-md bg-red-600 text-xs font-bold text-white disabled:opacity-50"
+                        >
+                          Confirmar cancelamento
+                        </button>
+                        <button type="button" onClick={() => setCancelingId(null)} className="h-9 rounded-md border border-slate-300 bg-white px-3 text-xs font-bold text-slate-600">
+                          Voltar
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-red-700">Fica registrado quem cancelou, quando e o motivo.</p>
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -252,6 +313,87 @@ function AccountTab({
         {detail.serviceFeePct > 0 ? <Row label={`Serviço (${detail.serviceFeePct}%)`} value={formatCents(detail.bill.serviceFeeCents)} muted /> : null}
         <Row label="Total" value={formatCents(detail.bill.totalCents)} strong />
       </div>
+
+      {open ? (
+        <div className="space-y-1">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void run(
+                () => printPreBillAction({ sessionId }),
+                (r) => {
+                  if (r.printed) setPrintMsg("Conferência enviada para a impressora do caixa.");
+                  else {
+                    setPrintMsg("Sem impressora do caixa conectada: abrindo a impressão pelo navegador.");
+                    setPreBill(r.data);
+                  }
+                },
+              )
+            }
+            className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-800 disabled:opacity-60"
+          >
+            <Receipt className="h-4 w-4" /> Imprimir conferência
+          </button>
+          {printMsg ? <p className="text-center text-xs text-slate-500">{printMsg}</p> : null}
+        </div>
+      ) : null}
+      {preBill ? <PreBillDialog data={preBill} onClose={() => setPreBill(null)} /> : null}
+
+      {open && picked.length > 0 ? (
+        <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-amber-800">Transferir {picked.length} {picked.length === 1 ? "item" : "itens"} para outra mesa</p>
+          {transferTargets.length === 0 ? (
+            <p className="text-xs text-amber-900">Nenhuma outra mesa com conta aberta. Abra a mesa de destino primeiro.</p>
+          ) : (
+            <div className="flex gap-2">
+              <select value={destSession} onChange={(e) => setDestSession(e.target.value)} className="h-10 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900" aria-label="Mesa de destino dos itens">
+                <option value="">Escolha a mesa…</option>
+                {transferTargets.map((t) => (
+                  <option key={t.id} value={t.session!.id}>
+                    Mesa {[t.label, ...t.mergedWith.map((m) => m.label)].join(" + ")}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={busy || !destSession}
+                onClick={() =>
+                  void run(
+                    () => transferItemsAction({ itemIds: picked, toSessionId: destSession }).then((r) => (r.ok ? { ok: true as const, data: null } : r)),
+                    () => {
+                      setPicked([]);
+                      setDestSession("");
+                    },
+                  )
+                }
+                className="h-10 rounded-lg bg-amber-600 px-4 text-sm font-bold text-white disabled:opacity-50"
+              >
+                Transferir
+              </button>
+            </div>
+          )}
+          {localError ? <p className="text-xs font-semibold text-red-600">{localError}</p> : null}
+        </div>
+      ) : null}
+
+      {detail.history.length > 0 ? (
+        <div className="space-y-1.5 rounded-xl border border-slate-200 p-3">
+          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Histórico de itens</p>
+          <ul className="space-y-1.5 text-xs text-slate-600">
+            {detail.history.map((h) => (
+              <li key={h.id}>
+                <span className="font-bold text-slate-800">{new Date(h.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}</span>{" "}
+                {h.kind === "ITEM_CANCELED"
+                  ? "cancelou " + h.quantity + "x " + h.itemName + " (" + formatCents(h.amountCents) + ") — motivo: " + h.reason
+                  : "transferiu " + h.quantity + "x " + h.itemName + " da mesa " + h.fromLabel + " para a mesa " + h.toLabel}
+                {" • "}
+                <span className="font-semibold">{h.actorName}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <MergeBlock table={table} allTables={allTables} sessionId={sessionId} busy={busy} run={run} />
 

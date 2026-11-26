@@ -1869,3 +1869,35 @@ export const tableSessionLinks = pgTable(
   },
   (t) => [uniqueIndex("table_session_links_table_uq").on(t.tableId), index("table_session_links_session_idx").on(t.sessionId)],
 );
+
+export type TableItemEventKind = "ITEM_CANCELED" | "ITEM_TRANSFERRED";
+
+/**
+ * Histórico de itens de uma conta de mesa: cancelamento (com motivo obrigatório) e transferência entre mesas. O item
+ * cancelado sai do pedido (a cozinha, o razão e o estoque passam a enxergar só o que sobrou); aqui fica quem fez,
+ * quando e por quê. Numa transferência, `session_id` é a conta de origem e `target_session_id` a de destino.
+ */
+export const tableItemEvents = pgTable(
+  "table_item_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => tableSessions.id, { onDelete: "cascade" }),
+    targetSessionId: uuid("target_session_id").references(() => tableSessions.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+    kind: text("kind").$type<TableItemEventKind>().notNull(),
+    itemName: text("item_name").notNull(),
+    quantity: integer("quantity").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    reason: text("reason"),
+    fromLabel: text("from_label"),
+    toLabel: text("to_label"),
+    actorName: text("actor_name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("table_item_events_session_idx").on(t.sessionId, t.createdAt), index("table_item_events_target_idx").on(t.targetSessionId)],
+);

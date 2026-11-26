@@ -176,7 +176,7 @@ export async function claimPrintJobs(tenantId: string, copies: number, now: Date
     .set({ status: "PRINTING", claimedAt: now, attempts: sql`${printJobs.attempts} + 1` })
     .where(and(inArray(printJobs.id, pending.map((p) => p.id)), eq(printJobs.status, "PENDING")))
     .returning({ id: printJobs.id, payload: printJobs.payload, kind: printJobs.kind });
-  return claimed.map((j) => ({ id: j.id, payload: j.payload, copies: j.kind === "TEST" ? 1 : copies }));
+  return claimed.map((j) => ({ id: j.id, payload: j.payload, copies: j.kind === "ORDER" ? copies : 1 }));
 }
 
 /** O agente diz se imprimiu. Falha volta para a fila até esgotar as tentativas. */

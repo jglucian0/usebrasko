@@ -50,6 +50,7 @@ const MIGRATIONS = [
   "dine-in",
   "waiter-performance",
   "table-merge",
+  "table-audit",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

@@ -23,6 +23,8 @@ export type DineInSettings = {
   waiterCommissionPct: number;
   /** Botões "Chamar garçom" e "Pedir a conta" no QR. */
   callWaiterEnabled: boolean;
+  /** Imprime a conferência (pré-conta) sozinha quando alguém pede a conta. Desligada: a maioria das lojas só tem a impressora da cozinha. */
+  autoPrintPreBill: boolean;
   /** Avisa a reserva por WhatsApp (confirmação e lembrete), só para quem falou com a loja nas últimas 24 h: sem custo de template. */
   reservationMessages: boolean;
   /** Métricas mostradas no desempenho dos garçons (o dono escolhe). */
@@ -39,6 +41,7 @@ export const DEFAULT_DINE_IN_SETTINGS: DineInSettings = {
   serviceFeeOptional: true,
   waiterCommissionPct: 0,
   callWaiterEnabled: true,
+  autoPrintPreBill: false,
   reservationMessages: true,
   waiterMetrics: [...WAITER_METRICS],
   tableTimeAlertMinutes: 90,
@@ -52,6 +55,7 @@ export const dineInSettingsSchema = z.object({
   serviceFeeOptional: z.boolean(),
   waiterCommissionPct: z.number().int().min(0).max(50),
   callWaiterEnabled: z.boolean(),
+  autoPrintPreBill: z.boolean(),
   reservationMessages: z.boolean(),
   waiterMetrics: z.array(z.enum(WAITER_METRICS)).max(WAITER_METRICS.length),
   tableTimeAlertMinutes: z.number().int().min(15).max(480),
