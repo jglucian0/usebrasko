@@ -4,12 +4,13 @@ import { BellRing, Clock, Receipt, Sparkles, Users, UtensilsCrossed } from "luci
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { clearRequests, openTable, releaseTableAction, type TablesBoardData } from "@/actions/tables-admin";
+import { clearRequests, openTable, releaseTableAction, seatReservationAction, type TablesBoardData } from "@/actions/tables-admin";
 import { formatDuration, isOverTime, occupiedMinutes, TABLE_STATE_LABELS, type TableState } from "@/core/tables/table-status";
 import type { TableBoardRow } from "@/infra/tables/tables";
 import { cn, formatCents } from "@/lib/utils";
 
 import { useAdminPolling } from "./admin-polling";
+import { ReservationsPanel, timeLabel } from "./reservations-panel";
 import { TableSessionSheet } from "./table-session-sheet";
 
 const POLL_MS = 8_000;
@@ -150,11 +151,17 @@ export function TablesBoard({ initial, isOwner }: { initial: TablesBoardData; is
                 onStart={() => act(t.id, () => openTable({ tableId: t.id, guests: 1 }))}
                 onRelease={() => act(t.id, () => releaseTableAction({ tableId: t.id }))}
                 onClear={() => act(t.id, () => clearRequests({ tableId: t.id }))}
+                onSeat={() => {
+                  const booking = data.reservations.find((r) => r.tableId === t.id);
+                  if (booking) void act(t.id, () => seatReservationAction({ reservationId: booking.id }));
+                }}
               />
             ))}
           </div>
         </section>
       ))}
+
+      <ReservationsPanel reservations={data.reservations} tables={tables} now={now} onChanged={refresh} />
 
       {open ? (
         <TableSessionSheet
@@ -196,6 +203,7 @@ function TableCard({
   onStart,
   onRelease,
   onClear,
+  onSeat,
 }: {
   table: TableBoardRow;
   now: number;
@@ -205,6 +213,7 @@ function TableCard({
   onStart: () => void;
   onRelease: () => void;
   onClear: () => void;
+  onSeat: () => void;
 }) {
   const s = table.session;
   const minutes = occupiedMinutes(s?.openedAt, now);
@@ -220,7 +229,7 @@ function TableCard({
         requested && "ring-2 ring-red-500 ring-offset-1",
       )}
     >
-      <button type="button" onClick={table.state === "FREE" || table.state === "NEEDS_CLEANING" ? undefined : onOpen} className="flex-1 text-left" aria-label={`Mesa ${table.label}`}>
+      <button type="button" onClick={table.state === "OCCUPIED" ? onOpen : undefined} className="flex-1 text-left" aria-label={`Mesa ${table.label}`}>
         <div className="flex items-start justify-between gap-2">
           <span className="text-2xl font-extrabold leading-none">{table.label}</span>
           <span className="rounded-md bg-white/70 px-1.5 py-0.5 text-[10px] font-bold uppercase">{TABLE_STATE_LABELS[table.state]}</span>
@@ -245,6 +254,13 @@ function TableCard({
           </div>
         ) : null}
 
+        {table.state === "RESERVED" && table.nextReservationAt ? (
+          <p className="mt-2 text-xs font-bold">
+            Reservada às {timeLabel(table.nextReservationAt).slice(-5)}
+            {table.reservationName ? " • " + table.reservationName : ""}
+          </p>
+        ) : null}
+
         {requested ? (
           <p className="mt-2 flex items-center gap-1 text-xs font-extrabold text-red-600">
             <BellRing className="h-3.5 w-3.5" /> {table.billRequestedAt ? "Pediu a conta" : "Chamou o garçom"}
@@ -257,6 +273,16 @@ function TableCard({
           <button type="button" disabled={busy} onClick={onStart} className="h-9 flex-1 rounded-lg bg-emerald-600 text-xs font-bold text-white disabled:opacity-60">
             Abrir mesa
           </button>
+        ) : null}
+        {table.state === "RESERVED" ? (
+          <>
+            <button type="button" disabled={busy} onClick={onSeat} className="h-9 flex-1 rounded-lg bg-violet-600 text-xs font-bold text-white disabled:opacity-60">
+              Cliente chegou
+            </button>
+            <button type="button" disabled={busy} onClick={onStart} className="h-9 rounded-lg border border-violet-300 bg-white px-2 text-xs font-bold text-violet-800 disabled:opacity-60" title="Usar a mesa agora, sem a reserva">
+              Abrir
+            </button>
+          </>
         ) : null}
         {table.state === "NEEDS_CLEANING" ? (
           <button type="button" disabled={busy} onClick={onRelease} className="flex h-9 flex-1 items-center justify-center gap-1 rounded-lg bg-sky-600 text-xs font-bold text-white disabled:opacity-60">

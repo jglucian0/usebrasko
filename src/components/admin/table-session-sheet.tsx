@@ -16,7 +16,7 @@ import {
 import { statusLabelFor } from "@/core/orders/state-machine";
 import type { OrderStatus } from "@/core/schemas/common";
 import type { DineInSettings } from "@/core/store/dine-in-settings";
-import { calculateBill, splitEvenly, type BillPayment } from "@/core/tables/bill";
+import { calculateBill, splitByItems, splitEvenly, type BillPayment } from "@/core/tables/bill";
 import { formatDuration, occupiedMinutes } from "@/core/tables/table-status";
 import type { SessionDetail, TableBoardRow } from "@/infra/tables/tables";
 import { cn, formatCents } from "@/lib/utils";
@@ -438,6 +438,8 @@ function CloseTab({
         </div>
       </div>
 
+      <SplitByItems detail={detail} people={people} applyFee={hasFee && applyFee} onPay={addPayment} />
+
       <div className="space-y-2">
         <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Pagamentos</p>
         {payments.map((p, i) => (
@@ -484,6 +486,118 @@ function CloseTab({
       >
         <Receipt className="h-4 w-4" /> Fechar conta
       </button>
+    </div>
+  );
+}
+
+/**
+ * Divisão por itens: cada item é marcado para uma ou mais pessoas (item compartilhado divide igual) e a taxa de serviço
+ * acompanha o consumo de cada um. Cada pessoa paga o seu valor direto em uma forma de pagamento (entra na lista abaixo).
+ */
+function SplitByItems({
+  detail,
+  people,
+  applyFee,
+  onPay,
+}: {
+  detail: SessionDetail;
+  people: number;
+  applyFee: boolean;
+  onPay: (method: BillPayment["method"], amountCents: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [owners, setOwners] = useState<Record<string, number[]>>({});
+  const [paid, setPaid] = useState<number[]>([]);
+
+  const items = useMemo(
+    () =>
+      detail.orders
+        .filter((o) => o.status !== "CANCELED")
+        .flatMap((o) => o.lines.map((l, i) => ({ id: o.id + ":" + i, label: l.quantity + "x " + l.name, totalCents: l.totalCents }))),
+    [detail.orders],
+  );
+  const split = useMemo(
+    () => splitByItems(items.map((i) => ({ id: i.id, totalCents: i.totalCents, persons: (owners[i.id] ?? []).filter((p) => p < people) })), people, { serviceFeePct: detail.serviceFeePct, applyServiceFee: applyFee }),
+    [items, owners, people, detail.serviceFeePct, applyFee],
+  );
+
+  function toggle(itemId: string, person: number) {
+    setOwners((prev) => {
+      const current = prev[itemId] ?? [];
+      return { ...prev, [itemId]: current.includes(person) ? current.filter((p) => p !== person) : [...current, person] };
+    });
+  }
+
+  return (
+    <div className="rounded-xl border border-slate-200 p-3">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between text-left text-xs font-bold uppercase tracking-wider text-slate-400">
+        Dividir por itens
+        <span>{open ? "−" : "+"}</span>
+      </button>
+      {open ? (
+        <div className="mt-3 space-y-3">
+          {people < 2 ? <p className="text-xs text-slate-500">Aumente o número de pessoas acima para dividir por itens.</p> : null}
+          <ul className="divide-y divide-slate-100">
+            {items.map((item) => (
+              <li key={item.id} className="space-y-1.5 py-2">
+                <p className="flex justify-between text-sm">
+                  <span className="min-w-0 truncate">{item.label}</span>
+                  <span className="font-semibold">{formatCents(item.totalCents)}</span>
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {Array.from({ length: people }, (_, p) => {
+                    const on = (owners[item.id] ?? []).includes(p);
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => toggle(item.id, p)}
+                        className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-bold", on ? "bg-amber-500 text-slate-900" : "bg-slate-100 text-slate-500")}
+                      >
+                        {p + 1}
+                      </button>
+                    );
+                  })}
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          {split.unassignedCents > 0 ? <p className="text-xs font-semibold text-red-600">Falta marcar de quem são itens que somam {formatCents(split.unassignedCents)}.</p> : null}
+
+          <ul className="space-y-2">
+            {split.shares.map((share, p) => (
+              <li key={p} className="rounded-lg bg-slate-50 p-2 text-sm">
+                <p className="flex justify-between font-bold">
+                  <span>Pessoa {p + 1}</span>
+                  <span>{formatCents(share.totalCents)}</span>
+                </p>
+                {share.serviceFeeCents > 0 ? <p className="text-xs text-slate-500">consumo {formatCents(share.itemsCents)} + serviço {formatCents(share.serviceFeeCents)}</p> : null}
+                {share.totalCents > 0 && !paid.includes(p) ? (
+                  <div className="mt-1.5 flex gap-1.5">
+                    {(["PIX", "CARD_ON_DELIVERY", "CASH"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => {
+                          onPay(m, share.totalCents);
+                          setPaid((prev) => [...prev, p]);
+                        }}
+                        className="h-8 flex-1 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700"
+                      >
+                        {METHOD_LABEL[m].split(" ")[0]}
+                      </button>
+                    ))}
+                  </div>
+                ) : paid.includes(p) ? (
+                  <p className="mt-1 text-xs font-semibold text-emerald-600">Lançado nos pagamentos</p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 }

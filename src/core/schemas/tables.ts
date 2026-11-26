@@ -58,3 +58,24 @@ export const tableIdSchema = z.object({ tableId: uuidSchema });
 export const moveSessionSchema = z.object({ sessionId: uuidSchema, toTableId: uuidSchema });
 export const tableActiveSchema = z.object({ tableId: uuidSchema, isActive: z.boolean() });
 export const assignWaiterSchema = z.object({ sessionId: uuidSchema, waiterId: uuidSchema.nullable() });
+
+export const reservationInputSchema = z.object({
+  tableId: uuidSchema,
+  customerName: z.string().trim().min(2, "Informe o nome de quem reservou.").max(80),
+  phone: z
+    .string()
+    .trim()
+    .max(20)
+    .nullish()
+    .transform((v) => (v ? v.replace(/\D/g, "") || null : null)),
+  guests: z.number().int().min(1).max(40),
+  reservedFor: z.string().datetime({ offset: true }),
+  notes: z
+    .string()
+    .trim()
+    .max(200)
+    .nullish()
+    .transform((v) => (v ? v : null)),
+});
+
+export const reservationIdSchema = z.object({ reservationId: uuidSchema });

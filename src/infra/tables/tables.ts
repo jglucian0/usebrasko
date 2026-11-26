@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, max, sql } from "drizzle-orm";
 
 import { calculateCart } from "@/core/cart/calculate-cart";
 import type { CartItemInput } from "@/core/schemas/cart";
 import { resolveDineInSettings, type DineInSettings } from "@/core/store/dine-in-settings";
 import { calculateBill, checkPayments, type Bill, type BillPayment } from "@/core/tables/bill";
 import { compareTableLabels, SALON_CUSTOMER_NAME, SALON_CUSTOMER_PHONE, tableNote } from "@/core/tables/salon-customer";
-import { deriveTableState, type TableState } from "@/core/tables/table-status";
+import { deriveTableState, RESERVATION_GRACE_MS, type TableState } from "@/core/tables/table-status";
 import { db } from "@/infra/db";
 import { isUniqueViolation } from "@/infra/db/errors";
 import { loadCatalog } from "@/infra/db/queries";
@@ -15,6 +15,7 @@ import {
   orderItems,
   orders,
   storeSettings,
+  tableReservations,
   tableSessions,
   waiters,
   type OrderOrigin,
@@ -182,11 +183,14 @@ export type TableBoardRow = {
   state: TableState;
   callWaiterAt: string | null;
   billRequestedAt: string | null;
+  /** Próxima reserva ativa da mesa (hora e nome), se houver. */
+  nextReservationAt: string | null;
+  reservationName: string | null;
   session: TableBoardSession | null;
 };
 
 export async function loadTablesBoard(tenantId: string, now: number = Date.now()): Promise<TableBoardRow[]> {
-  const [tables, sessions] = await Promise.all([
+  const [tables, sessions, bookings] = await Promise.all([
     db.select().from(diningTables).where(eq(diningTables.tenantId, tenantId)),
     db
       .select({
@@ -201,7 +205,15 @@ export async function loadTablesBoard(tenantId: string, now: number = Date.now()
       .from(tableSessions)
       .leftJoin(waiters, eq(waiters.id, tableSessions.waiterId))
       .where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.status, "OPEN"))),
+    db
+      .select({ tableId: tableReservations.tableId, reservedFor: tableReservations.reservedFor, customerName: tableReservations.customerName })
+      .from(tableReservations)
+      .where(and(eq(tableReservations.tenantId, tenantId), eq(tableReservations.status, "BOOKED"), gte(tableReservations.reservedFor, new Date(now - RESERVATION_GRACE_MS))))
+      .orderBy(asc(tableReservations.reservedFor)),
   ]);
+  // A mais próxima de cada mesa (a lista já vem em ordem de horário).
+  const nextBooking = new Map<string, { at: Date; name: string }>();
+  for (const b of bookings) if (!nextBooking.has(b.tableId)) nextBooking.set(b.tableId, { at: b.reservedFor, name: b.customerName });
 
   const sessionIds = sessions.map((s) => s.id);
   const orderRows = sessionIds.length
@@ -240,9 +252,11 @@ export async function loadTablesBoard(tenantId: string, now: number = Date.now()
         area: t.area,
         qrToken: t.qrToken,
         isActive: t.isActive,
-        state: deriveTableState({ hasOpenSession: !!session, needsCleaning: t.needsCleaning }, now),
+        state: deriveTableState({ hasOpenSession: !!session, needsCleaning: t.needsCleaning, nextReservationAt: nextBooking.get(t.id)?.at.toISOString() ?? null }, now),
         callWaiterAt: t.callWaiterAt?.toISOString() ?? null,
         billRequestedAt: t.billRequestedAt?.toISOString() ?? null,
+        nextReservationAt: nextBooking.get(t.id)?.at.toISOString() ?? null,
+        reservationName: nextBooking.get(t.id)?.name ?? null,
         session,
       };
     })

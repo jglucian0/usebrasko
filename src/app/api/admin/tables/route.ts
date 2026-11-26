@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getActiveAdminSession as getAdminSession } from "@/infra/auth/active-session";
 import { db } from "@/infra/db";
 import { waiters } from "@/infra/db/schema";
+import { loadUpcomingReservations } from "@/infra/tables/reservations";
 import { loadDineInSettings, loadTablesBoard } from "@/infra/tables/tables";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ export async function GET() {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
 
-  const [settings, tables, waiterRows] = await Promise.all([
+  const [settings, tables, waiterRows, reservations] = await Promise.all([
     loadDineInSettings(session.tenantId),
     loadTablesBoard(session.tenantId),
     db
@@ -22,7 +23,8 @@ export async function GET() {
       .from(waiters)
       .where(and(eq(waiters.tenantId, session.tenantId), eq(waiters.isActive, true)))
       .orderBy(asc(waiters.name)),
+    loadUpcomingReservations(session.tenantId),
   ]);
 
-  return NextResponse.json({ settings, tables, waiters: waiterRows }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ settings, tables, waiters: waiterRows, reservations }, { headers: { "Cache-Control": "no-store" } });
 }

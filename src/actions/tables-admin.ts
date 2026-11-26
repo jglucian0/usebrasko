@@ -2,6 +2,7 @@
 
 import { and, asc, eq } from "drizzle-orm";
 import { after } from "next/server";
+import { z } from "zod";
 
 import { dineInSettingsSchema, type DineInSettings } from "@/core/store/dine-in-settings";
 import {
@@ -9,6 +10,8 @@ import {
   closeSessionSchema,
   moveSessionSchema,
   openTableSchema,
+  reservationIdSchema,
+  reservationInputSchema,
   placeTableOrderSchema,
   sessionIdSchema,
   tableActiveSchema,
@@ -39,6 +42,7 @@ import {
   type SessionDetail,
   type TableBoardRow,
 } from "@/infra/tables/tables";
+import { closeReservation, createReservation, loadUpcomingReservations, seatReservation, type ReservationRow } from "@/infra/tables/reservations";
 import { sendOrderToSaipos } from "@/lib/saipos";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
@@ -71,11 +75,12 @@ export type TablesBoardData = {
   settings: DineInSettings;
   tables: TableBoardRow[];
   waiters: { id: string; name: string }[];
+  reservations: ReservationRow[];
 };
 
 export async function getTablesBoard(): Promise<ActionResult<TablesBoardData>> {
   return guard(async (session) => {
-    const [settings, tables, waiterRows] = await Promise.all([
+    const [settings, tables, waiterRows, reservations] = await Promise.all([
       loadDineInSettings(session.tenantId),
       loadTablesBoard(session.tenantId),
       db
@@ -83,8 +88,9 @@ export async function getTablesBoard(): Promise<ActionResult<TablesBoardData>> {
         .from(waiters)
         .where(and(eq(waiters.tenantId, session.tenantId), eq(waiters.isActive, true)))
         .orderBy(asc(waiters.name)),
+      loadUpcomingReservations(session.tenantId),
     ]);
-    return success({ settings, tables, waiters: waiterRows });
+    return success({ settings, tables, waiters: waiterRows, reservations });
   });
 }
 
@@ -252,5 +258,39 @@ export async function saveDineInSettingsAction(input: unknown): Promise<ActionRe
     if (!parsed.success) return fromZod(parsed.error);
     await saveDineInSettings(session.tenantId, parsed.data);
     return success(null);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Reservas                                                            */
+/* ------------------------------------------------------------------ */
+
+export async function createReservationAction(input: unknown): Promise<ActionResult<{ id: string }>> {
+  return guard(async (session) => {
+    const parsed = reservationInputSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    if (!(await requireDineIn(session.tenantId))) return failure("O salão está desligado em Configurações.");
+    const r = await createReservation(session.tenantId, parsed.data);
+    return r.ok ? success({ id: r.id }) : failure(r.error);
+  });
+}
+
+/** "Cancelar" (cliente desistiu) ou "Não veio" (passou do horário). */
+export async function closeReservationAction(input: unknown): Promise<ActionResult> {
+  return guard(async (session) => {
+    const parsed = reservationIdSchema.extend({ status: z.enum(["CANCELED", "NO_SHOW"]) }).safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const ok = await closeReservation(session.tenantId, parsed.data.reservationId, parsed.data.status);
+    return ok ? success(null) : failure("Reserva não encontrada ou já atendida.");
+  });
+}
+
+/** "Chegou": abre a conta da mesa com as pessoas da reserva. */
+export async function seatReservationAction(input: unknown): Promise<ActionResult<{ sessionId: string }>> {
+  return guard(async (session) => {
+    const parsed = reservationIdSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const r = await seatReservation(session.tenantId, parsed.data.reservationId);
+    return r.ok ? success({ sessionId: r.sessionId }) : failure(r.error);
   });
 }
