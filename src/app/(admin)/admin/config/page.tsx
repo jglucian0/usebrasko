@@ -8,6 +8,8 @@ import { parseConfigTab } from "@/components/admin/config-tab-ids";
 import { ConfigTabs } from "@/components/admin/config-tabs";
 import { CourierManager } from "@/components/admin/courier-manager";
 import { getAdminCouriers } from "@/actions/couriers-admin";
+import { getAdminWaiters } from "@/actions/waiters-admin";
+import { WaiterManager } from "@/components/admin/waiter-manager";
 import { getTablesBoard } from "@/actions/tables-admin";
 import { SalonSettingsForm } from "@/components/admin/salon-settings-form";
 import { PrintSettingsForm } from "@/components/admin/print-settings-form";
@@ -22,7 +24,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
   const session = await requireOwner();
   const initial = parseConfigTab((await searchParams).aba);
 
-  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon] = await Promise.all([
+  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList] = await Promise.all([
     getAdminStoreSettings(),
     getAdminTeam(),
     getAdminBotMessages(),
@@ -31,6 +33,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
     getPrintAgentStatus(),
     getAdminCouriers(),
     getTablesBoard(),
+    getAdminWaiters(),
   ]);
 
   return (
@@ -59,6 +62,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
             equipe: (
               <>
                 <CourierManager couriers={couriers} />
+                <WaiterManager waiters={waiterList} />
                 <TeamManager members={team} currentUserId={session.userId} />
               </>
             ),

@@ -22,7 +22,7 @@ export function isOperationalRole(role: unknown): role is AdminRole {
   return role === "OWNER" || role === "KITCHEN";
 }
 
-type TokenKind = "admin" | "courier";
+type TokenKind = "admin" | "courier" | "waiter";
 
 function getSecret(): Uint8Array {
   const secret = process.env.AUTH_SECRET;
