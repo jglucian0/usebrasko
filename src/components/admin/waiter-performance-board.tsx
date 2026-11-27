@@ -142,7 +142,12 @@ export function WaiterPerformanceBoard({ data }: { data: WaiterPerformanceData }
       </p>
 
       {data.rows.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 py-12 text-center text-sm text-slate-500">Nenhum garçom cadastrado ou com movimento no período.</p>
+        <div className="rounded-2xl border border-dashed border-slate-300 py-12 text-center text-sm text-slate-500">
+          <p>Nenhum garçom cadastrado ou com movimento no período.</p>
+          <Link href="/admin/config?aba=equipe" className="mt-2 inline-block font-bold text-amber-700 underline">
+            Cadastrar garçons em Configurações → Equipe
+          </Link>
+        </div>
       ) : (
         <ul className="space-y-3">
           {data.rows.map((row, i) => (

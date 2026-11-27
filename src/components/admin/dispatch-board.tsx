@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, Banknote, Bike, CheckCircle2, CreditCard, Wallet } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
@@ -56,6 +57,16 @@ export function DispatchBoard({ data, isOwner }: { data: DispatchData; isOwner: 
       {message ? (
         <p role="status" className={cn("rounded-xl border p-3 text-sm font-semibold", message.ok ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600" : "border-red-500/40 bg-red-500/10 text-red-600")}>
           {message.text}
+        </p>
+      ) : null}
+
+      {data.couriers.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          Nenhum entregador cadastrado.{" "}
+          <Link href="/admin/config?aba=equipe" className="font-bold underline">
+            Cadastre em Configurações → Equipe
+          </Link>{" "}
+          para atribuir as entregas.
         </p>
       ) : null}
 
