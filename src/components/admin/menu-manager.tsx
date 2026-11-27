@@ -11,7 +11,8 @@ import {
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Pencil, Plus } from "lucide-react";
+import { ClipboardList, GripVertical, Pencil, Plus } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -24,6 +25,7 @@ import type { CatalogCategoryWithStatus } from "@/infra/db/queries";
 import { cn, formatCents } from "@/lib/utils";
 
 import { AddonManager } from "./addon-manager";
+import { useModules } from "./modules-context";
 import { CategoryForm, ProductForm } from "./menu-form";
 import { PageHeader } from "./page-header";
 import { useRunAction } from "./use-run-action";
@@ -42,6 +44,7 @@ function ProductRow({
   onEdit: () => void;
   dragDisabled: boolean;
 }) {
+  const modules = useModules();
   const { run, isPending, error } = useRunAction();
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: product.id,
@@ -73,6 +76,16 @@ function ProductRow({
             disabled={isPending}
             onCheckedChange={(checked) => run(() => toggleProductAvailability({ id: product.id, isAvailable: checked }))}
           />
+          {modules.erpFinance ? (
+            <Link
+              href="/admin/estoque?aba=fichas"
+              aria-label={`Ficha técnica de ${product.name}`}
+              title="Ficha técnica"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+            >
+              <ClipboardList className="h-4 w-4" />
+            </Link>
+          ) : null}
           <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Editar ${product.name}`} onClick={onEdit}>
             <Pencil className="h-4 w-4" />
           </Button>

@@ -3,8 +3,11 @@ import Link from "next/link";
 
 import { ScrollActiveNav } from "@/components/admin/scroll-active-nav";
 import { buttonVariants } from "@/components/ui/button";
-import { MONTH_REGEX, previousMonth } from "@/core/finance/chart-of-accounts";
+import { previousMonth } from "@/core/finance/chart-of-accounts";
 import { storeDate } from "@/core/finance/ledger-rules";
+import { visibleFinanceTabs } from "@/core/admin/nav";
+import type { StoreModules } from "@/core/store/modules";
+import { monthLabel, nextMonth, parseMonth } from "@/core/finance/month";
 import { isPeriodLocked, lastDayOfMonth, planClose, planReopen } from "@/core/finance/closing";
 import { calculateCmvDivergence } from "@/core/inventory/cmv";
 import { loadClosedUntil, loadClosingHistory } from "@/infra/finance/closing";
@@ -42,27 +45,12 @@ export function parseFinanceTab(value: string | undefined): FinanceTab {
   return FINANCE_TABS.some((t) => t.id === value && t.id !== "conciliacao") ? (value as FinanceTab) : "visao";
 }
 
-/** Mês `YYYY-MM` válido (e não futuro); padrão: mês corrente. */
-export function parseMonth(value: string | undefined): string {
-  const current = storeDate(new Date()).slice(0, 7);
-  return value && MONTH_REGEX.test(value) && value <= current ? value : current;
-}
+export { monthLabel, nextMonth, parseMonth };
 
-export function nextMonth(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
-}
-
-export function monthLabel(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  const name = new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString("pt-BR", { month: "long", timeZone: "UTC" });
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)} de ${y}`;
-}
-
-export function FinanceNav({ active, month, regime }: { active: FinanceTab; month: string; regime: "competencia" | "caixa" }) {
+export function FinanceNav({ active, month, regime, modules }: { active: FinanceTab; month: string; regime: "competencia" | "caixa"; modules: StoreModules }) {
   return (
     <ScrollActiveNav label="Seções do financeiro" className="relative flex w-fit max-w-full overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 [scrollbar-width:none]">
-      {FINANCE_TABS.map((tab) => (
+      {visibleFinanceTabs(FINANCE_TABS, modules, active).map((tab) => (
         <Link
           key={tab.id}
           href={tab.id === "visao" ? "/admin/financeiro" : tab.id === "conciliacao" ? "/admin/financeiro/conciliacao" : `/admin/financeiro?aba=${tab.id}&mes=${month}${tab.id === "dre" ? `&regime=${regime}` : ""}`}

@@ -24,6 +24,7 @@ import {
   parseFinancePeriod,
   type FinancePeriod,
 } from "@/infra/db/finance";
+import { getModulesOrAll } from "@/lib/cache/store-cache";
 import { cn, formatCents } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Financeiro | Admin", robots: { index: false, follow: false } };
@@ -112,6 +113,7 @@ export default async function AdminFinancePage({
   const session = await requireOwner();
 
   const query = await searchParams;
+  const modules = await getModulesOrAll(session.tenantId);
   const aba = parseFinanceTab(query.aba);
 
   if (aba !== "visao") {
@@ -123,7 +125,7 @@ export default async function AdminFinancePage({
           <PageHeader
             title="Financeiro"
             description="Plano de contas, DRE gerencial por competência ou caixa e exportação para o contador."
-            tabs={<FinanceNav active={aba} month={month} regime={regime} />}
+            tabs={<FinanceNav active={aba} month={month} regime={regime} modules={modules} />}
             actions={<FinanceToolbar aba={aba} month={month} regime={regime} />}
           />
           <LowStockAlert tenantId={session.tenantId} />
@@ -150,7 +152,7 @@ export default async function AdminFinancePage({
         <PageHeader
           title="Financeiro"
           description="Faturamento considera apenas pedidos entregues (valor total, com taxa de entrega)."
-          tabs={<FinanceNav active="visao" month={parseMonth(undefined)} regime="competencia" />}
+          tabs={<FinanceNav active="visao" month={parseMonth(undefined)} regime="competencia" modules={modules} />}
           actions={
             <>
               <nav className="flex rounded-xl border border-slate-200 bg-white p-1" aria-label="Período">

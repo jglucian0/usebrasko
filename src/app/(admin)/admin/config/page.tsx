@@ -10,6 +10,9 @@ import { CourierManager } from "@/components/admin/courier-manager";
 import { getAdminCouriers } from "@/actions/couriers-admin";
 import { getAdminWaiters } from "@/actions/waiters-admin";
 import { WaiterManager } from "@/components/admin/waiter-manager";
+import { getModulesState } from "@/actions/modules-admin";
+import { ModulesForm } from "@/components/admin/modules-form";
+import { ALL_MODULES } from "@/core/store/modules";
 import { getTablesBoard } from "@/actions/tables-admin";
 import { SalonSettingsForm } from "@/components/admin/salon-settings-form";
 import { PrintSettingsForm } from "@/components/admin/print-settings-form";
@@ -24,7 +27,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
   const session = await requireOwner();
   const initial = parseConfigTab((await searchParams).aba);
 
-  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList] = await Promise.all([
+  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList, modules] = await Promise.all([
     getAdminStoreSettings(),
     getAdminTeam(),
     getAdminBotMessages(),
@@ -34,6 +37,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
     getAdminCouriers(),
     getTablesBoard(),
     getAdminWaiters(),
+    getModulesState(),
   ]);
 
   return (
@@ -59,6 +63,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
               />
             ),
             salao: salon.ok ? <SalonSettingsForm settings={salon.data.settings} tables={salon.data.tables} /> : null,
+            modulos: <ModulesForm modules={modules ?? ALL_MODULES} />,
             equipe: (
               <>
                 <CourierManager couriers={couriers} />

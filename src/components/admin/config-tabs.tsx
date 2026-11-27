@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, LayoutGrid, Printer, Store, Users } from "lucide-react";
+import { Bot, LayoutGrid, Blocks, Printer, Store, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import type { ConfigTab } from "./config-tab-ids";
@@ -13,6 +13,7 @@ const TABS: readonly TabItem<ConfigTab>[] = [
   { id: "impressao", label: "Impressão", icon: <Printer className="h-4 w-4" /> },
   { id: "salao", label: "Salão & Mesas", icon: <LayoutGrid className="h-4 w-4" /> },
   { id: "equipe", label: "Equipe & Entregadores", icon: <Users className="h-4 w-4" /> },
+  { id: "modulos", label: "Módulos & Recursos", icon: <Blocks className="h-4 w-4" /> },
 ];
 
 /**

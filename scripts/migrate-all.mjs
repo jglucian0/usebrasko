@@ -51,6 +51,7 @@ const MIGRATIONS = [
   "waiter-performance",
   "table-merge",
   "table-audit",
+  "modules",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

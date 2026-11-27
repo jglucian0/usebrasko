@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 
 import type { CatalogDeliveryZone } from "@/core/schemas/product";
 import { resolveDineInSettings } from "@/core/store/dine-in-settings";
+import { ALL_MODULES, resolveModules, type StoreModules } from "@/core/store/modules";
 import type { OpeningHours } from "@/core/store/opening-hours";
 import { db } from "@/infra/db";
 import { loadCatalog, loadDeliveryZones, type CatalogCategoryWithStatus } from "@/infra/db/queries";
@@ -108,6 +109,35 @@ export function getCachedDineInEnabled(tenantId: string): Promise<boolean> {
     ["dine-in-enabled", tenantId],
     { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.storeConfig },
   )();
+}
+
+/**
+ * Módulos ligados (menu lateral e abas do financeiro). Cache na tag `store-config`: o menu não abre o Neon a cada
+ * página. Falha de leitura é tratada por quem chama (cai em "tudo ligado" para não esconder funções por erro).
+ */
+export function getCachedModules(tenantId: string): Promise<StoreModules> {
+  return unstable_cache(
+    async (): Promise<StoreModules> => {
+      const [row] = await db
+        .select({ modules: storeSettings.modules, dineIn: storeSettings.dineInSettings })
+        .from(storeSettings)
+        .where(eq(storeSettings.tenantId, tenantId))
+        .limit(1);
+      return resolveModules(row?.modules, resolveDineInSettings(row?.dineIn).enabled);
+    },
+    ["store-modules", tenantId],
+    { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.storeConfig },
+  )();
+}
+
+/** Como `getCachedModules`, mas uma falha de leitura mostra tudo (nunca esconde função por causa de erro). */
+export async function getModulesOrAll(tenantId: string): Promise<StoreModules> {
+  try {
+    return await getCachedModules(tenantId);
+  } catch (error) {
+    console.warn("[modules] leitura falhou, mostrando todos", error);
+    return ALL_MODULES;
+  }
 }
 
 /** Zonas de entrega (área de cobertura). */

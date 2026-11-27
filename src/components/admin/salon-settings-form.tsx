@@ -2,7 +2,7 @@
 
 import { Pencil, Plus, QrCode, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { removeTableAction, saveDineInSettingsAction, saveTableAction, setTableActiveAction } from "@/actions/tables-admin";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import type { TableBoardRow } from "@/infra/tables/tables";
 import { cn } from "@/lib/utils";
 
 import { FormField } from "./form-field";
+import { isFormDirty, StickySaveBar } from "./sticky-save-bar";
 import { Toast, type ToastState } from "./toast";
 import { useRunAction } from "./use-run-action";
 
@@ -48,6 +49,13 @@ export function SalonSettingsForm({ settings, tables }: { settings: DineInSettin
   const dismiss = useCallback(() => setToast(null), []);
 
   const [form, setForm] = useState<DineInSettings>(settings);
+  const [saved, setSaved] = useState<DineInSettings>(settings);
+  const isDirty = isFormDirty(form, saved);
+  /* Ligar/desligar o salão é em Módulos & Recursos (mesmo campo): acompanha o valor atual do servidor. */
+  useEffect(() => {
+    setForm((f) => ({ ...f, enabled: settings.enabled }));
+    setSaved((f) => ({ ...f, enabled: settings.enabled }));
+  }, [settings.enabled]);
   const [localError, setLocalError] = useState<string | null>(null);
   const set = <K extends keyof DineInSettings>(key: K, value: DineInSettings[K]) => setForm((f) => ({ ...f, [key]: value }));
   const num = (key: "serviceFeePct" | "waiterCommissionPct" | "tableTimeAlertMinutes") => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -60,7 +68,10 @@ export function SalonSettingsForm({ settings, tables }: { settings: DineInSettin
     if (form.tableTimeAlertMinutes < 15 || form.tableTimeAlertMinutes > 480) return setLocalError("Alerta de tempo: de 15 a 480 minutos.");
     run(
       () => saveDineInSettingsAction(form),
-      () => setToast({ kind: "success", message: "Configurações do salão salvas." }),
+      () => {
+        setSaved(form);
+        setToast({ kind: "success", message: "Configurações do salão salvas." });
+      },
     );
   }
 
@@ -101,7 +112,9 @@ export function SalonSettingsForm({ settings, tables }: { settings: DineInSettin
       <Toast toast={toast} onDismiss={dismiss} />
 
       <Card title="Atendimento no salão" description="Mesas com QR Code, pedidos direto na cozinha e conta aberta por mesa. Fica desligado até você ativar.">
-        <Toggle label="Ativar o salão" text="Mostra o painel de Mesas e libera o QR Code das mesas." checked={form.enabled} onChange={(v) => set("enabled", v)} />
+        <p className={cn("rounded-xl border p-3 text-sm", form.enabled ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-amber-200 bg-amber-50 text-amber-800")}>
+          {form.enabled ? "Salão ligado." : "Salão desligado."} Para ligar ou desligar, use a aba Módulos & Recursos.
+        </p>
 
         <div className="space-y-3">
           <Toggle label="Cliente pede pelo QR da mesa" text="O cliente lê o QR, escolhe os itens e o pedido vai para a cozinha com o número da mesa." checked={form.qrOrdering} disabled={!form.enabled} onChange={(v) => set("qrOrdering", v)} />
@@ -166,14 +179,12 @@ export function SalonSettingsForm({ settings, tables }: { settings: DineInSettin
           </div>
         </div>
 
-        {localError || error ? (
+        {localError ? (
           <p role="alert" className="text-sm font-semibold text-red-600">
-            {localError ?? error}
+            {localError}
           </p>
         ) : null}
-        <Button type="button" onClick={save} disabled={isPending}>
-          {isPending ? "Salvando…" : "Salvar configurações do salão"}
-        </Button>
+
       </Card>
 
       <Card title="Mesas" description="Cadastre as mesas e imprima o QR Code de cada uma para colar na mesa.">
@@ -258,6 +269,17 @@ export function SalonSettingsForm({ settings, tables }: { settings: DineInSettin
           </>
         )}
       </Card>
+      <StickySaveBar
+        isDirty={isDirty}
+        isPending={isPending}
+        error={error}
+        onDiscard={() => {
+          setForm(saved);
+          setLocalError(null);
+        }}
+        onSave={save}
+        message="Alterações não salvas em Salão & Mesas"
+      />
     </div>
   );
 }

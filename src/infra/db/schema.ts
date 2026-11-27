@@ -23,6 +23,7 @@ import type { BotMessages } from "@/core/store/bot-messages";
 import type { KnowledgeEntry } from "@/core/store/bot-knowledge";
 import type { PrintSettings } from "@/core/store/print-settings";
 import type { DineInSettings } from "@/core/store/dine-in-settings";
+import type { StoredModules } from "@/core/store/modules";
 import type { AdReferral, Attribution } from "@/lib/attribution";
 
 /* ------------------------------------------------------------------ */
@@ -162,6 +163,8 @@ export const storeSettings = pgTable(
     printSettings: jsonb("print_settings").$type<Partial<PrintSettings>>(),
     /** Salão (mesas, QR, garçons); nulo = desligado com os padrões de `DEFAULT_DINE_IN_SETTINGS`. */
     dineInSettings: jsonb("dine_in_settings").$type<Partial<DineInSettings>>(),
+    /** Módulos opcionais do painel (marketing, gestão avançada); nulo = só o núcleo. O salão fica em `dineInSettings.enabled`. */
+    modules: jsonb("modules").$type<StoredModules>(),
     /** WhatsApp do dono: só ele manda foto de notinha de compra para virar rascunho de estoque/DRE. */
     ownerPhone: text("owner_phone"),
     updatedAt: timestamp("updated_at", { withTimezone: true })

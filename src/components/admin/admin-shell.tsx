@@ -27,52 +27,32 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } fr
 
 import { logoutAdmin } from "@/actions/auth";
 import type { AdminRole } from "@/core/schemas/common";
+import { NAV_SECTIONS, visibleNavItems } from "@/core/admin/nav";
 import { cn } from "@/lib/utils";
 
 import { useAdminPolling } from "./admin-polling";
+import { useModules } from "./modules-context";
 import { StoreStatusSwitch } from "./store-status-switch";
 
-type NavItem = {
-  id: string;
-  href: string;
-  label: string;
-  icon: typeof ShoppingBag;
-  ownerOnly?: boolean;
-  /** Mostra o contador de pedidos novos. */
-  badge?: "newOrders";
+/** Ícone de cada item (a lista de itens e a regra de módulos ficam em `core/admin/nav.ts`, pura e testada). */
+const NAV_ICONS: Record<string, typeof ShoppingBag> = {
+  pedidos: ShoppingBag,
+  mesas: LayoutGrid,
+  cardapio: UtensilsCrossed,
+  despacho: Bike,
+  marketing: Megaphone,
+  milhas: Plane,
+  cupons: Ticket,
+  financeiro: Wallet,
+  garcons: Award,
+  estoque: Package,
+  clientes: Users,
+  entregas: MapPinned,
+  falhas: AlertTriangle,
+  config: Settings,
 };
 
-const SECTIONS: readonly { title: string; items: readonly NavItem[] }[] = [
-  {
-    title: "Operação",
-    items: [
-      { id: "pedidos", href: "/admin/pedidos", label: "Pedidos", icon: ShoppingBag, badge: "newOrders" },
-      { id: "mesas", href: "/admin/mesas", label: "Mesas", icon: LayoutGrid },
-      { id: "cardapio", href: "/admin/cardapio", label: "Cardápio", icon: UtensilsCrossed },
-      { id: "despacho", href: "/admin/despacho", label: "Despacho", icon: Bike },
-    ],
-  },
-  {
-    title: "Crescimento",
-    items: [
-      { id: "marketing", href: "/admin/marketing", label: "Marketing", icon: Megaphone, ownerOnly: true },
-      { id: "milhas", href: "/admin/milhas", label: "Milhas", icon: Plane, ownerOnly: true },
-      { id: "cupons", href: "/admin/cupons", label: "Cupons", icon: Ticket, ownerOnly: true },
-    ],
-  },
-  {
-    title: "Gestão",
-    items: [
-      { id: "financeiro", href: "/admin/financeiro", label: "Financeiro", icon: Wallet, ownerOnly: true },
-      { id: "garcons", href: "/admin/garcons", label: "Garçons", icon: Award, ownerOnly: true },
-      { id: "estoque", href: "/admin/estoque", label: "Estoque", icon: Package, ownerOnly: true },
-      { id: "clientes", href: "/admin/clientes", label: "Clientes", icon: Users, ownerOnly: true },
-      { id: "entregas", href: "/admin/entregas", label: "Áreas e Frete", icon: MapPinned, ownerOnly: true },
-      { id: "falhas", href: "/admin/falhas", label: "Falhas", icon: AlertTriangle, ownerOnly: true },
-      { id: "config", href: "/admin/config", label: "Configurações", icon: Settings, ownerOnly: true },
-    ],
-  },
-];
+const SECTIONS = NAV_SECTIONS;
 
 const NEW_ORDERS_POLL_MS = 20_000;
 
@@ -122,17 +102,19 @@ function SidebarNav({ role, onNavigate }: { role: AdminRole; onNavigate: () => v
   const pathname = usePathname();
   const active = activeNavId(pathname);
   const newOrders = useNewOrdersCount();
+  const modules = useModules();
 
   return (
     <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Menu do painel">
       {SECTIONS.map((section) => {
-        const items = section.items.filter((item) => !item.ownerOnly || role === "OWNER");
+        const items = visibleNavItems(section, role, modules);
         if (items.length === 0) return null;
         return (
           <div key={section.title}>
             <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">{section.title}</p>
             <ul className="space-y-1">
-              {items.map(({ id, href, label, icon: Icon, badge }) => {
+              {items.map(({ id, href, label, badge }) => {
+                const Icon = NAV_ICONS[id] ?? ShoppingBag;
                 const isActive = active === id;
                 const count = badge === "newOrders" ? newOrders : 0;
                 return (

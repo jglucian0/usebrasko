@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { storeDate } from "@/core/finance/ledger-rules";
 import { requireOwner } from "@/infra/auth/admin-guard";
 import { loadIgnored, loadReconciliation } from "@/infra/banking/reconciliation";
+import { getModulesOrAll } from "@/lib/cache/store-cache";
 import { loadAccounts } from "@/infra/finance/ledger";
 
 export const metadata: Metadata = { title: "Conciliação bancária | Admin", robots: { index: false, follow: false } };
@@ -21,6 +22,7 @@ function parseTolerance(value: string | undefined, max: number): number {
 export default async function ReconciliationPage({ searchParams }: { searchParams: Promise<{ taxa?: string; fixo?: string }> }) {
   const session = await requireOwner();
   const query = await searchParams;
+  const modules = await getModulesOrAll(session.tenantId);
   const toleranceBps = Math.round(parseTolerance(query.taxa, 20) * 100);
   const toleranceCents = Math.round(parseTolerance(query.fixo, 1000) * 100);
 
@@ -36,7 +38,7 @@ export default async function ReconciliationPage({ searchParams }: { searchParam
         <PageHeader
           title="Financeiro"
           description="Importe o extrato OFX do banco, confirme as sugestões de conciliação e lance o que não estava no sistema (tarifas, débitos automáticos)."
-          tabs={<FinanceNav active="conciliacao" month={storeDate(new Date()).slice(0, 7)} regime="competencia" />}
+          tabs={<FinanceNav active="conciliacao" month={storeDate(new Date()).slice(0, 7)} regime="competencia" modules={modules} />}
         />
         <ReconciliationBoard
           transactions={view.transactions.map((t) => ({

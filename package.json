@@ -48,6 +48,7 @@
     "db:migrate-waiter-performance": "tsx --env-file=.env.local src/infra/db/migrate-waiter-performance.ts",
     "db:migrate-table-merge": "tsx --env-file=.env.local src/infra/db/migrate-table-merge.ts",
     "db:migrate-table-audit": "tsx --env-file=.env.local src/infra/db/migrate-table-audit.ts",
+    "db:migrate-modules": "tsx --env-file=.env.local src/infra/db/migrate-modules.ts",
     "db:migrate-receipts": "tsx --env-file=.env.local src/infra/db/migrate-receipts.ts",
     "db:migrate-dre-precision": "tsx --env-file=.env.local src/infra/db/migrate-dre-precision.ts",
     "db:migrate-financial-alerts": "tsx --env-file=.env.local src/infra/db/migrate-financial-alerts.ts",
