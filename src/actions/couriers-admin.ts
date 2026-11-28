@@ -1,7 +1,8 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { and, asc, eq, gte, isNotNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import { courierActiveSchema, courierInputSchema, courierPasswordSchema } from "@/core/schemas/admin";
 import { getActiveAdminSession } from "@/infra/auth/active-session";
@@ -97,6 +98,40 @@ export async function resetCourierPassword(input: unknown): Promise<ActionResult
       .returning({ id: couriers.id });
     if (done.length === 0) return failure("Entregador não encontrado.");
     invalidateCourierCache(session.tenantId, parsed.data.id);
+    return success(null);
+  });
+}
+
+const deleteSchema = z.object({ id: z.string().uuid() });
+
+/**
+ * Exclui o cadastro. Recusa com entrega na mão dele ou entrega concluída ainda sem acerto: o vínculo some das
+ * entregas antigas (FK `set null`), então o acerto precisa estar fechado antes. Dá para desativar no lugar.
+ */
+export async function deleteCourier(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const parsed = deleteSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const { id } = parsed.data;
+    const [found] = await db.select({ id: couriers.id }).from(couriers).where(and(eq(couriers.id, id), eq(couriers.tenantId, session.tenantId))).limit(1);
+    if (!found) return failure("Entregador não encontrado.");
+
+    const [pending] = await db
+      .select({ total: count() })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.tenantId, session.tenantId),
+          eq(orders.courierId, id),
+          or(eq(orders.status, "OUT_FOR_DELIVERY"), and(eq(orders.status, "DELIVERED"), isNull(orders.courierSettledAt))),
+        ),
+      );
+    if ((pending?.total ?? 0) > 0) {
+      return failure("Este entregador tem entrega em andamento ou ainda sem acerto. Conclua o acerto em Despacho antes de excluir (ou apenas desative o acesso).");
+    }
+
+    await db.delete(couriers).where(and(eq(couriers.id, id), eq(couriers.tenantId, session.tenantId)));
+    invalidateCourierCache(session.tenantId, id);
     return success(null);
   });
 }

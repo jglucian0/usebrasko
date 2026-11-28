@@ -1,7 +1,8 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { and, asc, eq, gte, isNotNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import { courierActiveSchema, courierInputSchema, courierPasswordSchema } from "@/core/schemas/admin";
 import { getActiveAdminSession } from "@/infra/auth/active-session";
@@ -9,7 +10,7 @@ import type { AdminSession } from "@/infra/auth/session";
 import { invalidateWaiterCache } from "@/infra/auth/waiter-session";
 import { db } from "@/infra/db";
 import { startOfStoreDay } from "@/infra/db/admin-orders";
-import { orders, waiters } from "@/infra/db/schema";
+import { orders, tableSessions, waiters } from "@/infra/db/schema";
 import { isUniqueViolation } from "@/infra/db/errors";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
@@ -97,6 +98,44 @@ export async function resetWaiterPassword(input: unknown): Promise<ActionResult>
       .returning({ id: waiters.id });
     if (done.length === 0) return failure("Garçom não encontrado.");
     invalidateWaiterCache(session.tenantId, parsed.data.id);
+    return success(null);
+  });
+}
+
+const deleteSchema = z.object({ id: z.string().uuid() });
+
+/**
+ * Exclui o cadastro. Recusa com conta aberta no nome dele ou com venda/taxa ainda sem acerto (o crédito some das
+ * contas antigas, FK `set null`). Dá para desativar no lugar.
+ */
+export async function deleteWaiter(input: unknown): Promise<ActionResult> {
+  return guardOwner(async (session) => {
+    const parsed = deleteSchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const { id } = parsed.data;
+    const [found] = await db.select({ id: waiters.id }).from(waiters).where(and(eq(waiters.id, id), eq(waiters.tenantId, session.tenantId))).limit(1);
+    if (!found) return failure("Garçom não encontrado.");
+
+    const [sessionsPending] = await db
+      .select({ total: count() })
+      .from(tableSessions)
+      .where(
+        and(
+          eq(tableSessions.tenantId, session.tenantId),
+          eq(tableSessions.waiterId, id),
+          or(eq(tableSessions.status, "OPEN"), and(eq(tableSessions.status, "CLOSED"), isNull(tableSessions.waiterFeeSettledAt))),
+        ),
+      );
+    const [ordersPending] = await db
+      .select({ total: count() })
+      .from(orders)
+      .where(and(eq(orders.tenantId, session.tenantId), eq(orders.waiterId, id), ne(orders.status, "CANCELED"), isNull(orders.waiterSettledAt)));
+    if ((sessionsPending?.total ?? 0) > 0 || (ordersPending?.total ?? 0) > 0) {
+      return failure("Este garçom tem conta aberta ou venda ainda sem acerto. Faça o acerto em Garçons antes de excluir (ou apenas desative o acesso).");
+    }
+
+    await db.delete(waiters).where(and(eq(waiters.id, id), eq(waiters.tenantId, session.tenantId)));
+    invalidateWaiterCache(session.tenantId, id);
     return success(null);
   });
 }

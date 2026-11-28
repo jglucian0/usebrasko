@@ -1,9 +1,9 @@
 "use client";
 
-import { UtensilsCrossed, KeyRound } from "lucide-react";
+import { UtensilsCrossed, KeyRound, Trash2 } from "lucide-react";
 import { useCallback, useState } from "react";
 
-import { createWaiter, resetWaiterPassword, setWaiterActive, type AdminWaiter } from "@/actions/waiters-admin";
+import { createWaiter, deleteWaiter, resetWaiterPassword, setWaiterActive, type AdminWaiter } from "@/actions/waiters-admin";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -24,6 +24,15 @@ function WaiterRow({ waiter, onToast }: { waiter: AdminWaiter; onToast: (t: Toas
     run(async () => {
       const result = await setWaiterActive({ id: waiter.id, isActive });
       onToast(result.ok ? { kind: "success", message: isActive ? "Acesso ativado." : "Acesso desativado." } : { kind: "error", message: result.error });
+      return result;
+    });
+  }
+
+  function remove() {
+    if (!window.confirm(`Excluir garçom ${waiter.name}? O cadastro e o acesso dele são apagados e não dá para desfazer.`)) return;
+    run(async () => {
+      const result = await deleteWaiter({ id: waiter.id });
+      onToast(result.ok ? { kind: "success", message: `${waiter.name} excluído.` } : { kind: "error", message: result.error });
       return result;
     });
   }
@@ -53,6 +62,9 @@ function WaiterRow({ waiter, onToast }: { waiter: AdminWaiter; onToast: (t: Toas
         <div className="flex items-center gap-3">
           <Button type="button" size="sm" variant="outline" onClick={() => setResetting((v) => !v)}>
             <KeyRound className="h-4 w-4" /> Nova senha
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={remove} disabled={isPending} aria-label={`Excluir garçom ${waiter.name}`} className="border-red-200 text-red-700 hover:bg-red-50">
+            <Trash2 className="h-4 w-4" />
           </Button>
           <Switch aria-label={`Acesso de ${waiter.name}`} checked={waiter.isActive} disabled={isPending} onCheckedChange={toggle} />
         </div>
