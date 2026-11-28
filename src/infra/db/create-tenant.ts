@@ -12,6 +12,7 @@ import { eq } from "drizzle-orm";
 import { isValidTenantSlug, normalizeHost } from "@/core/tenant/host";
 
 import { db } from "./index";
+import { isUndefinedTable } from "./errors";
 import { adminUsers, tenantDomains, tenants, type OpeningHours } from "./schema";
 
 function arg(name: string): string | undefined {
@@ -62,6 +63,7 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
+  if (isUndefinedTable(error)) console.error("Falta uma tabela neste banco. Rode antes: npm run db:migrate-tenant-domains (ou db:migrate-all) com o mesmo arquivo .env.");
+  else console.error(error instanceof Error ? error.message : error);
   process.exit(1);
 });
