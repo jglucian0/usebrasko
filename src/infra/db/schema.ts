@@ -231,6 +231,7 @@ export const adminUsers = pgTable(
   (t) => [
     index("admin_users_tenant_idx").on(t.tenantId),
     uniqueIndex("admin_users_tenant_email_uq").on(t.tenantId, t.email),
+    uniqueIndex("admin_users_email_ci_uq").on(sql`lower(${t.email})`),
   ],
 );
 

@@ -1,17 +1,16 @@
 "use server";
 
 import bcrypt from "bcryptjs";
-import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { loginSchema } from "@/core/schemas/admin";
+import { canLoginOnHost } from "@/core/tenant/host";
+import { findAdminByEmail } from "@/infra/auth/admin-lookup";
 import { invalidateAdminActiveCache, revokeAdminSessions } from "@/infra/auth/active-session";
 import { clearAdminSessionCookie, getAdminSession, setAdminSessionCookie } from "@/infra/auth/session";
-import { db } from "@/infra/db";
-import { adminUsers } from "@/infra/db/schema";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
-import { getTenantRef } from "@/infra/tenant/resolve";
+import { getHostTarget, getTenantRef } from "@/infra/tenant/resolve";
 
 import { failure, fromZod, type ActionFailure } from "./result";
 
@@ -48,25 +47,16 @@ export async function loginAdmin(
     return failure(`Muitas tentativas. Tente novamente em ${minutes} min.`);
   }
 
-  const ref = await getTenantRef();
-  if (!ref) return failure("Loja não encontrada.");
+  /* Painel único (app.): a loja vem do usuário (e-mail único no sistema). Endereço de loja: só entra gente dela. */
+  const target = await getHostTarget();
+  const ref = target.kind === "PANEL" ? null : await getTenantRef();
+  if (target.kind !== "PANEL" && !ref) return failure("Loja não encontrada.");
 
-  const [user] = await db
-    .select({
-      id: adminUsers.id,
-      tenantId: adminUsers.tenantId,
-      name: adminUsers.name,
-      role: adminUsers.role,
-      isActive: adminUsers.isActive,
-      passwordHash: adminUsers.passwordHash,
-      tokenVersion: adminUsers.tokenVersion,
-    })
-    .from(adminUsers)
-    .where(and(eq(adminUsers.tenantId, ref.id), eq(adminUsers.email, parsed.data.email)))
-    .limit(1);
+  const user = await findAdminByEmail(parsed.data.email);
 
   const passwordOk = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
-  if (!user || !passwordOk) return failure(INVALID_CREDENTIALS);
+  /* Senha certa mas de outra loja: a mesma mensagem, para não confirmar a quem tenta que o e-mail existe. */
+  if (!user || !passwordOk || !canLoginOnHost(target.kind, ref?.id ?? null, user.tenantId)) return failure(INVALID_CREDENTIALS);
   if (!user.isActive) return failure("Acesso desativado. Fale com o proprietário da loja.");
 
   await setAdminSessionCookie({

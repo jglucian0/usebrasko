@@ -100,3 +100,9 @@ export async function getTenantRef(): Promise<TenantRef | null> {
     return null;
   }
 }
+
+/** Tipo do endereço desta requisição (painel único, subdomínio, domínio próprio...). Só regra pura, sem banco. */
+export async function getHostTarget(): Promise<HostTarget> {
+  const h = await headers();
+  return classifyHost(h.get("x-tenant-host"), parseHostConfig(process.env));
+}

@@ -10,6 +10,7 @@ import { maskPhone } from "@/infra/security/mask";
 import bcrypt from "bcryptjs";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, max, notInArray } from "drizzle-orm";
 
+import { isAdminEmailTaken } from "@/infra/auth/admin-lookup";
 import { invalidateAdminActiveCache } from "@/infra/auth/active-session";
 import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
 import { after } from "next/server";
@@ -1067,12 +1068,8 @@ export async function createTeamMember(input: unknown): Promise<ActionResult<{ i
     if (!parsed.success) return fromZod(parsed.error);
     const data = parsed.data;
 
-    const [existing] = await db
-      .select({ id: adminUsers.id })
-      .from(adminUsers)
-      .where(and(eq(adminUsers.tenantId, session.tenantId), eq(adminUsers.email, data.email)))
-      .limit(1);
-    if (existing) return failure("Já existe um usuário com este e-mail.");
+    /* O e-mail identifica a pessoa e a loja no login: não pode se repetir em NENHUMA loja. */
+    if (await isAdminEmailTaken(data.email)) return failure("Este e-mail já está em uso. Use outro.");
 
     const passwordHash = await bcrypt.hash(data.password, 10);
     try {
@@ -1089,7 +1086,7 @@ export async function createTeamMember(input: unknown): Promise<ActionResult<{ i
       return success({ id: row.id });
     } catch (error) {
       const e = error as { code?: string; cause?: { code?: string } };
-      if (e.code === "23505" || e.cause?.code === "23505") return failure("Já existe um usuário com este e-mail.");
+      if (e.code === "23505" || e.cause?.code === "23505") return failure("Este e-mail já está em uso. Use outro.");
       throw error;
     }
   });

@@ -80,3 +80,13 @@ export function parseHostConfig(env: Record<string, string | undefined>): HostCo
   const panelHost = normalizeHost(env.PLATFORM_PANEL_HOST);
   return { baseDomain: baseDomain || null, panelHost: panelHost || null };
 }
+
+/**
+ * O usuário (de uma loja) pode abrir o painel NESTE endereço? No painel único qualquer usuário entra, e a loja vem
+ * dele. No endereço de uma loja (subdomínio ou domínio próprio) só entra quem é dessa loja. Endereço sem loja
+ * (desconhecido, modo estrito) não aceita login.
+ */
+export function canLoginOnHost(kind: HostTarget["kind"], hostTenantId: string | null, userTenantId: string): boolean {
+  if (kind === "PANEL") return true;
+  return hostTenantId !== null && hostTenantId === userTenantId;
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { classifyHost, isValidTenantSlug, normalizeHost, parseHostConfig, RESERVED_SUBDOMAINS } from "./host";
+import { canLoginOnHost, classifyHost, isValidTenantSlug, normalizeHost, parseHostConfig, RESERVED_SUBDOMAINS } from "./host";
 
 const cfg = { baseDomain: "brasko.com.br", panelHost: "app.brasko.com.br" };
 
@@ -80,5 +80,23 @@ describe("parseHostConfig", () => {
   it("variável vazia = não configurado", () => {
     expect(parseHostConfig({})).toEqual({ baseDomain: null, panelHost: null });
     expect(parseHostConfig({ PLATFORM_BASE_DOMAIN: "  " })).toEqual({ baseDomain: null, panelHost: null });
+  });
+});
+
+describe("canLoginOnHost", () => {
+  it("o painel único aceita usuário de qualquer loja", () => {
+    expect(canLoginOnHost("PANEL", null, "loja-a")).toBe(true);
+    expect(canLoginOnHost("PANEL", null, "loja-b")).toBe(true);
+  });
+
+  it("o endereço de uma loja só aceita gente da própria loja", () => {
+    expect(canLoginOnHost("SUBDOMAIN", "loja-a", "loja-a")).toBe(true);
+    expect(canLoginOnHost("SUBDOMAIN", "loja-a", "loja-b")).toBe(false);
+    expect(canLoginOnHost("DOMAIN", "loja-a", "loja-b")).toBe(false);
+  });
+
+  it("endereço sem loja não aceita login", () => {
+    expect(canLoginOnHost("UNKNOWN", null, "loja-a")).toBe(false);
+    expect(canLoginOnHost("DOMAIN", null, "loja-a")).toBe(false);
   });
 });
