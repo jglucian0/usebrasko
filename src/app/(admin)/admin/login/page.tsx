@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/components/admin/login-form";
+import { getActiveAdminSession } from "@/infra/auth/active-session";
 
 export const metadata: Metadata = { title: "Entrar | Admin", robots: { index: false, follow: false } };
 
@@ -14,7 +16,11 @@ const GRID_BG: React.CSSProperties = {
   backgroundSize: "100% 100%, 44px 44px, 44px 44px",
 };
 
-export default function AdminLoginPage() {
+export default async function AdminLoginPage() {
+  /* Já logado de verdade (usuário ativo no banco) vai direto ao painel; cookie velho/revogado só mostra o formulário. */
+  const session = await getActiveAdminSession().catch(() => null);
+  if (session) redirect("/admin");
+
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[#071329] p-4" style={GRID_BG}>
       <LoginForm />

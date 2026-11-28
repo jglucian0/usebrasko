@@ -88,10 +88,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
-    if (isLogin && session) {
-      return NextResponse.redirect(new URL("/admin", request.url));
-    }
-
+    /* Quem já tem sessão é levado ao painel pela PÁGINA de login, que confere no banco. Aqui só há o cookie
+       assinado: um cookie de usuário apagado/revogado mandaria /admin -> /admin/login -> /admin sem fim. */
     if (session) {
       headers.set("x-tenant-id", session.tenantId);
       headers.set("x-admin-user-id", session.userId);
