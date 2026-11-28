@@ -4,6 +4,8 @@ import { ChevronDown, ChevronUp, Minus, Plus, ShoppingBag, Trash2 } from "lucide
 import { useState } from "react";
 
 import type { PublicTenant } from "@/actions/storefront";
+import { StoreLogo } from "@/components/storefront/store-logo";
+
 import type { CatalogCategory } from "@/core/schemas/product";
 import type { StoreStatus } from "@/core/store/opening-hours";
 import { Menu } from "@/components/storefront/menu";
@@ -39,6 +41,7 @@ function QuickMenuInner({
   if (step === "details" && (!empty || submitted)) {
     return (
       <QuickCheckoutForm
+        logo={{ name: tenant.name, logoUrl: tenant.logoUrl, flagship: tenant.brand.flagship }}
         token={token}
         prefill={prefill}
         subtotalCents={subtotalCents}
@@ -72,8 +75,7 @@ function QuickMenuInner({
   return (
     <div style={brandStyle(tenant.primaryColor)} className="min-h-dvh bg-[#071329]">
       <header className="flex h-16 items-center justify-center border-b border-white/10 bg-[#071329]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo_passaporteburguer_nav.min.webp" alt={tenant.name} className="h-10 w-auto object-contain" />
+        <StoreLogo store={{ name: tenant.name, logoUrl: tenant.logoUrl, flagship: tenant.brand.flagship }} />
       </header>
 
       <main className="pb-40">

@@ -225,7 +225,7 @@ export function KdsOrderCard({
           <a
             href={whatsappLink(
               `55${order.customerPhone}`,
-              `Olá ${order.customerName}! Sobre seu pedido #${order.orderNumber} no Passaporte Burguer:`,
+              `Olá ${order.customerName}! Sobre seu pedido #${order.orderNumber}:`,
             )}
             target="_blank"
             rel="noopener noreferrer"

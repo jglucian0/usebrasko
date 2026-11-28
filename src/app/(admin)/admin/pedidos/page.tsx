@@ -33,7 +33,7 @@ export default async function AdminOrdersPage() {
         initialOrders={orders}
         initialNow={Date.now()}
         menu={menu}
-        storeName={settings?.name ?? "Passaporte Burguer"}
+        storeName={settings?.name ?? "Sua loja"}
         storePhone={settings?.phoneWhatsapp ?? null}
         etaMinutes={settings?.estimatedDeliveryMinutes ?? 40}
         canReconcile={session.role === "OWNER"}

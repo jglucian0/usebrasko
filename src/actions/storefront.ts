@@ -47,6 +47,7 @@ import {
 import { loadStoreSettings } from "@/infra/db/store-settings";
 import { recordTimelineEvent } from "@/infra/db/timeline";
 import { getTenantRef } from "@/infra/tenant/resolve";
+import { buildStoreBrand, type StoreBrand } from "@/core/brand/store-brand";
 import { getCachedDeliveryZones, getCachedMenu, getCachedStoreConfig } from "@/lib/cache/store-cache";
 
 import { failure, fromZod, success, type ActionFailure, type ActionResult } from "./result";
@@ -58,6 +59,8 @@ import { isOnlinePaymentAvailable } from "@/infra/payments/tenant-account";
 /* ------------------------------------------------------------------ */
 
 export type PublicTenant = {
+  /** Marca da loja nas telas públicas (nome, textos, endereço); a loja de marca própria mantém os textos fixos. */
+  brand: StoreBrand;
   id: string;
   name: string;
   slug: string;
@@ -142,6 +145,12 @@ export async function getStorefrontData(): Promise<StorefrontData | null> {
   return {
     tenant: {
       ...config.tenant,
+      brand: buildStoreBrand({
+        name: config.tenant.name,
+        slug: config.tenant.slug,
+        address: config.settings.address ?? null,
+        flagship: config.tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"),
+      }),
       openingHours: config.settings.openingHours,
       estimatedDeliveryMinutes: config.settings.estimatedDeliveryMinutes,
     },

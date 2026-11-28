@@ -1,19 +1,30 @@
 import type { Metadata } from "next";
 
-import { LEGAL_CONTACT as C, LegalPage, type LegalSection } from "@/components/legal/legal-page";
+import { getStorefrontData } from "@/actions/storefront";
+import { legalContactFromBrand, type LegalContact } from "@/core/brand/store-brand";
+import { getBrandOrDefault } from "@/infra/brand/get-brand";
+import { LegalPage, type LegalSection } from "@/components/legal/legal-page";
 
-export const metadata: Metadata = {
-  title: "Política de Privacidade",
-  description: "Como o Passaporte Burguer coleta, usa e protege seus dados pessoais.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { brand } = await getBrandOrDefault();
+  return { title: "Política de Privacidade", description: `Como o ${brand.name} coleta, usa e protege seus dados pessoais.` };
+}
 
-const sections: LegalSection[] = [
+async function loadContact(): Promise<LegalContact> {
+  const { brand } = await getBrandOrDefault();
+  const data = await getStorefrontData().catch(() => null);
+  return legalContactFromBrand(brand, data?.tenant.phoneWhatsapp);
+}
+
+const buildSections = (C: LegalContact): LegalSection[] => [
   {
     id: "quem-somos",
     title: "Quem somos",
     body: (
       <p>
-        O <strong>{C.company}</strong> (CNPJ {C.cnpj}, {C.city}) é o responsável pelo site e pelos pedidos feitos
+        O <strong>{C.company}</strong> ({C.cnpj ? `CNPJ ${C.cnpj}` : null}
+        {C.cnpj && C.city ? ", " : null}
+        {C.city}) é o responsável pelo site e pelos pedidos feitos
         por ele, e trata seus dados pessoais conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — LGPD).
       </p>
     ),
@@ -147,11 +158,17 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          Para exercer seus direitos, indicando o número cadastrado, fale com a gente pelo{" "}
-          <a href={C.instagram} target="_blank" rel="noopener noreferrer">
-            Instagram
-          </a>{" "}
-          ou pelo WhatsApp da loja.
+          Para exercer seus direitos, indicando o número cadastrado, fale com a gente
+          {C.instagram ? (
+            <>
+              {" "}pelo{" "}
+              <a href={C.instagram} target="_blank" rel="noopener noreferrer">
+                Instagram
+              </a>{" "}
+              ou
+            </>
+          ) : null}{" "}
+          pelo WhatsApp da loja.
         </p>
         <p>Podemos atualizar esta política; a data da última revisão fica sempre no topo da página.</p>
       </>
@@ -159,7 +176,8 @@ const sections: LegalSection[] = [
   },
 ];
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const contact = await loadContact();
   return (
     <LegalPage
       eyebrow="LGPD · Lei 13.709/2018"
@@ -173,7 +191,8 @@ export default function PrivacyPage() {
           pedir acesso, correção ou exclusão quando quiser.
         </p>
       }
-      sections={sections}
+      sections={buildSections(contact)}
+      contact={contact}
       related={[
         { href: "/termos", label: "Termos de Uso" },
         { href: "/#cardapio", label: "Cardápio" },

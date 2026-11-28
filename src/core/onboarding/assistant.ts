@@ -5,7 +5,7 @@ import { z } from "zod";
  * trocar o nome (ex.: "Bia" na Passaporte Burguer). Regra pura: nada de banco aqui.
  */
 export const DEFAULT_ASSISTANT_NAME = "Malu";
-export const DEFAULT_ASSISTANT_AVATAR = "/assistant/malu-avatar.png";
+export const DEFAULT_ASSISTANT_AVATAR = "/assistant/malu-avatar.webp";
 export const ASSISTANT_NAME_MAX = 30;
 
 export type AssistantIdentity = { name: string; avatarUrl: string };

@@ -36,6 +36,7 @@ export type CachedStoreConfig = {
     openingHours: OpeningHours;
     isOpenOverride: boolean | null;
     estimatedDeliveryMinutes: number;
+    address: string | null;
   };
 };
 
@@ -75,6 +76,7 @@ export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfi
           openingHours: settings.openingHours,
           isOpenOverride: settings.isOpenOverride,
           estimatedDeliveryMinutes: settings.estimatedDeliveryMinutes,
+          address: settings.address,
         },
       };
     },

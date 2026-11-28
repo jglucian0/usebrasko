@@ -2,7 +2,9 @@ import type { PublicTenant } from "@/actions/storefront";
 import { getProductDisplayPrice } from "@/core/menu/pricing";
 import type { CatalogCategory } from "@/core/schemas/product";
 import type { OpeningHours } from "@/core/store/opening-hours";
-import { absoluteUrl, BUSINESS, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { cityFromAddress } from "@/core/brand/store-brand";
+import { getBrandOrDefault } from "@/infra/brand/get-brand";
+import { BUSINESS } from "@/lib/site";
 
 const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
@@ -17,7 +19,7 @@ function openingHoursSpec(hours: OpeningHours) {
     }));
 }
 
-function menuJson(categories: CatalogCategory[]) {
+function menuJson(categories: CatalogCategory[], name: string, origin: string, abs: (path: string) => string) {
   const sections = categories
     .map((category) => {
       const items = category.products
@@ -26,7 +28,7 @@ function menuJson(categories: CatalogCategory[]) {
           "@type": "MenuItem",
           name: p.name,
           ...(p.description ? { description: p.description } : {}),
-          ...(p.imageUrl ? { image: absoluteUrl(p.imageUrl) } : {}),
+          ...(p.imageUrl ? { image: abs(p.imageUrl) } : {}),
           offers: {
             "@type": "Offer",
             price: (getProductDisplayPrice(p).cents / 100).toFixed(2),
@@ -37,10 +39,10 @@ function menuJson(categories: CatalogCategory[]) {
     })
     .filter((s) => s !== null);
 
-  return { "@type": "Menu", name: `Cardápio ${SITE_NAME}`, url: `${SITE_URL}/#cardapio`, hasMenuSection: sections };
+  return { "@type": "Menu", name: `Cardápio ${name}`, url: `${origin}/#cardapio`, hasMenuSection: sections };
 }
 
-export function RestaurantJsonLd({
+export async function RestaurantJsonLd({
   tenant,
   categories,
 }: {
@@ -48,28 +50,38 @@ export function RestaurantJsonLd({
   categories: CatalogCategory[];
 }) {
   const phone = tenant.phoneWhatsapp?.replace(/\D/g, "");
+  const { brand, origin, logoUrl } = await getBrandOrDefault();
+  const abs = (path: string) => (/^https?:\/\//i.test(path) ? path : `${origin}${path.startsWith("/") ? "" : "/"}${path}`);
+  const image = brand.flagship ? abs("/og-image.jpg") : logoUrl ? abs(logoUrl) : null;
+  const logo = brand.flagship ? abs("/logo_passaporteburguer.webp") : logoUrl ? abs(logoUrl) : null;
+  const city = cityFromAddress(brand.address)?.split(" - ");
+  const address = brand.flagship
+    ? { "@type": "PostalAddress", ...BUSINESS.address }
+    : brand.address
+      ? { "@type": "PostalAddress", streetAddress: brand.address, addressCountry: "BR", ...(city ? { addressLocality: city[0], addressRegion: city[1] } : {}) }
+      : null;
 
   const data = {
     "@context": "https://schema.org",
     "@type": "Restaurant",
-    "@id": `${SITE_URL}/#restaurant`,
-    name: SITE_NAME,
-    description: SITE_DESCRIPTION,
-    url: SITE_URL,
-    image: absoluteUrl("/og-image.jpg"),
-    logo: absoluteUrl("/logo_passaporteburguer.webp"),
-    servesCuisine: "Hamburgueria Artesanal, Smash Burger",
+    "@id": `${origin}/#restaurant`,
+    name: brand.name,
+    description: brand.description,
+    url: origin,
+    ...(image ? { image } : {}),
+    ...(logo ? { logo } : {}),
+    ...(brand.flagship ? { servesCuisine: "Hamburgueria Artesanal, Smash Burger" } : {}),
     priceRange: "$$",
     ...(phone ? { telephone: `+${phone.startsWith("55") ? phone : `55${phone}`}` } : {}),
-    address: { "@type": "PostalAddress", ...BUSINESS.address },
-    geo: { "@type": "GeoCoordinates", ...BUSINESS.geo },
+    ...(address ? { address } : {}),
+    ...(brand.flagship ? { geo: { "@type": "GeoCoordinates", ...BUSINESS.geo } } : {}),
     openingHoursSpecification: openingHoursSpec(tenant.openingHours),
-    hasMenu: menuJson(categories),
+    hasMenu: menuJson(categories, brand.name, origin, abs),
     potentialAction: {
       "@type": "OrderAction",
       target: {
         "@type": "EntryPoint",
-        urlTemplate: `${SITE_URL}/#cardapio`,
+        urlTemplate: `${origin}/#cardapio`,
         inLanguage: "pt-BR",
         actionPlatform: [
           "http://schema.org/DesktopWebPlatform",

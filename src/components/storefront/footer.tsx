@@ -2,12 +2,8 @@ import { Clock, Instagram, MapPin, MessageCircle } from "lucide-react";
 import Link from "next/link";
 
 import type { PublicTenant } from "@/actions/storefront";
+import { summarizeOpeningHours } from "@/core/store/hours-summary";
 import { whatsappLink } from "@/lib/utils";
-
-// TODO: ajustar com os dados reais da unidade.
-const INSTAGRAM_URL = "https://www.instagram.com/passaporteburguer";
-const ADDRESS = "Maringá - PR";
-const MAPS_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`Passaporte Burguer ${ADDRESS}`)}`;
 
 const PAYMENTS = ["PIX", "Cartão de Crédito", "Débito", "Dinheiro"];
 
@@ -17,23 +13,23 @@ const contactBtn =
 const navLink = "text-sm text-slate-300 transition hover:text-amber-400";
 
 export function Footer({ tenant }: { tenant: PublicTenant }) {
+  const { brand } = tenant;
+  const hoursLines = summarizeOpeningHours(tenant.openingHours);
+  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(brand.mapsQuery)}`;
   return (
     <footer className="border-t border-white/10 bg-[#071329] px-4 pb-32 pt-12 text-slate-300 sm:px-6 md:pb-10">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 md:grid-cols-3 lg:gap-12">
         {/* Coluna 1 — Identidade */}
         <div>
-          <p className="text-lg font-extrabold uppercase tracking-wide text-white">Passaporte Burguer</p>
-          <p className="mt-3 text-sm font-medium text-amber-400">
-            Não precisa de visto, só de vontade de saborear!
-          </p>
-          <p className="mt-2 text-xs leading-relaxed text-slate-400">
-            Hambúrgueres artesanais inspirados na gastronomia mundial, preparados na hora com ingredientes
-            selecionados.
-          </p>
+          <p className="text-lg font-extrabold uppercase tracking-wide text-white">{brand.name}</p>
+          {brand.slogan ? <p className="mt-3 text-sm font-medium text-amber-400">{brand.slogan}</p> : null}
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">{brand.about}</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className={contactBtn}>
-              <Instagram className="h-4 w-4" /> Instagram
-            </a>
+            {brand.instagramUrl ? (
+              <a href={brand.instagramUrl} target="_blank" rel="noopener noreferrer" className={contactBtn}>
+                <Instagram className="h-4 w-4" /> Instagram
+              </a>
+            ) : null}
             {tenant.phoneWhatsapp ? (
               <a
                 href={whatsappLink(tenant.phoneWhatsapp)}
@@ -51,21 +47,30 @@ export function Footer({ tenant }: { tenant: PublicTenant }) {
         <div>
           <h2 className={columnTitle}>Horário &amp; Retirada</h2>
           <ul className="space-y-1.5 text-sm">
-            <li className="flex items-start gap-2">
-              <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-              <span>Terça a Domingo: 18h30 às 23h30</span>
-            </li>
-            <li className="pl-6 text-slate-400">Segunda: Fechado</li>
+            {hoursLines.map((line, i) =>
+              i === 0 ? (
+                <li key={line} className="flex items-start gap-2">
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                  <span>{line}</span>
+                </li>
+              ) : (
+                <li key={line} className="pl-6 text-slate-400">
+                  {line}
+                </li>
+              ),
+            )}
           </ul>
-          <a
-            href={MAPS_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 flex items-start gap-2 text-sm transition hover:text-amber-400"
-          >
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-            <span>{ADDRESS}</span>
-          </a>
+          {brand.address ? (
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 flex items-start gap-2 text-sm transition hover:text-amber-400"
+            >
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              <span>{brand.address}</span>
+            </a>
+          ) : null}
         </div>
 
         {/* Coluna 3 — Navegação & Pagamento */}
@@ -100,8 +105,13 @@ export function Footer({ tenant }: { tenant: PublicTenant }) {
 
       <div className="mx-auto mt-10 flex max-w-6xl flex-col items-center justify-between gap-2 border-t border-dashed border-white/15 pt-6 text-xs text-slate-400 sm:flex-row">
         <p>
-          © {new Date().getFullYear()} Passaporte Burguer. Todos os direitos reservados.{" "}
-          <span className="whitespace-nowrap">CNPJ 48.678.564/0001-04</span>
+          © {new Date().getFullYear()} {brand.name}. Todos os direitos reservados.
+          {brand.cnpj ? (
+            <>
+              {" "}
+              <span className="whitespace-nowrap">CNPJ {brand.cnpj}</span>
+            </>
+          ) : null}
         </p>
         <p className="flex items-center gap-3">
           <Link href="/termos" className="transition hover:text-amber-400">
@@ -114,7 +124,7 @@ export function Footer({ tenant }: { tenant: PublicTenant }) {
             Painel Admin
           </Link>
         </p>
-        <p className="font-mono text-[11px] text-slate-500">OPERAÇÃO MGA • MARINGÁ - PR</p>
+        {brand.flagship ? <p className="font-mono text-[11px] text-slate-500">OPERAÇÃO MGA • MARINGÁ - PR</p> : null}
       </div>
     </footer>
   );

@@ -22,6 +22,9 @@ import {
   X,
 } from "lucide-react";
 import Image from "next/image";
+
+import { usePanelBrand } from "./panel-brand-context";
+import { PlatformMark } from "./platform-mark";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -158,18 +161,23 @@ function SidebarNav({ role, onNavigate, onboarding }: { role: AdminRole; onNavig
 }
 
 function SidebarContent({ userName, role, onNavigate, onboarding }: { userName: string; role: AdminRole; onNavigate: () => void; onboarding: boolean }) {
+  const brand = usePanelBrand();
   return (
     <div className="admin-navy flex h-full flex-col bg-[#0B131E] text-white">
       <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-5">
-        <Link href="/admin/pedidos" onClick={onNavigate} aria-label="Passaporte Burguer — painel">
-          <Image
-            src="/logo_passaporteburguer_nav.webp"
-            alt="Passaporte Burguer"
-            width={126}
-            height={34}
-            priority
-            className="h-8 w-auto"
-          />
+        <Link href="/admin/pedidos" onClick={onNavigate} aria-label={`${brand.own ? brand.storeName : "Brasko"} — painel`}>
+          {brand.own ? (
+            <Image
+              src="/logo_passaporteburguer_nav.webp"
+              alt={brand.storeName}
+              width={126}
+              height={34}
+              priority
+              className="h-8 w-auto"
+            />
+          ) : (
+            <PlatformMark />
+          )}
         </Link>
       </div>
 

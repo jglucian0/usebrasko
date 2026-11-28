@@ -1,5 +1,6 @@
 "use client";
 
+import { StoreLogo, type StoreLogoData } from "@/components/storefront/store-logo";
 import { ArrowLeft, Banknote, Bike, Check, CreditCard, Loader2, QrCode, Store, Ticket, UtensilsCrossed, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
@@ -86,6 +87,7 @@ const selectable = (active: boolean) =>
  * (Pix ou cartão): a escolha aqui só define a opção que já vem marcada na tela de pagamento.
  */
 export function QuickCheckoutForm({
+  logo,
   token,
   prefill,
   lines,
@@ -94,6 +96,7 @@ export function QuickCheckoutForm({
   onBack,
   onSubmitted,
 }: {
+  logo: StoreLogoData;
   token: string;
   prefill: CheckoutPrefill;
   lines: SummaryLine[];
@@ -398,8 +401,7 @@ export function QuickCheckoutForm({
   return (
     <div className="min-h-dvh bg-[#F8FAFC] text-[#0A2540]">
       <header className="flex h-16 items-center justify-center bg-[#071329]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo_passaporteburguer_nav.min.webp" alt="Passaporte Burguer" className="h-10 w-auto object-contain" />
+        <StoreLogo store={logo} />
       </header>
 
       <nav aria-label="Navegação do checkout" className="border-b border-slate-200 bg-white">

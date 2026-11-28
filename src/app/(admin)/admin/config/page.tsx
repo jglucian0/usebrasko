@@ -60,7 +60,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
               <PrintSettingsForm
                 settings={printSettings}
                 agent={printAgent}
-                storeName={settings.name ?? "Passaporte Burguer"}
+                storeName={settings.name ?? "Sua loja"}
                 storePhone={settings.phoneWhatsapp ?? null}
                 etaMinutes={settings.estimatedDeliveryMinutes ?? 40}
               />

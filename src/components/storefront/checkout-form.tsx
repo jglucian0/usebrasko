@@ -33,7 +33,6 @@ import { minOrderMessage } from "@/core/store/min-order";
 import { documentError, formatDocument, onlyDigits } from "@/core/validation/document";
 import type { DeliveryType, PaymentMethod } from "@/core/schemas/common";
 import type { CatalogDeliveryZone, CatalogProduct } from "@/core/schemas/product";
-import { BUSINESS } from "@/lib/site";
 import { cn, formatCents, formatPhone } from "@/lib/utils";
 
 import { useCart } from "./cart-provider";
@@ -96,8 +95,6 @@ const PAY_LABEL: Record<PayChoice, string> = {
   CASH: "Dinheiro",
 };
 
-const STORE_LINE = `${BUSINESS.address.streetAddress} — ${BUSINESS.address.addressLocality}/${BUSINESS.address.addressRegion}`;
-const STORE_MAPS_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`Passaporte Burguer ${STORE_LINE}`)}`;
 
 type Step = 1 | 2 | 3;
 
@@ -108,7 +105,12 @@ export function CheckoutForm({
   storeOpen,
   customer,
   prefill,
+  storeAddress,
+  storeMapsQuery,
 }: {
+  /** Endereço da loja para retirada/salão (nulo = não mostra) e a consulta do Google Maps. */
+  storeAddress: string | null;
+  storeMapsQuery: string;
   catalog: CatalogProduct[];
   zones: CatalogDeliveryZone[];
   minOrderCents: number;
@@ -123,6 +125,8 @@ export function CheckoutForm({
 }) {
   const { tenantId, lines, hydrated } = useCart();
   const [isPending, startTransition] = useTransition();
+  const STORE_LINE = storeAddress ?? "";
+  const STORE_MAPS_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(storeMapsQuery)}`;
 
   const [step, setStep] = useState<Step>(1);
   const isGuest = !customer;
@@ -649,17 +653,17 @@ export function CheckoutForm({
                 <section className={cardClass}>
                   <p className="font-bold">Consumir no salão</p>
                   <p className="text-sm text-slate-600">
-                    Seu pedido será preparado para consumo no salão da hamburgueria. Taxa de entrega:{" "}
+                    Seu pedido será preparado para consumo no salão. Taxa de entrega:{" "}
                     <strong>R$ 0,00</strong>.
                   </p>
-                  <p className="text-xs text-slate-500">{STORE_LINE}</p>
+                  {STORE_LINE ? <p className="text-xs text-slate-500">{STORE_LINE}</p> : null}
                 </section>
               ) : null}
 
               {receive === "PICKUP" ? (
                 <section className={cardClass}>
                   <p className="font-bold">Retire no balcão</p>
-                  <p className="text-sm text-slate-600">{STORE_LINE}</p>
+                  {STORE_LINE ? <p className="text-sm text-slate-600">{STORE_LINE}</p> : null}
                   <p className="text-xs text-slate-500">Avisaremos pelo acompanhamento quando estiver pronto.</p>
                   <a
                     href={STORE_MAPS_URL}

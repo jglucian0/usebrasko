@@ -1,8 +1,15 @@
 import type { MetadataRoute } from "next";
 
-import { SITE_URL } from "@/lib/site";
+import { getHostTarget } from "@/infra/tenant/resolve";
+import { getBrandOrDefault, getRequestBrand } from "@/infra/brand/get-brand";
 
-export default function robots(): MetadataRoute.Robots {
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  const target = await getHostTarget().catch(() => null);
+  /* Painel único e endereço sem loja: nada para indexar. */
+  if (target?.kind === "PANEL" || !(await getRequestBrand())) {
+    return { rules: [{ userAgent: "*", disallow: "/" }] };
+  }
+  const { origin } = await getBrandOrDefault();
   return {
     rules: [
       {
@@ -11,7 +18,7 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/api/", "/admin/", "/checkout/", "/carrinho/", "/entregador/", "/garcom/", "/mesa/", "/milhas/", "/pedidos/", "/meus-pedidos/", "/meu-passaporte/"],
       },
     ],
-    sitemap: `${SITE_URL}/sitemap.xml`,
-    host: SITE_URL,
+    sitemap: `${origin}/sitemap.xml`,
+    host: origin,
   };
 }

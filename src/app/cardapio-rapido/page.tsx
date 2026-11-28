@@ -2,6 +2,7 @@ import { MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
 
 import { getStorefrontData } from "@/actions/storefront";
+import { getBrandOrDefault } from "@/infra/brand/get-brand";
 import { QuickCheckoutForm } from "@/components/quick-menu/quick-checkout-form";
 import { QuickMenu } from "@/components/quick-menu/quick-menu";
 import { db } from "@/infra/db";
@@ -95,8 +96,10 @@ export default async function QuickMenuPage({
         />
       );
     }
+    const { brand, logoUrl } = await getBrandOrDefault();
     return (
       <QuickCheckoutForm
+        logo={{ name: brand.name, logoUrl, flagship: brand.flagship }}
         token={token}
         prefill={prefill}
         subtotalCents={priced.calc.subtotalCents}

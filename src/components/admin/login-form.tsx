@@ -6,10 +6,13 @@ import { useActionState, useEffect, useState } from "react";
 
 import { loginAdmin } from "@/actions/auth";
 
+import { PlatformMark } from "./platform-mark";
+
 const inputClass =
   "h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#071329] focus:outline-none focus:ring-2 focus:ring-brand/60 disabled:opacity-60";
 
-export function LoginForm() {
+/** `brandName`: loja de marca própria (mostra o logo dela); nulo = marca da plataforma. */
+export function LoginForm({ brandName }: { brandName: string | null }) {
   const [result, formAction, isPending] = useActionState(loginAdmin, null);
   const state = result && "redirectTo" in result ? null : result;
   const redirectTo = result && "redirectTo" in result ? result.redirectTo : null;
@@ -29,14 +32,18 @@ export function LoginForm() {
       <div className="flex flex-col items-center gap-3 text-center">
         {/* O logo é branco: assenta sobre uma placa navy dentro do card branco. */}
         <div className="rounded-xl bg-[#071329] px-5 py-3">
-          <Image
-            src="/logo_passaporteburguer_nav.webp"
-            alt="Passaporte Burguer"
-            width={168}
-            height={45}
-            priority
-            className="h-10 w-auto"
-          />
+          {brandName ? (
+            <Image
+              src="/logo_passaporteburguer_nav.webp"
+              alt={brandName}
+              width={168}
+              height={45}
+              priority
+              className="h-10 w-auto"
+            />
+          ) : (
+            <PlatformMark />
+          )}
         </div>
         <span className="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-amber-800">
           Painel Operacional
@@ -55,7 +62,7 @@ export function LoginForm() {
               autoComplete="username"
               required
               autoFocus
-              placeholder="voce@passaporteburguer.com.br"
+              placeholder="voce@sualoja.com.br"
               className={inputClass + " pr-3"}
               aria-invalid={emailError ? true : undefined}
             />

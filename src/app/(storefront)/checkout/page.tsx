@@ -25,6 +25,8 @@ export default async function CheckoutPage() {
   return (
     <StorefrontShell tenant={data.tenant} store={data.store} showCartBar={false} categories={data.categories}>
       <CheckoutForm
+        storeAddress={data.tenant.brand.address}
+        storeMapsQuery={data.tenant.brand.mapsQuery}
         catalog={catalog}
         zones={data.zones}
         minOrderCents={effectiveMinOrderCents(data.tenant.minOrderCents)}

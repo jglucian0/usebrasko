@@ -5,6 +5,8 @@ import { useState } from "react";
 
 import { requestWaiterFromQr, submitQrOrder } from "@/actions/table-qr";
 import type { PublicTenant } from "@/actions/storefront";
+import { StoreLogo } from "@/components/storefront/store-logo";
+
 import type { CatalogCategory } from "@/core/schemas/product";
 import type { StoreStatus } from "@/core/store/opening-hours";
 import { CartProvider, useCart } from "@/components/storefront/cart-provider";
@@ -104,8 +106,7 @@ function TableMenuInner({ tenant, store, categories, token, tableLabel, hasOpenS
   return (
     <div style={brandStyle(tenant.primaryColor)} className="min-h-dvh bg-[#071329]">
       <header className="flex h-16 items-center justify-between border-b border-white/10 bg-[#071329] px-4">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo_passaporteburguer_nav.min.webp" alt={tenant.name} className="h-10 w-auto object-contain" />
+        <StoreLogo store={{ name: tenant.name, logoUrl: tenant.logoUrl, flagship: tenant.brand.flagship }} />
         <span className="rounded-xl bg-amber-500 px-3 py-1.5 text-sm font-extrabold text-slate-900">Mesa {tableLabel}</span>
       </header>
 

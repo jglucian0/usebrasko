@@ -17,7 +17,7 @@ export default async function TableQrPage({ searchParams }: { searchParams: Prom
 
   return (
     <main className="min-h-dvh bg-white">
-      <TableQrSheet tables={list.map((t) => ({ id: t.id, label: t.label, area: t.area, qrToken: t.qrToken }))} origin={SITE_URL} storeName={settings?.name ?? "Passaporte Burguer"} />
+      <TableQrSheet tables={list.map((t) => ({ id: t.id, label: t.label, area: t.area, qrToken: t.qrToken }))} origin={SITE_URL} storeName={settings?.name ?? "Sua loja"} />
     </main>
   );
 }

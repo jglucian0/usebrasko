@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import type { PublicTenant } from "@/actions/storefront";
+import { StoreLogo } from "./store-logo";
 import type { StoreStatus } from "@/core/store/opening-hours";
 import { cn } from "@/lib/utils";
 import { scrollToElement } from "@/lib/smooth-scroll";
@@ -37,12 +38,7 @@ export function Header({ tenant, store }: { tenant: PublicTenant; store: StoreSt
       <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4">
         {/* Marca */}
         <Link href="/" className="flex min-w-0 items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/logo_passaporteburguer_nav.min.webp"
-            alt={tenant.name}
-            className="h-12 w-auto shrink-0 object-contain"
-          />
+          <StoreLogo store={{ name: tenant.name, logoUrl: tenant.logoUrl, flagship: tenant.brand.flagship }} className="h-12" />
         </Link>
 
         {/* Navegação */}

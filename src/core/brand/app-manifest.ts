@@ -1,0 +1,46 @@
+import type { StoreBrand } from "./store-brand";
+
+export type AppKind = "entregador" | "garcom";
+
+const COPY: Record<AppKind, { suffix: string; short: string; description: (name: string) => string }> = {
+  entregador: {
+    suffix: "Entregador",
+    short: "Entregas",
+    description: (name) => `App do entregador do ${name}: pegue, rota e conclua as entregas.`,
+  },
+  garcom: {
+    suffix: "Garçom",
+    short: "Garçom",
+    description: (name) => `App do garçom do ${name}: abra mesas, lance pedidos e sirva.`,
+  },
+};
+
+/**
+ * Manifesto do app instalável (PWA) de UMA loja: o nome que aparece na tela inicial é o da loja. A loja de marca
+ * própria mantém os ícones do projeto; as demais usam a logo cadastrada (se houver) ou os ícones padrão.
+ */
+export function buildAppManifest(kind: AppKind, brand: StoreBrand, logoUrl: string | null) {
+  const copy = COPY[kind];
+  const dir = `/${kind}`;
+  const shortName = brand.flagship ? `Passaporte ${copy.short}` : `${brand.appShortName}`.slice(0, 12) + (brand.appShortName.length > 12 ? "…" : "");
+  const defaultIcons = [
+    { src: `${dir}/icon-192.webp`, sizes: "192x192", type: "image/webp", purpose: "any" },
+    { src: `${dir}/icon-512.webp`, sizes: "512x512", type: "image/webp", purpose: "any" },
+    { src: `${dir}/icon-maskable-512.webp`, sizes: "512x512", type: "image/webp", purpose: "maskable" },
+  ];
+  const icons = !brand.flagship && logoUrl ? [{ src: logoUrl, sizes: "512x512", purpose: "any" }] : defaultIcons;
+  return {
+    id: dir,
+    name: `${brand.name} — ${copy.suffix}`,
+    short_name: shortName,
+    description: copy.description(brand.name),
+    lang: "pt-BR",
+    start_url: dir,
+    scope: dir,
+    display: "standalone",
+    orientation: "portrait",
+    background_color: "#071329",
+    theme_color: "#071329",
+    icons,
+  };
+}

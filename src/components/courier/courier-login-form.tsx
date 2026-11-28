@@ -1,7 +1,7 @@
 "use client";
 
 import { Eye, EyeOff, Loader2, Lock, Smartphone } from "lucide-react";
-import Image from "next/image";
+import { StoreAppIcon, type StoreLogoData } from "@/components/storefront/store-logo";
 import { useActionState, useEffect, useState } from "react";
 
 import { loginCourier } from "@/actions/courier";
@@ -9,7 +9,7 @@ import { loginCourier } from "@/actions/courier";
 const inputClass =
   "h-14 w-full rounded-xl border border-white/15 bg-white/5 pl-12 text-lg text-white placeholder:text-white/40 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/40 disabled:opacity-60";
 
-export function CourierLoginForm() {
+export function CourierLoginForm({ store }: { store: StoreLogoData }) {
   const [result, formAction, isPending] = useActionState(loginCourier, null);
   const redirectTo = result && "redirectTo" in result ? result.redirectTo : null;
   const state = result && "redirectTo" in result ? null : result;
@@ -27,7 +27,7 @@ export function CourierLoginForm() {
   return (
     <form action={formAction} className="w-full max-w-sm space-y-6">
       <div className="flex flex-col items-center gap-3 text-center">
-        <Image src="/entregador/icon-192.png" alt="Passaporte Burguer" width={88} height={88} priority className="h-[88px] w-[88px] rounded-2xl" />
+        <StoreAppIcon store={store} defaultSrc="/entregador/icon-192.webp" />
         <h1 className="text-2xl font-extrabold">App do Entregador</h1>
         <p className="text-sm text-white/60">Entre com o seu celular e a senha que a loja passou.</p>
       </div>

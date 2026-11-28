@@ -180,7 +180,7 @@ function DeliveryCard({
             <Phone className="h-4 w-4" />
           </a>
           <a
-            href={whatsappLink(`55${phoneDigits}`, `Olá, sou o entregador do Passaporte Burguer e cheguei com seu pedido! (#${order.orderNumber})`)}
+            href={whatsappLink(`55${phoneDigits}`, `Olá, sou o entregador e cheguei com seu pedido! (#${order.orderNumber})`)}
             target="_blank"
             rel="noreferrer"
             aria-label="Chamar o cliente no WhatsApp"

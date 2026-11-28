@@ -1,6 +1,8 @@
 import { MessageCircle } from "lucide-react";
 import type { Metadata } from "next";
 
+import { StoreLogo } from "@/components/storefront/store-logo";
+import { getBrandOrDefault } from "@/infra/brand/get-brand";
 import { CompleteRegistrationForm } from "@/components/quick-menu/complete-registration-form";
 import { businessWhatsAppNumber } from "@/infra/whatsapp/quick-cart";
 import { loadRegistrationPrefill, registrationTokenClaims } from "@/infra/whatsapp/registration";
@@ -47,13 +49,15 @@ export default async function CompleteRegistrationPage({
   const prefill = await loadRegistrationPrefill(claims);
   const local = toCustomerPhone(claims.phone) ?? "";
   // Só o DDD e os 4 últimos dígitos: o telefone completo não precisa aparecer na tela.
+  const { brand, logoUrl } = await getBrandOrDefault();
   const phoneLabel = local ? `(${local.slice(0, 2)}) •••••-${local.slice(-4)}` : "WhatsApp";
 
   return (
     <main className="min-h-dvh bg-[#071329] px-4 py-8">
       <div className="mx-auto max-w-md space-y-6">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo_passaporteburguer_nav.min.webp" alt="Passaporte Burguer" className="mx-auto h-12 w-auto" />
+        <div className="flex justify-center">
+          <StoreLogo store={{ name: brand.name, logoUrl, flagship: brand.flagship }} className="h-12" />
+        </div>
         <div className="space-y-1 text-center text-white">
           <h1 className="text-xl font-bold">Peça com 1 clique da próxima vez</h1>
           <p className="text-sm text-white/70">Leva 15 segundos: confirme seu nome e CPF e salve o endereço padrão.</p>

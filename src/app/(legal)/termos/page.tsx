@@ -1,20 +1,31 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { LEGAL_CONTACT as C, LegalPage, type LegalSection } from "@/components/legal/legal-page";
+import { getStorefrontData } from "@/actions/storefront";
+import { legalContactFromBrand, type LegalContact } from "@/core/brand/store-brand";
+import { getBrandOrDefault } from "@/infra/brand/get-brand";
+import { LegalPage, type LegalSection } from "@/components/legal/legal-page";
 
-export const metadata: Metadata = {
-  title: "Termos de Uso",
-  description: "Condições de uso do site e dos pedidos do Passaporte Burguer.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { brand } = await getBrandOrDefault();
+  return { title: "Termos de Uso", description: `Condições de uso do site e dos pedidos do ${brand.name}.` };
+}
 
-const sections: LegalSection[] = [
+async function loadContact(): Promise<LegalContact> {
+  const { brand } = await getBrandOrDefault();
+  const data = await getStorefrontData().catch(() => null);
+  return legalContactFromBrand(brand, data?.tenant.phoneWhatsapp);
+}
+
+const buildSections = (C: LegalContact): LegalSection[] => [
   {
     id: "o-servico",
     title: "O serviço",
     body: (
       <p>
-        Estes termos regulam o uso do site do <strong>{C.company}</strong> (CNPJ {C.cnpj}, {C.city}). Por ele você
+        Estes termos regulam o uso do site do <strong>{C.company}</strong> ({C.cnpj ? `CNPJ ${C.cnpj}` : null}
+        {C.cnpj && C.city ? ", " : null}
+        {C.city}). Por ele você
         consulta o cardápio, faz pedidos para entrega ou retirada e acompanha o andamento em “Meu Passaporte”.
       </p>
     ),
@@ -80,7 +91,7 @@ const sections: LegalSection[] = [
     title: "Propriedade intelectual",
     body: (
       <p>
-        Marca, textos, imagens e identidade visual do Passaporte Burguer pertencem à empresa e não podem ser usados sem
+        Marca, textos, imagens e identidade visual do {C.company} pertencem à empresa e não podem ser usados sem
         autorização.
       </p>
     ),
@@ -99,8 +110,9 @@ const sections: LegalSection[] = [
     title: "Alterações e foro",
     body: (
       <p>
-        Podemos atualizar estes termos; a data da última revisão fica no topo da página. Fica eleito o foro da comarca
-        de {C.city}, sem prejuízo do foro do domicílio do consumidor quando a lei assim garantir.
+        Podemos atualizar estes termos; a data da última revisão fica no topo da página. {C.city
+          ? `Fica eleito o foro da comarca de ${C.city}, sem prejuízo do foro do domicílio do consumidor quando a lei assim garantir.`
+          : "Vale o foro do domicílio do consumidor, conforme a lei."}
       </p>
     ),
   },
@@ -109,17 +121,24 @@ const sections: LegalSection[] = [
     title: "Contato",
     body: (
       <p>
-        Fale com a gente pelo{" "}
-        <a href={C.instagram} target="_blank" rel="noopener noreferrer">
-          Instagram
-        </a>{" "}
-        ou pelo WhatsApp da loja.
+        Fale com a gente
+        {C.instagram ? (
+          <>
+            {" "}pelo{" "}
+            <a href={C.instagram} target="_blank" rel="noopener noreferrer">
+              Instagram
+            </a>{" "}
+            ou
+          </>
+        ) : null}{" "}
+        pelo WhatsApp da loja.
       </p>
     ),
   },
 ];
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const contact = await loadContact();
   return (
     <LegalPage
       eyebrow="Condições de uso"
@@ -133,7 +152,8 @@ export default function TermsPage() {
           preparo. Qualquer problema, é só falar com a gente.
         </p>
       }
-      sections={sections}
+      sections={buildSections(contact)}
+      contact={contact}
       related={[
         { href: "/privacidade", label: "Política de Privacidade" },
         { href: "/#cardapio", label: "Cardápio" },

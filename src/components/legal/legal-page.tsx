@@ -2,22 +2,16 @@ import { ChevronRight, Clock, MessageCircle, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import type { LegalContact } from "@/core/brand/store-brand";
+
 export const LEGAL_UPDATED_AT = "16 de novembro de 2026";
 
-/* TODO: ajustar com os dados reais antes de publicar. */
-export const LEGAL_CONTACT = {
-  company: "Passaporte Burguer",
-  cnpj: "48.678.564/0001-04",
-  city: "Maringá - PR",
-  instagram: "https://www.instagram.com/passaporteburguer",
-};
 
 export type LegalSection = { id: string; title: string; body: ReactNode };
 
-function contactHref(): string {
-  const phone = process.env.STORE_WHATSAPP?.replace(/\D/g, "");
-  if (!phone) return LEGAL_CONTACT.instagram;
-  return `https://wa.me/${phone}?text=${encodeURIComponent("Olá Passaporte Burguer! Tenho uma dúvida sobre privacidade/termos.")}`;
+function contactHref(contact: LegalContact): string | null {
+  if (contact.whatsapp) return `https://wa.me/${contact.whatsapp}?text=${encodeURIComponent(`Olá ${contact.company}! Tenho uma dúvida sobre privacidade/termos.`)}`;
+  return contact.instagram;
 }
 
 const num = (i: number) => String(i + 1).padStart(2, "0");
@@ -30,6 +24,7 @@ export function LegalPage({
   summary,
   sections,
   related,
+  contact,
 }: {
   eyebrow: string;
   /** Título; `highlight` é a palavra destacada em dourado. */
@@ -39,9 +34,10 @@ export function LegalPage({
   summary: ReactNode;
   sections: LegalSection[];
   related: { href: string; label: string }[];
+  contact: LegalContact;
 }) {
   const [before, after = ""] = title.split(highlight);
-  const wa = contactHref();
+  const wa = contactHref(contact);
 
   return (
     <div className="text-slate-300">
@@ -97,6 +93,7 @@ export function LegalPage({
             </ol>
           </nav>
 
+          {wa ? (
           <div className="hidden rounded-2xl border border-amber-400/20 bg-amber-400/[0.06] p-5 lg:block">
             <p className="text-xs font-bold uppercase tracking-wider text-amber-300">Dúvidas?</p>
             <p className="mt-2 text-sm text-slate-300">Fale com a gente sobre seus dados ou sobre estes termos.</p>
@@ -109,6 +106,7 @@ export function LegalPage({
               <MessageCircle className="h-4 w-4" /> Chamar no WhatsApp
             </a>
           </div>
+          ) : null}
         </aside>
 
         {/* Conteúdo */}
@@ -150,6 +148,7 @@ export function LegalPage({
             </ul>
           </div>
 
+          {wa ? (
           <a
             href={wa}
             target="_blank"
@@ -158,6 +157,7 @@ export function LegalPage({
           >
             <MessageCircle className="h-5 w-5" /> Dúvidas? Chamar no WhatsApp
           </a>
+          ) : null}
         </article>
       </div>
     </div>
