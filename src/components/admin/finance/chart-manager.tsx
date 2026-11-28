@@ -181,10 +181,10 @@ function SettingsForm({ settings, onToast }: { settings: FinanceSettings; onToas
       <FormField label="Alíquota de imposto sobre vendas" suffix="%" hint="Ex.: 4 para 4% (Simples). Zero = sem provisão." className="max-w-xs">
         <Input className={inputCls} inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} />
       </FormField>
-      <div className="space-y-2">
+      <div className="grid gap-3 md:grid-cols-2">
         {(Object.keys(FEE_LABELS) as OrderPaymentMethod[]).map((m) => (
-          <div key={m} className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[1fr_9rem_9rem]">
-            <p className="pt-2.5 text-sm font-medium">{FEE_LABELS[m]}</p>
+          <div key={m} className="grid grid-cols-2 items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+            <p className="col-span-2 text-sm font-bold text-slate-800">{FEE_LABELS[m]}</p>
             <FormField label="Percentual" suffix="%">
               <Input className={inputCls} inputMode="decimal" value={fees[m].percent} onChange={(e) => setFees({ ...fees, [m]: { ...fees[m], percent: e.target.value } })} />
             </FormField>
