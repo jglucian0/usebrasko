@@ -13,7 +13,7 @@ import {
   webhookUrl,
 } from "./asaas-connection";
 
-const KEY = "$aact_prod_000MzkwODA2MWY2OGM3MWRlMDU2NWM3MzJlNzZmNGZhZGY6OjAwMDAwMDAwMDAwMDAwMzE1";
+const KEY = "$aact_prod_FAKE_KEY_FOR_TESTS_ONLY_0000000000000000000000000000";
 
 describe("normalizeApiKey / schema", () => {
   it("tira espaços e aspas coladas junto", () => {

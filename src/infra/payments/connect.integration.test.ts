@@ -17,7 +17,7 @@ import { resolveTenantAsaasAccount, runInTenantAsaasAccount } from "./tenant-acc
 import { sha256Hex } from "./webhook-auth";
 import { processAsaasWebhook } from "./webhook-processor";
 
-const API_KEY = "$aact_prod_000MzkwODA2MWY2OGM3MWRlMDU2NWM3MzJlNzZmNGZhZGY6OjAwMDAwMDAwMDAwMDAwMzE1";
+const API_KEY = "$aact_prod_FAKE_KEY_FOR_TESTS_ONLY_0000000000000000000000000000";
 type Call = { url: string; method: string; headers: Record<string, string>; body: Record<string, unknown> | undefined };
 
 let tenantId: string;
