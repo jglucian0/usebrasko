@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { classifyHost, normalizeHost, parseHostConfig } from "@/core/tenant/host";
 import { ADMIN_COOKIE, verifyAdminToken } from "@/infra/auth/session";
 
 const ADMIN_LOGIN_PATH = "/admin/login";
@@ -34,6 +35,19 @@ function isSameOrigin(request: NextRequest): boolean {
   /* Sem Origin: só vale se o navegador declara requisição do mesmo site. */
   const site = request.headers.get("sec-fetch-site");
   return site === "same-origin" || site === "none";
+}
+
+/**
+ * O painel da plataforma e os endereços listados em NOINDEX_HOSTS (lojas de teste, por exemplo) nunca vão para o
+ * Google. Roda no edge: só regra pura e variáveis de ambiente, sem banco.
+ */
+function shouldNoIndex(host: string): boolean {
+  if (classifyHost(host, parseHostConfig(process.env)).kind === "PANEL") return true;
+  const listed = (process.env.NOINDEX_HOSTS ?? "")
+    .split(",")
+    .map((h) => normalizeHost(h))
+    .filter(Boolean);
+  return listed.includes(normalizeHost(host));
 }
 
 export async function middleware(request: NextRequest) {
@@ -85,7 +99,9 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  return NextResponse.next({ request: { headers } });
+  const response = NextResponse.next({ request: { headers } });
+  if (shouldNoIndex(host)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return response;
 }
 
 export const config = {

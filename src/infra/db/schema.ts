@@ -138,6 +138,32 @@ export const tenants = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* 1a. tenant_domains: endereços que levam a uma loja                  */
+/* ------------------------------------------------------------------ */
+
+export type TenantDomainKind = "STOREFRONT" | "PANEL";
+
+/**
+ * Endereços próprios de uma loja (domínio do cliente, ou hosts avulsos). O subdomínio da plataforma
+ * ({slug}.dominio-base) NÃO precisa de linha aqui: o slug basta. `host` é único no sistema todo.
+ * STOREFRONT = cardápio e site; PANEL = painel na marca da própria loja (plano de marca própria).
+ */
+export const tenantDomains = pgTable(
+  "tenant_domains",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    host: text("host").notNull(),
+    kind: text("kind").$type<TenantDomainKind>().notNull().default("STOREFRONT"),
+    isPrimary: boolean("is_primary").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("tenant_domains_host_uq").on(t.host), index("tenant_domains_tenant_idx").on(t.tenantId)],
+);
+
+/* ------------------------------------------------------------------ */
 /* 1b. store_settings (1 registro por tenant)                          */
 /* ------------------------------------------------------------------ */
 

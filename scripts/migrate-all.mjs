@@ -54,6 +54,7 @@ const MIGRATIONS = [
   "modules",
   "onboarding",
   "payment-credentials",
+  "tenant-domains",
 ];
 
 console.log(`Migrando com ${envFile}\n`);
