@@ -25,7 +25,7 @@ const textareaCls =
 
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 12) : String(Date.now()));
 
-/** Base de conhecimento da Bia: o dono escreve as respostas oficiais da casa para dúvidas que o cardápio não cobre. */
+/** Base de conhecimento da Malu: o dono escreve as respostas oficiais da casa para dúvidas que o cardápio não cobre. */
 export function BotKnowledgeForm({ entries }: { entries: KnowledgeEntry[] }) {
   const { run, isPending, error } = useRunAction();
   const [toast, setToast] = useState<ToastState>(null);
@@ -43,7 +43,7 @@ export function BotKnowledgeForm({ entries }: { entries: KnowledgeEntry[] }) {
   function handleSave() {
     run(
       () => saveBotKnowledge(list.map((e) => ({ ...e, title: e.title.trim(), answer: e.answer.trim() }))),
-      () => setToast({ kind: "success", message: "Base de conhecimento da Bia salva." }),
+      () => setToast({ kind: "success", message: "Base de conhecimento da Malu salva." }),
     );
   }
 
@@ -52,10 +52,10 @@ export function BotKnowledgeForm({ entries }: { entries: KnowledgeEntry[] }) {
       <Toast toast={toast} onDismiss={dismiss} />
       <div>
         <h2 className="flex items-center gap-2 font-bold text-slate-900">
-          <BookOpen className="h-5 w-5 text-slate-400" /> Base de conhecimento da Bia
+          <BookOpen className="h-5 w-5 text-slate-400" /> Base de conhecimento da Malu
         </h2>
         <p className="mt-1 text-xs text-slate-500">
-          Escreva aqui as respostas oficiais da casa para o que o cardápio e as regras da loja não cobrem. A Bia usa só o que
+          Escreva aqui as respostas oficiais da casa para o que o cardápio e as regras da loja não cobrem. A Malu usa só o que
           está escrito: se perguntarem algo que não está aqui, ela confirma com a equipe em vez de inventar. Horário, frete,
           pedido mínimo, pagamento online e milhas ela já sabe sozinha.
         </p>
@@ -116,7 +116,7 @@ export function BotKnowledgeForm({ entries }: { entries: KnowledgeEntry[] }) {
                   value={e.answer}
                   maxLength={MAX_ANSWER}
                   disabled={!e.enabled}
-                  placeholder="Escreva como se estivesse explicando ao cliente. A Bia ajusta o tom."
+                  placeholder="Escreva como se estivesse explicando ao cliente. A Malu ajusta o tom."
                   onChange={(ev) => update(e.id, { answer: ev.target.value })}
                 />
               </FormField>

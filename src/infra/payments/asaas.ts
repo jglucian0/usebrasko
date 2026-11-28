@@ -3,6 +3,8 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import { db } from "@/infra/db";
+import { getAsaasAccountScope, hasAsaasAccountScope, type AsaasAccount } from "./account-scope";
+import { runInTenantAsaasAccount } from "./tenant-account";
 import { settlePayment } from "./settle";
 import {
   customers,
@@ -97,15 +99,22 @@ const REQUEST_TIMEOUT_MS = 20_000;
 
 type AsaasErrorBody = { errors?: { code?: string; description?: string }[] };
 
-function config(): { baseUrl: string; apiKey: string } {
+function config(): AsaasAccount {
+  const scoped = getAsaasAccountScope();
+  if (scoped) return scoped;
   const baseUrl = process.env.ASAAS_API_URL?.replace(/\/+$/, "");
   const apiKey = process.env.ASAAS_API_KEY;
   if (!baseUrl || !apiKey) throw new Error("Asaas não configurado (ASAAS_API_URL / ASAAS_API_KEY).");
   return { baseUrl, apiKey };
 }
 
-async function asaasRequest<T>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
-  const { baseUrl, apiKey } = config();
+async function asaasRequest<T>(method: "GET" | "POST" | "DELETE" | "PUT", path: string, body?: unknown): Promise<T> {
+  return asaasRequestWith<T>(config(), method, path, body);
+}
+
+/** Chamada com uma conta explícita (teste de conexão e registro do webhook, antes de a conta estar salva). */
+export async function asaasRequestWith<T>(account: AsaasAccount, method: "GET" | "POST" | "DELETE" | "PUT", path: string, body?: unknown): Promise<T> {
+  const { baseUrl, apiKey } = account;
 
   let response: Response;
   try {
@@ -273,13 +282,21 @@ export type CancelPendingResult = { blocked: null | "PAID" | "UNVERIFIED"; handl
 export async function cancelPendingCharges(
   orderId: string,
   keepPaymentId?: string,
+  /** Uso interno: já estamos dentro do escopo da conta da loja. */
+  inScope = false,
 ): Promise<CancelPendingResult> {
   const pending = await db
-    .select({ id: payments.id, providerPaymentId: payments.providerPaymentId })
+    .select({ id: payments.id, providerPaymentId: payments.providerPaymentId, tenantId: orders.tenantId })
     .from(payments)
+    .innerJoin(orders, eq(orders.id, payments.orderId))
     .where(and(eq(payments.orderId, orderId), eq(payments.status, "PENDING")));
 
   const result: CancelPendingResult = { blocked: null, handled: new Set() };
+  /* Cobrança de loja com conta própria é removida NA conta dela (a chave do ambiente não enxerga cobrança alheia). */
+  const tenantId = pending[0]?.tenantId;
+  if (tenantId && !inScope && !hasAsaasAccountScope()) {
+    return runInTenantAsaasAccount(tenantId, () => cancelPendingCharges(orderId, keepPaymentId, true));
+  }
 
   for (const p of pending) {
     if (p.providerPaymentId === keepPaymentId) continue;
@@ -397,7 +414,14 @@ async function saveQr(row: { providerPaymentId: string }, qr: PixQr) {
   return expiration;
 }
 
-export async function createPixCharge({
+/** Cria a cobrança Pix na conta Asaas da loja do pedido (ver `runInTenantAsaasAccount`). */
+export async function createPixCharge(args: { order: ChargeOrder & { tenantId?: string }; customer: AsaasCustomerInput }): Promise<PixChargeResult> {
+  const tenantId = args.order.tenantId;
+  if (tenantId && !hasAsaasAccountScope()) return runInTenantAsaasAccount(tenantId, () => createPixChargeInner(args));
+  return createPixChargeInner(args);
+}
+
+async function createPixChargeInner({
   order,
   customer,
 }: {
@@ -494,17 +518,19 @@ export async function createPixCharge({
  *  - sem `cardData`: gera a fatura hospedada e devolve `invoiceUrl` para pagamento seguro no Asaas.
  * O pedido NÃO é liberado aqui: quem aprova é o webhook do Asaas.
  */
-export async function createCreditCardCharge({
-  order,
-  customer,
-  cardData,
-  remoteIp,
-}: {
+type CardChargeArgs = {
   order: CardChargeOrder;
   customer: AsaasCustomerInput;
   cardData?: CardData | null;
   remoteIp?: string | null;
-}): Promise<CardChargeResult> {
+};
+
+export async function createCreditCardCharge(args: CardChargeArgs): Promise<CardChargeResult> {
+  if (!hasAsaasAccountScope()) return runInTenantAsaasAccount(args.order.tenantId, () => createCreditCardChargeInner(args));
+  return createCreditCardChargeInner(args);
+}
+
+async function createCreditCardChargeInner({ order, customer, cardData, remoteIp }: CardChargeArgs): Promise<CardChargeResult> {
   if (cardData && (!remoteIp || remoteIp === "unknown")) {
     throw new AsaasError(400, [], "Não foi possível validar sua conexão. Tente novamente.");
   }

@@ -3,6 +3,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
+import { reopenGuide, resolveOnboardingState } from "@/core/onboarding/wizard";
 import { resolveDineInSettings } from "@/core/store/dine-in-settings";
 import { resolveModules, type StoreModules } from "@/core/store/modules";
 import { getActiveAdminSession } from "@/infra/auth/active-session";
@@ -37,16 +38,28 @@ export async function saveModulesAction(input: unknown): Promise<ActionResult<St
   if (!parsed.success) return fromZod(parsed.error);
 
   const [row] = await db
-    .select({ dineIn: storeSettings.dineInSettings })
+    .select({ dineIn: storeSettings.dineInSettings, modules: storeSettings.modules, onboarding: storeSettings.onboarding })
     .from(storeSettings)
     .where(eq(storeSettings.tenantId, session.tenantId))
     .limit(1);
   if (!row) return failure("Configurações da loja não encontradas.");
 
   const { dineIn, marketing, erpFinance } = parsed.data;
+  /* Módulo recém-ligado volta a mostrar o guia da assistente, mesmo que tenha sido dispensado antes. */
+  const before = resolveModules(row.modules, resolveDineInSettings(row.dineIn).enabled);
+  const next = { dineIn, marketing, erpFinance };
+  let onboarding = resolveOnboardingState(row.onboarding);
+  for (const key of ["dineIn", "marketing", "erpFinance"] as const) {
+    if (next[key] && !before[key]) onboarding = reopenGuide(onboarding, key);
+  }
   await db
     .update(storeSettings)
-    .set({ modules: { marketing, erpFinance }, dineInSettings: { ...resolveDineInSettings(row.dineIn), enabled: dineIn } })
+    /* Só regrava o estado quando algo mudou nele: loja com ativação pendente (nulo) não vira "concluída" nem o contrário. */
+    .set({
+      modules: { marketing, erpFinance },
+      dineInSettings: { ...resolveDineInSettings(row.dineIn), enabled: dineIn },
+      ...(row.onboarding ? { onboarding } : {}),
+    })
     .where(eq(storeSettings.tenantId, session.tenantId));
   // Menu lateral e polling do garçom leem do cache.
   revalidateStoreCache(CACHE_TAGS.storeConfig);

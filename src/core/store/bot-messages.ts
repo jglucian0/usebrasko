@@ -4,7 +4,7 @@ import { z } from "zod";
  * Mensagens automáticas do bot de WhatsApp configuráveis no painel (Configurações).
  * Textos vazios usam as mensagens padrão da casa. Atrasos em minutos.
  *
- * Variáveis aceitas nos textos: {nome} (primeiro nome do cliente), {atendente} (nome da atendente, ex.: "Bia") e
+ * Variáveis aceitas nos textos: {nome} (primeiro nome do cliente), {atendente} (nome da atendente, ex.: "Malu") e
  * {abertura} (próxima abertura, só no aviso de loja fechada).
  */
 export type BotMessages = {
@@ -42,7 +42,7 @@ export type BotMessages = {
   ratingGoogleMin: number;
 };
 
-export const DEFAULT_ATTENDANT_NAME = "Bia";
+export const DEFAULT_ATTENDANT_NAME = "Malu";
 
 export const DEFAULT_BOT_MESSAGES: BotMessages = {
   attendantName: DEFAULT_ATTENDANT_NAME,

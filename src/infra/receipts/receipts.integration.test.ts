@@ -81,7 +81,7 @@ async function counts() {
 
 const ownerMsg = (wamid: string, mediaType: "text" | "audio" | "sticker" | "interactive", content = "x") => ({ wamid, phone: OWNER, mediaType, content, raw: {} });
 
-describe("só o dono aciona o fluxo de compras — e a Bia nunca responde o número dele", () => {
+describe("só o dono aciona o fluxo de compras — e a Malu nunca responde o número dele", () => {
   it("foto do dono vira notinha, texto do dono vira lançamento por texto; outro número segue com o bot", async () => {
     const d = deps();
     const { photos, texts, rest } = await partitionOwnerMessages(
@@ -93,7 +93,7 @@ describe("só o dono aciona o fluxo de compras — e a Bia nunca responde o núm
     expect(texts.map((m) => m.wamid)).toEqual(["t1"]);
     expect(rest.map((m) => m.wamid)).toEqual(["w1"]);
   });
-  it("áudio, figurinha e botão do dono não vão para a Bia (descartados em silêncio)", async () => {
+  it("áudio, figurinha e botão do dono não vão para a Malu (descartados em silêncio)", async () => {
     const { photos, texts, rest } = await partitionOwnerMessages(
       [ownerMsg("a1", "audio"), ownerMsg("s1", "sticker"), ownerMsg("i1", "interactive"), { wamid: "c1", phone: "5544988887777", mediaType: "text" as const, content: "oi", raw: {} }],
       tenantId,

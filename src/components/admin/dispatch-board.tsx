@@ -1,20 +1,18 @@
 "use client";
 
-import { AlertTriangle, Banknote, Bike, CheckCircle2, CreditCard, Wallet } from "lucide-react";
+import { AlertTriangle, Bike } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
-import { assignOrdersToCourier, settleCourier, type DispatchData } from "@/actions/dispatch-admin";
-import { cn, formatCents } from "@/lib/utils";
-
-import { SettlementHistory } from "./settlement-history";
+import { assignOrdersToCourier, type DispatchData } from "@/actions/dispatch-admin";
+import { cn } from "@/lib/utils";
 
 /**
- * Despacho: marca 1 ou mais entregas prontas, escolhe o entregador e atribui (a saída em lote). Abaixo, o acerto de cada
- * entregador (taxas, dinheiro a devolver ao caixa, maquininha) com o botão "Marcar como acertado" (só o dono).
+ * Entregas (operação): marca 1 ou mais entregas prontas, escolhe o entregador e atribui (a saída em lote). O acerto de cada
+ * entregador fica em Gestão → Entregadores (`courier-settlement-board.tsx`, só o dono).
  */
-export function DispatchBoard({ data, isOwner }: { data: DispatchData; isOwner: boolean }) {
+export function DispatchBoard({ data }: { data: DispatchData }) {
   const router = useRouter();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [courierId, setCourierId] = useState("");
@@ -37,17 +35,6 @@ export function DispatchBoard({ data, isOwner }: { data: DispatchData; isOwner: 
       if (!r.ok) return setMessage({ ok: false, text: r.error });
       setMessage({ ok: true, text: `${r.data.count} entrega(s) atribuída(s).` });
       setSelected(new Set());
-      router.refresh();
-    });
-  }
-
-  function settle(id: string, name: string) {
-    if (!window.confirm(`Marcar as entregas de ${name} como acertadas? Isto zera o pendente dele.`)) return;
-    startTransition(async () => {
-      const r = await settleCourier({ courierId: id }).catch(() => null);
-      if (!r) return setMessage({ ok: false, text: "Sem conexão." });
-      if (!r.ok) return setMessage({ ok: false, text: r.error });
-      setMessage({ ok: true, text: `${name}: ${r.data.count} entrega(s) acertada(s).` });
       router.refresh();
     });
   }
@@ -125,45 +112,6 @@ export function DispatchBoard({ data, isOwner }: { data: DispatchData; isOwner: 
           </div>
         ) : null}
       </section>
-
-      {isOwner ? (
-        <section className="space-y-3">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-900">
-            <Wallet className="h-5 w-5" /> Acerto de motoboys
-          </h2>
-          {data.settlements.length === 0 ? <p className="text-sm text-slate-500">Nenhum entregador ativo.</p> : null}
-          <div className="grid gap-3 md:grid-cols-2">
-            {data.settlements.map((s) => (
-              <article key={s.courierId} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm">
-                <header className="flex items-center justify-between gap-2">
-                  <p className="font-bold">{s.name}</p>
-                  <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", s.isOnline ? "bg-emerald-500/15 text-emerald-600" : "bg-slate-500/15 text-slate-500")}>{s.isOnline ? "online" : "offline"}</span>
-                </header>
-                <p className="text-xs text-slate-500">Hoje: {s.today.deliveries} {s.today.deliveries === 1 ? "entrega" : "entregas"} • taxas {formatCents(s.today.feesCents)}</p>
-                <dl className="space-y-1.5 text-sm">
-                  <div className="flex justify-between"><dt>Pendente de acerto</dt><dd className="font-bold">{s.pendingOrders} {s.pendingOrders === 1 ? "entrega" : "entregas"}</dd></div>
-                  <div className="flex justify-between"><dt className="flex items-center gap-1.5"><Wallet className="h-4 w-4" /> Taxas (repasse)</dt><dd className="font-bold">{formatCents(s.pending.feesCents)}</dd></div>
-                  <div className="flex justify-between"><dt className="flex items-center gap-1.5"><Banknote className="h-4 w-4" /> Dinheiro a devolver</dt><dd className="font-bold">{formatCents(s.pending.cashCents)}</dd></div>
-                  <div className="flex justify-between"><dt className="flex items-center gap-1.5"><CreditCard className="h-4 w-4" /> Maquininha</dt><dd className="font-bold">{formatCents(s.pending.cardMachineCents)}</dd></div>
-                </dl>
-                <p className="rounded-lg bg-slate-500/10 p-2 text-sm font-bold">
-                  {s.pending.netToCourierCents >= 0 ? `Loja paga ao entregador: ${formatCents(s.pending.netToCourierCents)}` : `Entregador devolve ao caixa: ${formatCents(-s.pending.netToCourierCents)}`}
-                </p>
-                <button
-                  type="button"
-                  disabled={pending || s.pendingOrders === 0}
-                  onClick={() => settle(s.courierId, s.name)}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-bold text-white disabled:opacity-50"
-                >
-                  <CheckCircle2 className="h-4 w-4" /> Marcar como acertado
-                </button>
-              </article>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {isOwner ? <SettlementHistory /> : null}
     </div>
   );
 }

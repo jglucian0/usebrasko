@@ -32,6 +32,7 @@ export default function AddressMap({
   onConfirm,
   onCancel,
   storeMode = false,
+  heightClass = "h-64",
 }: {
   lat: number;
   lon: number;
@@ -40,6 +41,8 @@ export default function AddressMap({
   onCancel: () => void;
   /** Marcar a localização da loja (config): sem prévia de frete e com os textos da loja. */
   storeMode?: boolean;
+  /** Altura do mapa (classe Tailwind); a ativação guiada usa um mapa mais amplo. */
+  heightClass?: string;
 }) {
   const mapView = useMapView();
   const mapRef = useRef<LeafletMap | null>(null);
@@ -54,7 +57,7 @@ export default function AddressMap({
 
   return (
     <div className="space-y-3">
-      <div className="relative h-64 overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+      <div className={`relative ${heightClass} overflow-hidden rounded-xl border border-slate-200 bg-slate-100`}>
         <MapContainer
           ref={mapRef}
           center={[lat, lon]}

@@ -6,7 +6,7 @@ import { DispatchBoard } from "@/components/admin/dispatch-board";
 import { PageHeader } from "@/components/admin/page-header";
 import { requireOperator } from "@/infra/auth/admin-guard";
 
-export const metadata: Metadata = { title: "Despacho | Admin", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Entregas | Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function AdminDispatchPage() {
@@ -16,8 +16,8 @@ export default async function AdminDispatchPage() {
   return (
     <AdminShell userName={session.name} role={session.role}>
       <div className="space-y-6">
-        <PageHeader title="Despacho e acerto" description="Atribua entregas prontas a um entregador e acerte o caixa dele no fim do turno." />
-        {data ? <DispatchBoard data={data} isOwner={session.role === "OWNER"} /> : <p className="py-16 text-center text-sm text-slate-500">Não foi possível carregar.</p>}
+        <PageHeader title="Entregas" description="Atribua as entregas prontas a um entregador. O acerto do caixa fica em Gestão → Entregadores." />
+        {data ? <DispatchBoard data={data} /> : <p className="py-16 text-center text-sm text-slate-500">Não foi possível carregar.</p>}
       </div>
     </AdminShell>
   );

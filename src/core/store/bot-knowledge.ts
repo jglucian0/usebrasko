@@ -1,9 +1,9 @@
 import { z } from "zod";
 
 /**
- * Base de conhecimento da Bia: respostas que a loja escreve no painel (formas de pagamento extras, alergênicos,
+ * Base de conhecimento da Malu: respostas que a loja escreve no painel (formas de pagamento extras, alergênicos,
  * estacionamento, política de troca...). Entram no prompt como fonte oficial; o que não estiver aqui nem nos dados da
- * loja, a Bia continua sem afirmar (confirma com a equipe).
+ * loja, a Malu continua sem afirmar (confirma com a equipe).
  */
 export type KnowledgeEntry = {
   id: string;
@@ -54,7 +54,7 @@ export const KNOWLEDGE_SUGGESTIONS: readonly string[] = [
   "O pedido pode ser pago na entrega?",
 ];
 
-/** Texto do prompt: uma linha por informação ligada. Vazio = a Bia não recebe a seção. */
+/** Texto do prompt: uma linha por informação ligada. Vazio = a Malu não recebe a seção. */
 export function renderKnowledge(entries: KnowledgeEntry[]): string {
   const flat = (s: string) => s.replace(/\s+/g, " ").trim();
   return entries

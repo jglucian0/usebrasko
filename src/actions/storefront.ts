@@ -50,6 +50,8 @@ import { getTenantRef } from "@/infra/tenant/resolve";
 import { getCachedDeliveryZones, getCachedMenu, getCachedStoreConfig } from "@/lib/cache/store-cache";
 
 import { failure, fromZod, success, type ActionFailure, type ActionResult } from "./result";
+import { isPickupOnly } from "@/infra/onboarding/status";
+import { isOnlinePaymentAvailable } from "@/infra/payments/tenant-account";
 
 /* ------------------------------------------------------------------ */
 /* Tipos públicos                                                      */
@@ -242,6 +244,8 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
   /* Frete por distância (vale o valor do servidor) + zona para tempo estimado e vínculo. */
   let zone: CatalogDeliveryZone | null = null;
   if (data.deliveryType === "DELIVERY") {
+    /* Loja que escolheu "apenas retirada" na ativação nunca aceita entrega (o servidor decide, não o navegador). */
+    if (await isPickupOnly(tenant.id)) return failure("Esta loja atende apenas retirada no balcão.");
     const quote = calculateDeliveryQuote(data.lat ?? NaN, data.lon ?? NaN, data.city ?? "");
     if (!quote.deliverable) return failure(quote.message);
 
@@ -249,6 +253,11 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
     const base = resolveDeliveryZone(zones, data.neighborhood, OTHER_ZONE_NAME);
     if (!base) return failure("Não foi possível atender este endereço no momento.");
     zone = withQuotedFee(base, quote.feeCents);
+  }
+
+  /* Pagamento online só em loja com conta Asaas própria ativa: senão o pedido ficaria aguardando um pagamento impossível. */
+  if (isOnlinePaymentMethod(data.paymentMethod) && !(await isOnlinePaymentAvailable(tenant.id))) {
+    return failure("Esta loja ainda não aceita pagamento online. Escolha pagar na entrega ou na retirada.");
   }
 
   /* Cupom: validado aqui (nunca confiamos no desconto do navegador). */

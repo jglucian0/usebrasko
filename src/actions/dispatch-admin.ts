@@ -39,22 +39,25 @@ export type DispatchOrder = {
 export type DispatchData = {
   orders: DispatchOrder[];
   couriers: { id: string; name: string; isOnline: boolean }[];
-  settlements: AdminCourierSettlement[];
 };
 
-/** Entregas prontas (aguardando entregador ou com um) + entregadores ativos + acerto. Lida só quando a tela é aberta. */
+/** Acerto de cada entregador ativo (só o dono). Lido só quando a tela Entregadores é aberta. */
+export async function getCourierSettlements(): Promise<AdminCourierSettlement[] | null> {
+  const session = await getActiveAdminSession();
+  if (!session || session.role !== "OWNER") return null;
+  return loadAdminCourierSettlements(session.tenantId);
+}
+
+/** Entregas prontas (aguardando entregador ou com um) + entregadores ativos. Lida só quando a tela é aberta. */
 export async function getDispatchData(): Promise<DispatchData | null> {
   const session = await getActiveAdminSession();
   if (!session || !isOperationalRole(session.role)) return null;
   const tenantId = session.tenantId;
 
-  const [list, settlements] = await Promise.all([
-    db
-      .select({ id: couriers.id, name: couriers.name, isOnline: couriers.isOnline })
-      .from(couriers)
-      .where(and(eq(couriers.tenantId, tenantId), eq(couriers.isActive, true))),
-    session.role === "OWNER" ? loadAdminCourierSettlements(tenantId) : Promise.resolve([]),
-  ]);
+  const list = await db
+    .select({ id: couriers.id, name: couriers.name, isOnline: couriers.isOnline })
+    .from(couriers)
+    .where(and(eq(couriers.tenantId, tenantId), eq(couriers.isActive, true)));
   const readyIds = await db
     .select({ id: orders.id })
     .from(orders)
@@ -63,7 +66,6 @@ export async function getDispatchData(): Promise<DispatchData | null> {
   const ready = readyIds.length > 0 ? await loadAdminOrders(tenantId, { ids: readyIds.map((r) => r.id) }) : [];
   return {
     couriers: list,
-    settlements,
     orders: ready.map((o) => ({
       id: o.id,
       orderNumber: o.orderNumber,

@@ -176,12 +176,12 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
       </div>
 
       <div className="max-w-sm">
-        <FormField label="Nome da atendente" hint="Como a IA se apresenta e o que {atendente} vira nos textos. Vazio = Bia.">
+        <FormField label="Nome da atendente" hint="Como a IA se apresenta e o que {atendente} vira nos textos. Vazio = Malu.">
           <Input
             className={inputCls}
             value={draft.attendantName}
             maxLength={30}
-            placeholder="Bia"
+            placeholder="Malu"
             onChange={(e) => set("attendantName", e.target.value)}
           />
         </FormField>

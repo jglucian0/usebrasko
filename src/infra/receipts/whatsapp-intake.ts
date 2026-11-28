@@ -1,6 +1,6 @@
 /**
  * Compra pelo WhatsApp: a FOTO da notinha ou o TEXTO ("queijo 2kg R$ 40, agua 1,40 10un") enviados pelo telefone do
- * dono viram rascunho para conferência. A Bia NUNCA responde o número do dono (áudio, figurinha e botão são ignorados);
+ * dono viram rascunho para conferência. A Malu NUNCA responde o número do dono (áudio, figurinha e botão são ignorados);
  * qualquer outro número segue no atendimento normal.
  */
 import { eq } from "drizzle-orm";
@@ -56,7 +56,7 @@ export const defaultIntakeDeps = (): IntakeDeps => ({
 });
 
 /**
- * Separa o que é do dono (foto -> notinha, texto -> compra por texto; o resto dele é descartado, a Bia não responde)
+ * Separa o que é do dono (foto -> notinha, texto -> compra por texto; o resto dele é descartado, a Malu não responde)
  * do que segue para o bot. Erro ao consultar o dono nunca desvia nem descarta mensagem: tudo fica com o bot.
  */
 export async function partitionOwnerMessages(
@@ -80,7 +80,7 @@ export async function partitionOwnerMessages(
     if (!isOwnerPhone(m.phone, ownerPhone)) rest.push(m);
     else if (m.mediaType === "image" && m.mediaId) photos.push(m);
     else if (m.mediaType === "text") texts.push(m);
-    // áudio, figurinha, botão, foto sem mídia: do dono, mas não é compra; a Bia não responde.
+    // áudio, figurinha, botão, foto sem mídia: do dono, mas não é compra; a Malu não responde.
   }
   return { photos, texts, rest };
 }

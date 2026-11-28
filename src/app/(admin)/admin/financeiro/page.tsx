@@ -2,6 +2,7 @@ import { Ban, CircleDollarSign, Download, Receipt, ShoppingBag, TrendingDown, Tr
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ModuleGuide } from "@/components/admin/module-guide";
 import { AdminShell } from "@/components/admin/admin-shell";
 import {
   ChartSection,
@@ -122,6 +123,7 @@ export default async function AdminFinancePage({
     return (
       <AdminShell userName={session.name} role={session.role}>
         <div className="space-y-6">
+          {aba === "dre" || aba === "contas" ? <ModuleGuide module="erpFinance" tenantId={session.tenantId} /> : null}
           <PageHeader
             title="Financeiro"
             description="Plano de contas, DRE gerencial por competência ou caixa e exportação para o contador."

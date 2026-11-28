@@ -2,6 +2,7 @@ import { FileUp } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { ModuleGuide } from "@/components/admin/module-guide";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { IngredientsManager } from "@/components/admin/inventory/ingredients-manager";
 import { LowStockAlert } from "@/components/admin/inventory/low-stock-alert";
@@ -46,6 +47,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   return (
     <AdminShell userName={session.name} role={session.role}>
       <div className="space-y-6">
+        <ModuleGuide module="erpFinance" tenantId={session.tenantId} />
         <PageHeader
           title="Estoque"
           description="Insumos, fichas técnicas e Kardex. Cada pedido pago baixa o estoque pela ficha técnica; cada nota importada dá entrada e recalcula o custo médio."

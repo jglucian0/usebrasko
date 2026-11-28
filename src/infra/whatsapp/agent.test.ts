@@ -692,7 +692,7 @@ describe("runBotTurn (Gemini mockado)", () => {
     const { d, requests } = deps([modelText("Opa, bem-vindo!")]);
     await runBotTurn(PHONE, [msg()], d);
     const sys = requests[0].systemInstruction;
-    expect(sys).toMatch(/Você é a Bia, atendente do Passaporte Burguer/);
+    expect(sys).toMatch(/Você é a Malu, atendente do Passaporte Burguer/);
     expect(sys).toContain("DADOS OPERACIONAIS AGORA");
     expect(sys).toMatch(/Status da loja: /);
     // Saudação / pergunta aberta: nada de botão.

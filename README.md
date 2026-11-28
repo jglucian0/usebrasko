@@ -18,7 +18,7 @@
 <h5 id="-english">🇺🇸 English</h5>
 
 <p align="center">
-<b>Full-stack delivery system for the Passaporte Burguer burger shop (Maringá-PR, Brazil): landing page, digital menu, checkout, customer area, admin panel (KDS), courier PWA and a WhatsApp attendant ("Bia"), running on Cloudflare Workers with a scale-to-zero Neon Postgres.</b>
+<b>Full-stack delivery system for the Passaporte Burguer burger shop (Maringá-PR, Brazil): landing page, digital menu, checkout, customer area, admin panel (KDS), courier PWA and a WhatsApp attendant ("Malu"), running on Cloudflare Workers with a scale-to-zero Neon Postgres.</b>
 </p>
 
 <p align="center">
@@ -43,7 +43,7 @@ Zod (schemas shared between client and server)
 
 `jose` (JWT in HttpOnly cookies) + `bcryptjs` (password hashes)
 
-Asaas v3 (Pix and credit card) · Saipos (POS integration) · Meta WhatsApp Cloud API · Google Gemini (Bia) · Resend (password-reset e-mail) · Cloudflare Turnstile (anti-bot)
+Asaas v3 (Pix and credit card) · Saipos (POS integration) · Meta WhatsApp Cloud API · Google Gemini (Malu) · Resend (password-reset e-mail) · Cloudflare Turnstile (anti-bot)
 
 Meta Pixel + Conversions API and GA4 (optional, enabled by env)
 
@@ -79,7 +79,7 @@ flowchart LR
     W <--> SP[Saipos PDV]
     W <--> WA[Meta WhatsApp Cloud API]
     WA --> W
-    W --> GM[Gemini - Bia]
+    W --> GM[Gemini - Malu]
 ```
 
 **Architecture (layers under `src/`):**
@@ -102,7 +102,7 @@ flowchart LR
 - **Online payment (Asaas):** `POST /api/orders/[orderId]/payment` creates Pix or credit-card charges (transparent checkout) or returns the hosted invoice; unpaid orders stay `AWAITING_PAYMENT` and expire after 30 min (`ABANDONED_ORDER_MINUTES`, `src/infra/payments/expire-orders.ts`). The webhook is idempotent (`payment_events`) and `settlePayment` releases the order atomically (`db.batch`), consumes the coupon, credits miles and fires Saipos, WhatsApp and Meta Purchase events in `after()`. Card data (PAN/CVV) is never stored.
 - **Order state machine:** `src/core/orders/state-machine.ts` — `AWAITING_PAYMENT → RECEIVED → PREPARING → OUT_FOR_DELIVERY | READY_FOR_PICKUP → DELIVERED`, with `CANCELED` available from any non-terminal state. Only the owner may cancel or manually release an online-paid order (`cancel-policy.ts`).
 - **Miles / loyalty:** `src/core/miles/*` + `src/infra/miles/*`: earn per paid order, tiers by orders in a window, monthly tier benefits (discount coupon and free shipping), cashback and "free item" via personal coupon, welcome bonus, rolling validity, missions (weekly/monthly) and expiry reminders.
-- **Bia (WhatsApp attendant):** text/audio/image only; **orders only through the Quick Menu** (signed link `/cardapio-rapido`). Messages are buffered/debounced (`whatsapp_inbox_buffer`, 3.5 s), a per-phone processing lock prevents double replies, Gemini is called with a model/key fallback chain, tools are `getDraftCart`, `sendQuickMenu`, `escalateToHuman`, `cancelUnpaidOrder`, `sendReviewRequest`, `requestHumanHandoff`; every answer goes through `guardrails` (values only from menu/tools) and `sanitizer` (no links). Editable knowledge base (`store_settings.bot_knowledge`) and editable automatic messages (`store_settings.bot_messages`).
+- **Malu (WhatsApp attendant):** text/audio/image only; **orders only through the Quick Menu** (signed link `/cardapio-rapido`). Messages are buffered/debounced (`whatsapp_inbox_buffer`, 3.5 s), a per-phone processing lock prevents double replies, Gemini is called with a model/key fallback chain, tools are `getDraftCart`, `sendQuickMenu`, `escalateToHuman`, `cancelUnpaidOrder`, `sendReviewRequest`, `requestHumanHandoff`; every answer goes through `guardrails` (values only from menu/tools) and `sanitizer` (no links). Editable knowledge base (`store_settings.bot_knowledge`) and editable automatic messages (`store_settings.bot_messages`).
 - **Meta 24-hour window:** free text only within 24 h of the customer's last message (`SERVICE_WINDOW_MS`); outside it only approved templates are sent (see the table in the [WhatsApp section](#whatsapp-window)).
 - **Marketing:** Links & QR Code with UTM and `?cupom=`, funnel (`funnel_events`), best sellers, abandoned-cart recovery, payment recovery, post-delivery rating (1–5), automatic win-back ruler (`marketing_settings`, `marketing_sends`), attribution cookie `pb_attr` (30 days, last click) and `pb_cupom` (7 days).
 - **Admin panel (`/admin`):** KDS orders, menu/categories/add-ons/availability, coupons, deliveries, dispatch and courier settlement, customer CRM (internal note + blocking), finance (+ CSV export), marketing, miles, failures screen, config tabs ("Loja & Horários", "Bot & IA", "Impressão", "Equipe & Entregadores") and a WhatsApp inbox with human take-over.
@@ -195,7 +195,7 @@ TURNSTILE_SECRET_KEY=""              # production refuses OTP without it
 OTP_DAILY_SEND_CAP="300"
 WHATSAPP_ECHO_PAUSE_MINUTES="60"
 
-# Meta Cloud API + Bia
+# Meta Cloud API + Malu
 WHATSAPP_PHONE_NUMBER_ID=""
 WHATSAPP_ACCESS_TOKEN=""
 WHATSAPP_APP_SECRET=""               # x-hub-signature-256 validation
@@ -422,7 +422,7 @@ Push to the production remote branch `dev` (`main` is promoted from `dev` only o
 <h5 id="-português">🇧🇷 Português</h5>
 
 <p align="center">
-<b>Sistema completo de delivery da hamburgueria Passaporte Burguer (Maringá-PR): landing page, cardápio digital, checkout, área do cliente, painel administrativo (KDS), PWA do entregador e atendente de WhatsApp ("Bia"), rodando em Cloudflare Workers com Neon Postgres em modo scale-to-zero.</b>
+<b>Sistema completo de delivery da hamburgueria Passaporte Burguer (Maringá-PR): landing page, cardápio digital, checkout, área do cliente, painel administrativo (KDS), PWA do entregador e atendente de WhatsApp ("Malu"), rodando em Cloudflare Workers com Neon Postgres em modo scale-to-zero.</b>
 </p>
 
 <p align="center">
@@ -447,7 +447,7 @@ Zod (schemas compartilhados entre cliente e servidor)
 
 `jose` (JWT em cookie HttpOnly) + `bcryptjs` (hash de senha)
 
-Asaas v3 (Pix e cartão) · Saipos (PDV) · Meta WhatsApp Cloud API · Google Gemini (Bia) · Resend (e-mail de recuperação de senha) · Cloudflare Turnstile (anti-bot)
+Asaas v3 (Pix e cartão) · Saipos (PDV) · Meta WhatsApp Cloud API · Google Gemini (Malu) · Resend (e-mail de recuperação de senha) · Cloudflare Turnstile (anti-bot)
 
 Meta Pixel + API de Conversões e GA4 (opcionais, ligados por env)
 
@@ -483,7 +483,7 @@ flowchart LR
     W <--> SP[Saipos PDV]
     W <--> WA[Meta WhatsApp Cloud API]
     WA --> W
-    W --> GM[Gemini - Bia]
+    W --> GM[Gemini - Malu]
 ```
 
 **Arquitetura (camadas em `src/`):**
@@ -506,7 +506,7 @@ flowchart LR
 - **Pagamento online (Asaas):** `POST /api/orders/[orderId]/payment` gera Pix ou cobrança no cartão (checkout transparente) ou devolve a fatura hospedada; pedido não pago fica `AWAITING_PAYMENT` e expira em 30 min (`ABANDONED_ORDER_MINUTES`, `src/infra/payments/expire-orders.ts`). O webhook é idempotente (`payment_events`) e `settlePayment` libera o pedido de forma atômica (`db.batch`), consome o cupom, credita milhas e dispara Saipos, WhatsApp e evento de compra da Meta em `after()`. PAN/CVV do cartão nunca são guardados.
 - **Máquina de estados do pedido:** `src/core/orders/state-machine.ts` — `AWAITING_PAYMENT → RECEIVED → PREPARING → OUT_FOR_DELIVERY | READY_FOR_PICKUP → DELIVERED`, com `CANCELED` possível de qualquer estado não terminal. Só o proprietário cancela ou libera manualmente pedido pago online (`cancel-policy.ts`).
 - **Milhas / fidelidade:** `src/core/miles/*` + `src/infra/miles/*`: acúmulo por pedido pago, níveis por pedidos numa janela, benefícios mensais de nível (cupom de desconto e frete grátis), cashback e "item grátis" por cupom pessoal, bônus de boas-vindas, validade renovável, missões (semanal/mensal) e lembretes de vencimento.
-- **Bia (atendente de WhatsApp):** só texto/áudio/imagem; **pedido só pelo Cardápio Rápido** (link assinado `/cardapio-rapido`). Mensagens são agrupadas (`whatsapp_inbox_buffer`, 3,5 s), um lock por telefone evita resposta dupla, o Gemini é chamado com cadeia de modelos/chaves de reserva, as ferramentas são `getDraftCart`, `sendQuickMenu`, `escalateToHuman`, `cancelUnpaidOrder`, `sendReviewRequest`, `requestHumanHandoff`; toda resposta passa por `guardrails` (valores só do cardápio/ferramentas) e `sanitizer` (sem links). Base de conhecimento (`store_settings.bot_knowledge`) e mensagens automáticas (`store_settings.bot_messages`) editáveis.
+- **Malu (atendente de WhatsApp):** só texto/áudio/imagem; **pedido só pelo Cardápio Rápido** (link assinado `/cardapio-rapido`). Mensagens são agrupadas (`whatsapp_inbox_buffer`, 3,5 s), um lock por telefone evita resposta dupla, o Gemini é chamado com cadeia de modelos/chaves de reserva, as ferramentas são `getDraftCart`, `sendQuickMenu`, `escalateToHuman`, `cancelUnpaidOrder`, `sendReviewRequest`, `requestHumanHandoff`; toda resposta passa por `guardrails` (valores só do cardápio/ferramentas) e `sanitizer` (sem links). Base de conhecimento (`store_settings.bot_knowledge`) e mensagens automáticas (`store_settings.bot_messages`) editáveis.
 - **Janela de 24 h da Meta:** texto livre só até 24 h após a última mensagem do cliente (`SERVICE_WINDOW_MS`); fora disso só template aprovado (ver a tabela na [seção de WhatsApp](#whatsapp-janela)).
 - **Marketing:** Links & QR Code com UTM e `?cupom=`, funil (`funnel_events`), mais vendidos, recuperação de carrinho abandonado, recuperação de pagamento, avaliação pós-entrega (1–5), régua automática de resgate (`marketing_settings`, `marketing_sends`), atribuição por cookie `pb_attr` (30 dias, último clique) e `pb_cupom` (7 dias).
 - **Painel administrativo (`/admin`):** pedidos (KDS), cardápio/categorias/adicionais/disponibilidade, cupons, entregas, despacho e acerto de entregadores, CRM de clientes (observação interna + bloqueio), financeiro (+ exportação CSV), marketing, milhas, tela de falhas, abas de configuração ("Loja & Horários", "Bot & IA", "Impressão", "Equipe & Entregadores") e caixa de entrada do WhatsApp com assumir atendimento humano.
@@ -599,7 +599,7 @@ TURNSTILE_SECRET_KEY=""              # produção recusa OTP sem esta chave
 OTP_DAILY_SEND_CAP="300"
 WHATSAPP_ECHO_PAUSE_MINUTES="60"
 
-# Meta Cloud API + Bia
+# Meta Cloud API + Malu
 WHATSAPP_PHONE_NUMBER_ID=""
 WHATSAPP_ACCESS_TOKEN=""
 WHATSAPP_APP_SECRET=""               # valida x-hub-signature-256

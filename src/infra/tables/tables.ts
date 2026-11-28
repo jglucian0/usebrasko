@@ -8,7 +8,7 @@ import { calculateBill, checkPayments, type Bill, type BillPayment } from "@/cor
 import { compareTableLabels, SALON_CUSTOMER_NAME, SALON_CUSTOMER_PHONE, tableNote } from "@/core/tables/salon-customer";
 import { deriveTableState, RESERVATION_GRACE_MS, type TableState } from "@/core/tables/table-status";
 import { db } from "@/infra/db";
-import { isUniqueViolation } from "@/infra/db/errors";
+import { isUndefinedTable, isUniqueViolation } from "@/infra/db/errors";
 import { loadCatalog } from "@/infra/db/queries";
 import {
   customers,
@@ -217,7 +217,15 @@ export async function loadTablesBoard(tenantId: string, now: number = Date.now()
       .from(tableReservations)
       .where(and(eq(tableReservations.tenantId, tenantId), eq(tableReservations.status, "BOOKED"), gte(tableReservations.reservedFor, new Date(now - RESERVATION_GRACE_MS))))
       .orderBy(asc(tableReservations.reservedFor)),
-    db.select({ tableId: tableSessionLinks.tableId, sessionId: tableSessionLinks.sessionId }).from(tableSessionLinks).where(eq(tableSessionLinks.tenantId, tenantId)),
+    /* Junção de mesas (migração db:migrate-table-merge): sem a tabela neste ambiente, o quadro abre sem junções. */
+    db
+      .select({ tableId: tableSessionLinks.tableId, sessionId: tableSessionLinks.sessionId })
+      .from(tableSessionLinks)
+      .where(eq(tableSessionLinks.tenantId, tenantId))
+      .catch((error: unknown) => {
+        if (isUndefinedTable(error)) return [];
+        throw error;
+      }),
   ]);
   // A mais próxima de cada mesa (a lista já vem em ordem de horário).
   const nextBooking = new Map<string, { at: Date; name: string }>();

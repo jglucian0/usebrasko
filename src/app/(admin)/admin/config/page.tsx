@@ -18,7 +18,9 @@ import { SalonSettingsForm } from "@/components/admin/salon-settings-form";
 import { PrintSettingsForm } from "@/components/admin/print-settings-form";
 import { StoreSettingsForm } from "@/components/admin/store-settings-form";
 import { TeamManager } from "@/components/admin/team-manager";
+import { PaymentConnectionForm } from "@/components/admin/payment-connection-form";
 import { requireOwner } from "@/infra/auth/admin-guard";
+import { loadPaymentConnectionState } from "@/infra/payments/connection-state";
 
 export const metadata: Metadata = { title: "Configurações | Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -27,7 +29,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
   const session = await requireOwner();
   const initial = parseConfigTab((await searchParams).aba);
 
-  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList, modules] = await Promise.all([
+  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList, modules, paymentState] = await Promise.all([
     getAdminStoreSettings(),
     getAdminTeam(),
     getAdminBotMessages(),
@@ -38,6 +40,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
     getTablesBoard(),
     getAdminWaiters(),
     getModulesState(),
+    loadPaymentConnectionState(session.tenantId),
   ]);
 
   return (
@@ -63,6 +66,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
               />
             ),
             salao: salon.ok ? <SalonSettingsForm settings={salon.data.settings} tables={salon.data.tables} /> : null,
+            pagamentos: <PaymentConnectionForm state={paymentState} />,
             modulos: <ModulesForm modules={modules ?? ALL_MODULES} />,
             equipe: (
               <>

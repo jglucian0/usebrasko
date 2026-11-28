@@ -52,6 +52,8 @@ const MIGRATIONS = [
   "table-merge",
   "table-audit",
   "modules",
+  "onboarding",
+  "payment-credentials",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

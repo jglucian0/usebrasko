@@ -5,6 +5,8 @@ import { after } from "next/server";
 import { fake, type Query } from "@/test/fake-db";
 
 vi.mock("@/infra/db", async () => (await import("@/test/fake-db")).makeDbModule());
+/* A escolha da conta Asaas por loja tem testes próprios (tenant-account.test.ts); aqui vale a conta do ambiente. */
+vi.mock("./tenant-account", () => ({ runInTenantAsaasAccount: (_tenantId: string, fn: () => unknown) => fn() }));
 vi.mock("@/infra/db/store-settings", () => ({ loadStoreSettings: async () => ({ autoAcceptOrders: false }) }));
 vi.mock("@/lib/saipos", () => ({ sendOrderToSaipos: vi.fn() }));
 vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: vi.fn() }));

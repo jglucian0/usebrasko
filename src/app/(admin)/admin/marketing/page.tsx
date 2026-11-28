@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { getAdminCoupons, getAdminMarketing } from "@/actions/admin";
+import { ModuleGuide } from "@/components/admin/module-guide";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { MarketingTabs } from "@/components/admin/marketing-tabs";
 import { requireOwner } from "@/infra/auth/admin-guard";
@@ -31,6 +32,7 @@ export default async function AdminMarketingPage() {
 
   return (
     <AdminShell userName={session.name} role={session.role}>
+      <ModuleGuide module="marketing" tenantId={session.tenantId} />
       <MarketingTabs ratings={ratings} coupons={coupons} data={data} funnel={funnel} recovery={recovery} sales={sales} />
     </AdminShell>
   );

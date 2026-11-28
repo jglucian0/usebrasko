@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { getTablesBoard } from "@/actions/tables-admin";
+import { ModuleGuide } from "@/components/admin/module-guide";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { PageHeader } from "@/components/admin/page-header";
 import { TablesBoard } from "@/components/admin/tables-board";
@@ -16,6 +17,7 @@ export default async function AdminTablesPage() {
   return (
     <AdminShell userName={session.name} role={session.role}>
       <div className="space-y-6">
+        <ModuleGuide module="dineIn" tenantId={session.tenantId} />
         <PageHeader title="Mesas" description="Mesas livres, ocupadas e a limpar, com o tempo de uso e a conta de cada uma." />
         {result.ok ? (
           <TablesBoard initial={result.data} isOwner={session.role === "OWNER"} />

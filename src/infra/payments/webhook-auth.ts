@@ -7,3 +7,8 @@ export function tokenMatches(received: string | null, expected: string): boolean
   const b = createHash("sha256").update(expected).digest();
   return timingSafeEqual(a, b);
 }
+
+/** SHA-256 em hexadecimal: do token do webhook só o hash fica no banco. */
+export function sha256Hex(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}

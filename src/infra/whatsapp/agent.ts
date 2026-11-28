@@ -142,7 +142,7 @@ export function buildSystemPrompt({ now = new Date(), greetingMode = "FIRST_TODA
 
   const store = context.store ?? UNKNOWN_STORE;
   const who = describeCustomer(context.customer);
-  const attendant = store.attendantName?.trim() || "Bia";
+  const attendant = store.attendantName?.trim() || "Malu";
 
   return `Você é a ${attendant}, atendente do Passaporte Burguer, hamburgueria artesanal de smash burgers em Maringá-PR ("O mundo em cada mordida"), atendendo pelo WhatsApp.
 Você é uma atendente de verdade da casa: educada, gentil, simpática e objetiva. Nunca soa como robô nem como telemarketing.

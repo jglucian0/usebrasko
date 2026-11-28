@@ -12,6 +12,10 @@ export type OnboardingFacts = {
   paymentOrWhatsappConnected: boolean;
   /** O dono salvou a tela de impressão/modo de operação ao menos uma vez. */
   printReviewed: boolean;
+  /** Atende só retirada: não exige faixas de frete. */
+  pickupOnly?: boolean;
+  /** O dono escolheu começar recebendo na entrega (dinheiro/maquininha): não exige Asaas/WhatsApp. */
+  paymentOnDelivery?: boolean;
 };
 
 export type OnboardingStepId = "delivery" | "hours" | "menu" | "connections" | "printing";
@@ -34,7 +38,7 @@ export function computeOnboarding(facts: OnboardingFacts): OnboardingProgress {
       title: "Endereço e entrega",
       description: "Informe o endereço da loja e o raio/faixas de frete.",
       href: "/admin/entregas",
-      done: facts.hasAddress && facts.deliveryRulesSaved,
+      done: facts.hasAddress && (facts.pickupOnly === true || facts.deliveryRulesSaved),
     },
     {
       id: "hours",
@@ -55,7 +59,7 @@ export function computeOnboarding(facts: OnboardingFacts): OnboardingProgress {
       title: "Pagamento e WhatsApp",
       description: "Conecte o Pix (Asaas) ou o WhatsApp.",
       href: "/admin/config?aba=bot",
-      done: facts.paymentOrWhatsappConnected,
+      done: facts.paymentOrWhatsappConnected || facts.paymentOnDelivery === true,
     },
     {
       id: "printing",

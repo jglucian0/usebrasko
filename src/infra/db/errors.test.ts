@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isUniqueViolation } from "./errors";
+import { isUndefinedTable, isUniqueViolation } from "./errors";
 
 describe("isUniqueViolation", () => {
   it("erro do driver com code 23505", () => {
@@ -29,5 +29,18 @@ describe("isUniqueViolation", () => {
     const a: { cause?: unknown } = {};
     a.cause = a;
     expect(isUniqueViolation(a)).toBe(false);
+  });
+});
+
+describe("isUndefinedTable", () => {
+  it("reconhece 42P01 direto e embrulhado em cause (Drizzle)", () => {
+    expect(isUndefinedTable(Object.assign(new Error("x"), { code: "42P01" }))).toBe(true);
+    expect(isUndefinedTable({ message: "Failed query", cause: { code: "42P01" } })).toBe(true);
+  });
+
+  it("outros erros não valem", () => {
+    expect(isUndefinedTable(Object.assign(new Error("x"), { code: "42703" }))).toBe(false);
+    expect(isUndefinedTable(null)).toBe(false);
+    expect(isUndefinedTable("42P01")).toBe(false);
   });
 });

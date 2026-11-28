@@ -1,6 +1,6 @@
-export type ConfigTab = "loja" | "bot" | "impressao" | "salao" | "equipe" | "modulos";
+export type ConfigTab = "loja" | "bot" | "impressao" | "salao" | "equipe" | "pagamentos" | "modulos";
 
-export const CONFIG_TAB_IDS: readonly ConfigTab[] = ["loja", "bot", "impressao", "salao", "equipe", "modulos"];
+export const CONFIG_TAB_IDS: readonly ConfigTab[] = ["loja", "bot", "impressao", "salao", "equipe", "pagamentos", "modulos"];
 
 /** Lê o `?aba=` da URL; qualquer valor desconhecido cai em "loja". Módulo sem "use client" para o servidor poder usar. */
 export function parseConfigTab(value: unknown): ConfigTab {

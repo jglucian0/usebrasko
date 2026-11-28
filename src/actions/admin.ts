@@ -1009,7 +1009,7 @@ export async function claimOrderPrint(input: unknown): Promise<ActionResult<{ cl
   return success({ claimed: claimed.length > 0 });
 }
 
-/** Base de conhecimento da Bia (perguntas e respostas da casa). */
+/** Base de conhecimento da Malu (perguntas e respostas da casa). */
 export async function getAdminBotKnowledge(): Promise<KnowledgeEntry[]> {
   const session = await requireSession();
   const settings = await loadStoreSettings(session.tenantId);

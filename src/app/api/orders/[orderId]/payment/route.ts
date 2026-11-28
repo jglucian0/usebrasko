@@ -14,6 +14,7 @@ import {
   type AsaasCustomerInput,
   type CardData,
 } from "@/infra/payments/asaas";
+import { AsaasNotConfiguredError } from "@/infra/payments/account-scope";
 import { expireAbandonedOrders } from "@/infra/payments/expire-orders";
 import { accessDeniedResponse, resolveOrderAccess } from "@/infra/payments/order-access";
 import { loadMaskedOrderSummary } from "@/infra/payments/order-privacy";
@@ -311,6 +312,10 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         },
         { status: 409, headers: NO_STORE },
       );
+    }
+    if (error instanceof AsaasNotConfiguredError) {
+      // Loja sem conta Asaas utilizável: nada é cobrado (nunca cai na conta do operador).
+      return NextResponse.json({ error: error.userMessage }, { status: 409, headers: NO_STORE });
     }
     // Nunca logamos corpo/cartão: só status HTTP e códigos do Asaas.
     console.error("[payments] falha ao criar cobrança", {

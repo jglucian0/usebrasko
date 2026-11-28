@@ -15,6 +15,7 @@ import {
   Settings,
   ShoppingBag,
   Ticket,
+  Truck,
   UtensilsCrossed,
   Package,
   Wallet,
@@ -27,7 +28,7 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } fr
 
 import { logoutAdmin } from "@/actions/auth";
 import type { AdminRole } from "@/core/schemas/common";
-import { NAV_SECTIONS, visibleNavItems } from "@/core/admin/nav";
+import { NAV_SECTIONS, onboardingNavItems, visibleNavItems } from "@/core/admin/nav";
 import { cn } from "@/lib/utils";
 
 import { useAdminPolling } from "./admin-polling";
@@ -45,6 +46,7 @@ const NAV_ICONS: Record<string, typeof ShoppingBag> = {
   cupons: Ticket,
   financeiro: Wallet,
   garcons: Award,
+  entregadores: Truck,
   estoque: Package,
   clientes: Users,
   entregas: MapPinned,
@@ -63,6 +65,7 @@ function activeNavId(pathname: string): string | null {
 }
 
 function pageTitle(pathname: string): { section: string; title: string } {
+  if (pathname.startsWith("/admin/ativacao")) return { section: "Primeiros passos", title: "Ativação da loja" };
   if (pathname.startsWith("/admin/cardapio/gerenciar")) return { section: "Operação", title: "Gerenciar cardápio" };
   const id = activeNavId(pathname);
   for (const section of SECTIONS) {
@@ -98,7 +101,7 @@ function useNewOrdersCount(): number {
   return count;
 }
 
-function SidebarNav({ role, onNavigate }: { role: AdminRole; onNavigate: () => void }) {
+function SidebarNav({ role, onNavigate, onboarding }: { role: AdminRole; onNavigate: () => void; onboarding: boolean }) {
   const pathname = usePathname();
   const active = activeNavId(pathname);
   const newOrders = useNewOrdersCount();
@@ -107,7 +110,8 @@ function SidebarNav({ role, onNavigate }: { role: AdminRole; onNavigate: () => v
   return (
     <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Menu do painel">
       {SECTIONS.map((section) => {
-        const items = visibleNavItems(section, role, modules);
+        const visible = visibleNavItems(section, role, modules);
+        const items = onboarding ? onboardingNavItems(visible) : visible;
         if (items.length === 0) return null;
         return (
           <div key={section.title}>
@@ -153,7 +157,7 @@ function SidebarNav({ role, onNavigate }: { role: AdminRole; onNavigate: () => v
   );
 }
 
-function SidebarContent({ userName, role, onNavigate }: { userName: string; role: AdminRole; onNavigate: () => void }) {
+function SidebarContent({ userName, role, onNavigate, onboarding }: { userName: string; role: AdminRole; onNavigate: () => void; onboarding: boolean }) {
   return (
     <div className="admin-navy flex h-full flex-col bg-[#0B131E] text-white">
       <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-5">
@@ -170,7 +174,7 @@ function SidebarContent({ userName, role, onNavigate }: { userName: string; role
       </div>
 
       <Suspense fallback={<div className="flex-1" />}>
-        <SidebarNav role={role} onNavigate={onNavigate} />
+        <SidebarNav role={role} onNavigate={onNavigate} onboarding={onboarding} />
       </Suspense>
 
       <div className="shrink-0 border-t border-white/10 p-3">
@@ -214,12 +218,15 @@ export function AdminShell({
   role,
   children,
   fitViewport = false,
+  onboarding = false,
 }: {
   userName: string;
   role: AdminRole;
   children: ReactNode;
   /** Trava o conteúdo na altura útil da tela (desktop); a rolagem passa a ser interna. */
   fitViewport?: boolean;
+  /** Ativação guiada em andamento: o menu mostra só o essencial. */
+  onboarding?: boolean;
 }) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -233,7 +240,7 @@ export function AdminShell({
     <div className="admin-light min-h-dvh bg-[#F8FAFC] text-slate-900">
       {/* Sidebar fixa (desktop) */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-60 lg:block">
-        <SidebarContent userName={userName} role={role} onNavigate={() => undefined} />
+        <SidebarContent userName={userName} role={role} onNavigate={() => undefined} onboarding={onboarding} />
       </aside>
 
       {/* Drawer (celular/tablet) */}
@@ -246,7 +253,7 @@ export function AdminShell({
             onClick={() => setDrawerOpen(false)}
           />
           <aside className="absolute inset-y-0 left-0 w-64 max-w-[85vw] shadow-2xl">
-            <SidebarContent userName={userName} role={role} onNavigate={() => setDrawerOpen(false)} />
+            <SidebarContent userName={userName} role={role} onNavigate={() => setDrawerOpen(false)} onboarding={onboarding} />
             <button
               type="button"
               aria-label="Fechar menu"

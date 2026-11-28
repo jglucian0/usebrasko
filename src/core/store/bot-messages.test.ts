@@ -54,13 +54,13 @@ describe("carrinho abandonado", () => {
 });
 
 describe("{atendente}", () => {
-  it("troca pelo nome configurado e cai em Bia quando vazio", () => {
+  it("troca pelo nome configurado e cai em Malu quando vazio", () => {
     expect(renderBotText("Aqui é a {atendente}!", { atendente: "Duda" })).toBe("Aqui é a Duda!");
-    expect(renderBotText("Aqui é a {atendente}!", {})).toBe("Aqui é a Bia!");
+    expect(renderBotText("Aqui é a {atendente}!", {})).toBe("Aqui é a Malu!");
   });
 
   it("nome vazio no painel volta ao padrão", () => {
-    expect(resolveBotMessages({ attendantName: "   " }).attendantName).toBe("Bia");
+    expect(resolveBotMessages({ attendantName: "   " }).attendantName).toBe("Malu");
     expect(resolveBotMessages({ attendantName: " Duda " }).attendantName).toBe("Duda");
   });
 });
@@ -88,9 +88,9 @@ describe("previewBotText", () => {
     );
   });
   it("usa o texto padrão quando está em branco", () => {
-    expect(previewBotText("   ", "Oi {nome}!", "Bia")).toBe("Oi Maria!");
+    expect(previewBotText("   ", "Oi {nome}!", "Malu")).toBe("Oi Maria!");
   });
-  it("sem nome da atendente cai em Bia", () => {
-    expect(previewBotText("{atendente}", "x", "")).toBe("Bia");
+  it("sem nome da atendente cai em Malu", () => {
+    expect(previewBotText("{atendente}", "x", "")).toBe("Malu");
   });
 });

@@ -179,7 +179,7 @@ export async function POST(request: Request) {
         !(m.mediaType === "text" && (CODE_REGEX.test(m.content) || isOtpRequestMessage(m.content))) &&
         (!botNumberId || !m.phoneNumberId || m.phoneNumberId === botNumberId),
     );
-    /* Mensagens do telefone do DONO nunca vão para a Bia: foto = notinha de compra, texto = compra descrita em
+    /* Mensagens do telefone do DONO nunca vão para a Malu: foto = notinha de compra, texto = compra descrita em
        palavras (rascunho para conferência); áudio/figurinha são ignorados. Outros números seguem o atendimento normal. */
     const { rest: forBot, photos, texts, tenantId: receiptTenantId } = await splitOwnerReceipts(botMessages);
     if (receiptTenantId) {

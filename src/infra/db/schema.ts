@@ -23,6 +23,8 @@ import type { BotMessages } from "@/core/store/bot-messages";
 import type { KnowledgeEntry } from "@/core/store/bot-knowledge";
 import type { PrintSettings } from "@/core/store/print-settings";
 import type { DineInSettings } from "@/core/store/dine-in-settings";
+import type { StoredAssistant } from "@/core/onboarding/assistant";
+import type { OnboardingState } from "@/core/onboarding/wizard";
 import type { StoredModules } from "@/core/store/modules";
 import type { AdReferral, Attribution } from "@/lib/attribution";
 
@@ -157,7 +159,7 @@ export const storeSettings = pgTable(
     deliveryRules: jsonb("delivery_rules").$type<DeliveryRules>(),
     /** Mensagens automáticas do bot (textos e atrasos); nulo = padrões de `DEFAULT_BOT_MESSAGES`. */
     botMessages: jsonb("bot_messages").$type<Partial<BotMessages>>(),
-    /** Base de conhecimento da Bia (perguntas e respostas escritas pela loja); nulo = vazia. */
+    /** Base de conhecimento da Malu (perguntas e respostas escritas pela loja); nulo = vazia. */
     botKnowledge: jsonb("bot_knowledge").$type<KnowledgeEntry[]>(),
     /** Impressão automática de comandas (modo, papel, vias); nulo = desligada com os padrões. */
     printSettings: jsonb("print_settings").$type<Partial<PrintSettings>>(),
@@ -165,6 +167,10 @@ export const storeSettings = pgTable(
     dineInSettings: jsonb("dine_in_settings").$type<Partial<DineInSettings>>(),
     /** Módulos opcionais do painel (marketing, gestão avançada); nulo = só o núcleo. O salão fica em `dineInSettings.enabled`. */
     modules: jsonb("modules").$type<StoredModules>(),
+    /** Ativação guiada (`/admin/ativacao`): estado e escolhas; nulo = loja nova com ativação pendente. */
+    onboarding: jsonb("onboarding").$type<Partial<OnboardingState>>(),
+    /** Identidade da assistente do painel (nome e avatar); nulo = Malu. */
+    assistant: jsonb("assistant").$type<StoredAssistant>(),
     /** WhatsApp do dono: só ele manda foto de notinha de compra para virar rascunho de estoque/DRE. */
     ownerPhone: text("owner_phone"),
     updatedAt: timestamp("updated_at", { withTimezone: true })
@@ -1752,6 +1758,39 @@ export const tenantTaxSettings = pgTable("tenant_tax_settings", {
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
+
+/**
+ * Conta Asaas da própria loja (uma por tenant): o dinheiro do Pix/cartão cai direto na conta do lojista e nunca
+ * passa pela do operador. A chave da API vai cifrada (AES-GCM); do token do webhook só o hash fica guardado.
+ */
+export const tenantPaymentCredentials = pgTable(
+  "tenant_payment_credentials",
+  {
+    tenantId: uuid("tenant_id")
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull().default("ASAAS"),
+    /** SANDBOX (testes) ou PRODUCTION; define a URL da API (nunca vem digitada). */
+    environment: text("environment").notNull().default("PRODUCTION"),
+    apiKeyEncrypted: text("api_key_encrypted").notNull(),
+    /** Últimos 4 caracteres da chave, só para o dono reconhecer qual chave está ligada. */
+    apiKeyLast4: text("api_key_last4").notNull().default(""),
+    /** Identificador aleatório na URL do webhook desta loja (/api/webhooks/asaas/<chave>). */
+    webhookKey: text("webhook_key").notNull(),
+    /** SHA-256 (hex) do token enviado ao Asaas no cabeçalho do webhook; o token em si não é guardado. */
+    webhookTokenHash: text("webhook_token_hash").notNull(),
+    /** PENDING = ainda não registrado; REGISTERED = registrado pela API; MANUAL = o dono cadastrou à mão; FAILED. */
+    webhookStatus: text("webhook_status").notNull().default("PENDING"),
+    webhookError: text("webhook_error"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [uniqueIndex("tenant_payment_credentials_webhook_key_uq").on(t.webhookKey)],
+);
 
 /** NFC-e (modelo 65) de um pedido. Um documento por pedido: o `id` é a referência de idempotência no emissor. */
 export const fiscalDocuments = pgTable(

@@ -79,10 +79,10 @@ describe("frequentMessage", () => {
 });
 
 describe("variáveis dos templates", () => {
-  const base = { nome: "Ana", atendente: "Bia", lanche: "Tokyo", desconto: "10%", validade: "25/11" };
+  const base = { nome: "Ana", atendente: "Malu", lanche: "Tokyo", desconto: "10%", validade: "25/11" };
 
   it("segundo pedido leva a atendente em {{2}} (5 variáveis)", () => {
-    expect(campaignTemplateParams({ ...base, isSecondOrder: true })).toEqual(["Ana", "Bia", "Tokyo", "10%", "25/11"]);
+    expect(campaignTemplateParams({ ...base, isSecondOrder: true })).toEqual(["Ana", "Malu", "Tokyo", "10%", "25/11"]);
   });
 
   it("resgate segue com 4 variáveis, sem atendente", () => {
@@ -90,6 +90,6 @@ describe("variáveis dos templates", () => {
   });
 
   it("loja aberta: nome e atendente", () => {
-    expect(reopenTemplateParams("Ana", "Bia")).toEqual(["Ana", "Bia"]);
+    expect(reopenTemplateParams("Ana", "Malu")).toEqual(["Ana", "Malu"]);
   });
 });

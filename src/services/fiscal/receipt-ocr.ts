@@ -279,7 +279,7 @@ export class GeminiReceiptProvider implements ReceiptVisionProvider {
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
 
-  /** Provedor padrão do ambiente (mesmas chaves e modelos da Bia); nulo sem chave. */
+  /** Provedor padrão do ambiente (mesmas chaves e modelos da Malu); nulo sem chave. */
   static fromEnv(): GeminiReceiptProvider | null {
     const apiKeys = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_FALLBACK, process.env.GEMINI_API_KEY_PAID].filter((k): k is string => !!k?.trim());
     return apiKeys.length > 0 ? new GeminiReceiptProvider({ apiKeys }) : null;
@@ -343,7 +343,7 @@ export class GeminiReceiptProvider implements ReceiptVisionProvider {
   }
 }
 
-/** Cadeia de modelos: GEMINI_RECEIPT_MODEL (se houver) na frente, depois os mesmos da Bia (os 2.x antigos dão 404 nesta conta). */
+/** Cadeia de modelos: GEMINI_RECEIPT_MODEL (se houver) na frente, depois os mesmos da Malu (os 2.x antigos dão 404 nesta conta). */
 export function receiptModelChain(): string[] {
   const override = process.env.GEMINI_RECEIPT_MODEL?.trim();
   return [...new Set([...(override ? [override] : []), ...DEFAULT_MODEL_CHAIN])];

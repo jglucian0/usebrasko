@@ -21,7 +21,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
       { id: "pedidos", href: "/admin/pedidos", label: "Pedidos", badge: "newOrders" },
       { id: "mesas", href: "/admin/mesas", label: "Mesas", module: "dineIn" },
       { id: "cardapio", href: "/admin/cardapio", label: "Cardápio" },
-      { id: "despacho", href: "/admin/despacho", label: "Despacho" },
+      { id: "despacho", href: "/admin/despacho", label: "Entregas" },
     ],
   },
   {
@@ -37,6 +37,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
     items: [
       { id: "financeiro", href: "/admin/financeiro", label: "Financeiro", ownerOnly: true },
       { id: "garcons", href: "/admin/garcons", label: "Garçons", ownerOnly: true, module: "dineIn" },
+      { id: "entregadores", href: "/admin/entregadores", label: "Entregadores", ownerOnly: true },
       { id: "estoque", href: "/admin/estoque", label: "Estoque", ownerOnly: true, module: "erpFinance" },
       { id: "clientes", href: "/admin/clientes", label: "Clientes", ownerOnly: true },
       { id: "entregas", href: "/admin/entregas", label: "Áreas e Frete", ownerOnly: true },
@@ -57,4 +58,11 @@ export const ERP_FINANCE_TAB_IDS: readonly string[] = ["dre", "contas", "concili
 /** A aba em que o usuário já está continua visível (ex.: abriu a DRE por um link antigo). */
 export function visibleFinanceTabs<T extends { id: string }>(tabs: readonly T[], modules: StoreModules, activeId?: string): T[] {
   return tabs.filter((t) => modules.erpFinance || t.id === activeId || !ERP_FINANCE_TAB_IDS.includes(t.id));
+}
+
+/** Durante a ativação guiada o menu mostra só o essencial; o resto aparece quando a loja é ativada. */
+export const ONBOARDING_NAV_IDS: readonly string[] = ["pedidos", "cardapio", "entregas", "config"];
+
+export function onboardingNavItems(items: NavItemDef[]): NavItemDef[] {
+  return items.filter((item) => ONBOARDING_NAV_IDS.includes(item.id));
 }
