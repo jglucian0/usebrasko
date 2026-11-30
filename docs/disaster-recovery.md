@@ -1,7 +1,7 @@
 # Recuperação de desastre (banco Neon)
 
 Backups automáticos: workflow `.github/workflows/backup-neon.yml`, 2x por dia (17:15 e 02:15 BRT), em
-`s3://passaportburguer-backups/backup_AAAAMMDDTHHMMSSZ.sql.gz` (Cloudflare R2). Cada arquivo é um `pg_dump`
+`s3://brasko-backups/backup_AAAAMMDDTHHMMSSZ.sql.gz` (Cloudflare R2). Cada arquivo é um `pg_dump`
 completo (esquema + dados) compactado.
 
 > **Antes de restaurar um backup, tente o Neon:** Console → Branches → *Restore* (histórico de alguns
@@ -25,8 +25,8 @@ export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 ## 1. Escolher e baixar o backup
 
 ```bash
-aws s3 ls s3://passaportburguer-backups/ --endpoint-url "$R2_ENDPOINT"          # o nome traz data/hora em UTC
-aws s3 cp s3://passaportburguer-backups/backup_20261122T201500Z.sql.gz . --endpoint-url "$R2_ENDPOINT"
+aws s3 ls s3://brasko-backups/ --endpoint-url "$R2_ENDPOINT"          # o nome traz data/hora em UTC
+aws s3 cp s3://brasko-backups/backup_20261122T201500Z.sql.gz . --endpoint-url "$R2_ENDPOINT"
 gzip -t backup_20261122T201500Z.sql.gz                                           # confere se o arquivo está íntegro
 ```
 

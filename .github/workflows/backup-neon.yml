@@ -20,13 +20,44 @@ env:
   # O pg_dump precisa ser da mesma versão major do servidor ou mais nova. Suba este número se o Neon
   # migrar de versão (erro "server version mismatch" no passo do dump).
   PG_CLIENT_VERSION: "18"
-  R2_BUCKET: passaportburguer-backups
+  R2_BUCKET: brasko-backups
 
 jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # Secrets pertencem a UM repositório: ao mudar de repositório (ou renomear o secret) eles chegam vazios e o
+      # pg_dump, sem endereço, tenta o socket local ("connection to server on socket ... failed"). Falha logo, com o motivo.
+      - name: Conferir os segredos
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          BACKUP_R2_ACCESS_KEY_ID: ${{ secrets.BACKUP_R2_ACCESS_KEY_ID }}
+          BACKUP_R2_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_R2_SECRET_ACCESS_KEY }}
+          BACKUP_R2_ENDPOINT: ${{ secrets.BACKUP_R2_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in NEON_DATABASE_URL BACKUP_R2_ACCESS_KEY_ID BACKUP_R2_SECRET_ACCESS_KEY BACKUP_R2_ENDPOINT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::O secret ${name} está vazio ou não existe neste repositório (Settings > Secrets and variables > Actions > Repository secrets)."
+              missing=1
+            fi
+          done
+          [ "$missing" = "0" ] || exit 1
+          case "$NEON_DATABASE_URL" in
+            postgres://*|postgresql://*) ;;
+            *) echo "::error::NEON_DATABASE_URL não começa com postgresql:// (cole a connection string inteira, sem aspas)."; exit 1 ;;
+          esac
+          case "$NEON_DATABASE_URL" in
+            *-pooler*) echo "::warning::NEON_DATABASE_URL usa o pooler. Para pg_dump use a conexão DIRETA (host sem -pooler)." ;;
+          esac
+          case "$BACKUP_R2_ENDPOINT" in
+            https://*.r2.cloudflarestorage.com*) ;;
+            *) echo "::warning::BACKUP_R2_ENDPOINT não parece o endereço do R2 (https://<ACCOUNT_ID>.r2.cloudflarestorage.com)." ;;
+          esac
+          echo "Segredos presentes."
+
       - name: Instalar cliente PostgreSQL (PGDG)
         run: |
           set -euo pipefail
