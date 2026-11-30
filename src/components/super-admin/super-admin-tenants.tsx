@@ -10,6 +10,10 @@ import { LOYALTY_ICONS, LOYALTY_MODES, LOYALTY_MODE_LABELS, isTravelTheme, type 
 import { activeModuleNames, loyaltySummary, tenantAddress } from "@/core/super-admin/display";
 import type { TenantOverview } from "@/infra/super-admin/tenants";
 
+import { TenantUrlsPanel } from "./tenant-urls-panel";
+
+type Platform = { baseDomain: string | null; panelHost: string | null };
+
 const field =
   "h-10 w-full rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-white placeholder:text-slate-500 focus:border-[#FF5A1F] focus:outline-none focus:ring-1 focus:ring-[#FF5A1F]";
 
@@ -90,12 +94,14 @@ function Check({ checked, onChange, label, hint }: { checked: boolean; onChange:
 }
 
 /** Formulário compartilhado: criar (com proprietário) e editar (com troca opcional de senha). */
-function TenantDrawer({ editing, onClose }: { editing: TenantOverview | null; onClose: () => void }) {
+function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview | null; onClose: () => void; platform: Platform }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft>(editing ? draftFrom(editing) : NEW_DRAFT);
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
   const [pending, startTransition] = useTransition();
+  /* Depois de criar, mostra os endereços prontos em vez de fechar. */
+  const [created, setCreated] = useState<{ slug: string; host: string | null } | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const err = (key: string) => errors[key]?.[0];
   const planeAllowed = isTravelTheme(draft.loyaltyProgramName);
@@ -139,7 +145,8 @@ function TenantDrawer({ editing, onClose }: { editing: TenantOverview | null; on
         return;
       }
       router.refresh();
-      onClose();
+      if (editing) onClose();
+      else setCreated({ slug: draft.slug, host: draft.host.trim() ? draft.host.trim().toLowerCase() : null });
     });
   };
 
@@ -154,7 +161,20 @@ function TenantDrawer({ editing, onClose }: { editing: TenantOverview | null; on
           </button>
         </div>
 
+        {created ? (
+          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+            <p className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 p-3 text-sm text-emerald-100">
+              Loja criada. Envie ao proprietário o e-mail e a senha definidos; o painel já abre com o roteiro de ativação.
+            </p>
+            <TenantUrlsPanel slug={created.slug} host={created.host} baseDomain={platform.baseDomain} panelHost={platform.panelHost} />
+            <button type="button" onClick={onClose} className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#FF5A1F] font-extrabold text-white hover:bg-[#E04812]">
+              Concluir
+            </button>
+          </div>
+        ) : (
+        <>
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+          {editing ? <TenantUrlsPanel slug={editing.slug} host={editing.host} baseDomain={platform.baseDomain} panelHost={platform.panelHost} /> : null}
           <section className="space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Loja</h3>
             <Field label="Nome" error={err("name")}>
@@ -270,13 +290,15 @@ function TenantDrawer({ editing, onClose }: { editing: TenantOverview | null; on
             {editing ? "Salvar alterações" : "Criar loja"}
           </button>
         </div>
+        </>
+        )}
       </aside>
     </div>
   );
 }
 
 /** Lista de todas as lojas da plataforma, com criar e editar. */
-export function SuperAdminTenants({ tenants, baseDomain }: { tenants: TenantOverview[]; baseDomain: string | null }) {
+export function SuperAdminTenants({ tenants, baseDomain, panelHost = null }: { tenants: TenantOverview[]; baseDomain: string | null; panelHost?: string | null }) {
   const [drawer, setDrawer] = useState<{ mode: "new" } | { mode: "edit"; tenant: TenantOverview } | null>(null);
 
   return (
@@ -362,7 +384,7 @@ export function SuperAdminTenants({ tenants, baseDomain }: { tenants: TenantOver
       </div>
 
       {drawer ? (
-        <TenantDrawer key={drawer.mode === "edit" ? drawer.tenant.id : "new"} editing={drawer.mode === "edit" ? drawer.tenant : null} onClose={() => setDrawer(null)} />
+        <TenantDrawer key={drawer.mode === "edit" ? drawer.tenant.id : "new"} editing={drawer.mode === "edit" ? drawer.tenant : null} onClose={() => setDrawer(null)} platform={{ baseDomain, panelHost }} />
       ) : null}
     </section>
   );

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 
 import { LoginForm } from "@/components/admin/login-form";
 import { getActiveAdminSession } from "@/infra/auth/active-session";
 import { panelUsesOwnBrand } from "@/core/brand/store-brand";
 import { getRequestBrand } from "@/infra/brand/get-brand";
-import { getHostTarget } from "@/infra/tenant/resolve";
+import { getHostTarget, getTenantRef } from "@/infra/tenant/resolve";
 
 export const metadata: Metadata = { title: "Entrar | Admin", robots: { index: false, follow: false } };
 
@@ -27,11 +27,15 @@ export default async function AdminLoginPage() {
   /* Painel único: marca da plataforma. Endereço de uma loja: a marca dela só se for de marca própria. */
   const target = await getHostTarget().catch(() => null);
   const found = target?.kind === "PANEL" ? null : await getRequestBrand();
-  const ownBrand = found ? panelUsesOwnBrand(found.whiteLabel) : false;
+  /* Subdomínio da plataforma e painel.<domínio>: o card é SEMPRE da Brasko, com a loja identificada numa tag. */
+  const brasko = target?.kind === "SUBDOMAIN" || target?.kind === "PANEL_OF_DOMAIN";
+  const ref = !target || target.kind === "PANEL" ? null : await getTenantRef().catch(() => null);
+  if (brasko && !ref) notFound(); // loja inexistente neste endereço
+  const ownBrand = found && !brasko ? panelUsesOwnBrand(found.whiteLabel) : false;
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[#121417] p-4" style={GRID_BG}>
-      <LoginForm brandName={ownBrand ? found?.brand.name ?? null : null} />
+      <LoginForm brandName={ownBrand ? found?.brand.name ?? null : null} storeName={ref?.name ?? null} />
     </main>
   );
 }

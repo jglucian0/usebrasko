@@ -12,8 +12,11 @@ import { PlatformMark } from "./platform-mark";
 const inputClass =
   "h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#FF5A1F] focus:outline-none focus:ring-2 focus:ring-[#FF5A1F]/40 disabled:opacity-60";
 
-/** `brandName`: loja de marca própria (mostra o logo dela); nulo = marca da plataforma. */
-export function LoginForm({ brandName }: { brandName: string | null }) {
+/**
+ * `brandName`: loja de marca própria (mostra o logo dela); nulo = marca da plataforma.
+ * `storeName`: loja identificada pelo endereço (só ela entra aqui); aparece numa tag discreta.
+ */
+export function LoginForm({ brandName, storeName = null }: { brandName: string | null; storeName?: string | null }) {
   const [result, formAction, isPending] = useActionState(loginAdmin, null);
   const state = result && "redirectTo" in result ? null : result;
   const redirectTo = result && "redirectTo" in result ? result.redirectTo : null;
@@ -50,6 +53,11 @@ export function LoginForm({ brandName }: { brandName: string | null }) {
           Painel Operacional
         </span>
         {brandName ? null : <p className="text-xs font-medium text-slate-400">Do pedido ao lucro</p>}
+        {storeName ? (
+          <span data-testid="login-store-tag" className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
+            Acessando: {storeName}
+          </span>
+        ) : null}
         <p className="text-sm text-slate-500">Acesse com seu usuário da loja.</p>
       </div>
 

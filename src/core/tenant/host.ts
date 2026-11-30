@@ -4,7 +4,10 @@
  *  - PANEL:     o painel único da plataforma (ex.: app.brasko.com.br). A loja vem da sessão do usuário, não do endereço.
  *  - SUBDOMAIN: {slug}.{domínio base} (ex.: loja1.brasko.com.br). A loja é o slug.
  *  - DOMAIN:    qualquer outro endereço: domínio próprio de uma loja, procurado na tabela `tenant_domains`.
- *  - UNKNOWN:   pertence ao domínio base mas não é loja (www, api, o próprio domínio, subdomínio aninhado).
+ *  - PLATFORM_ROOT:     o domínio raiz da plataforma (usebrasko.com.br e www.): site institucional da Brasko.
+ *  - PANEL_OF_DOMAIN:   `painel.<domínio da loja>`: painel operacional de uma loja com domínio próprio. `host` é o
+ *                       domínio da loja (sem o "painel."), o mesmo que a tabela `tenant_domains` guarda.
+ *  - UNKNOWN:   pertence ao domínio base mas não é loja (api, subdomínio reservado ou aninhado).
  *  - NONE:      sem Host na requisição.
  */
 
@@ -19,6 +22,8 @@ export type HostTarget =
   | { kind: "PANEL" }
   | { kind: "SUBDOMAIN"; slug: string }
   | { kind: "DOMAIN"; host: string }
+  | { kind: "PLATFORM_ROOT" }
+  | { kind: "PANEL_OF_DOMAIN"; host: string }
   | { kind: "UNKNOWN" }
   | { kind: "NONE" };
 
@@ -45,6 +50,9 @@ export const RESERVED_SUBDOMAINS: readonly string[] = [
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
 
+/** Prefixo do painel operacional num domínio próprio (painel.minhaloja.com.br). */
+export const PANEL_PREFIX = "painel.";
+
 /** Slug válido para loja: 3 a 30 caracteres, minúsculas, números e hífen (não nas pontas), fora dos reservados. */
 export function isValidTenantSlug(slug: string): boolean {
   return SLUG_RE.test(slug) && !RESERVED_SUBDOMAINS.includes(slug);
@@ -64,11 +72,18 @@ export function classifyHost(raw: string | null | undefined, config: HostConfig)
 
   const base = config.baseDomain ? normalizeHost(config.baseDomain) : "";
   if (base) {
-    if (host === base) return { kind: "UNKNOWN" };
+    /* O domínio raiz é o site da plataforma; só em desenvolvimento ("localhost") ele segue sem destino próprio. */
+    if (host === base) return base === "localhost" ? { kind: "UNKNOWN" } : { kind: "PLATFORM_ROOT" };
     if (host.endsWith(`.${base}`)) {
       const label = host.slice(0, -(base.length + 1));
       return isValidTenantSlug(label) ? { kind: "SUBDOMAIN", slug: label } : { kind: "UNKNOWN" };
     }
+  }
+
+  /* painel.<domínio da loja>: o painel dela; o domínio da loja (sem o prefixo) é que identifica a loja. */
+  if (host.startsWith(PANEL_PREFIX)) {
+    const storeHost = host.slice(PANEL_PREFIX.length);
+    if (storeHost.includes(".")) return { kind: "PANEL_OF_DOMAIN", host: storeHost };
   }
 
   return { kind: "DOMAIN", host };

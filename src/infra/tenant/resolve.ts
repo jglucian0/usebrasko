@@ -1,7 +1,7 @@
-import { eq } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 import { headers } from "next/headers";
 
+import { buildDomainIndex, findTenantInIndex, type DomainIndex } from "@/core/tenant/domain-index";
 import { classifyHost, parseHostConfig, type HostTarget } from "@/core/tenant/host";
 import { db } from "@/infra/db";
 import { isUndefinedTable } from "@/infra/db/errors";
@@ -13,92 +13,51 @@ export type TenantRef = {
   name: string;
 };
 
-const columns = { id: tenants.id, slug: tenants.slug, name: tenants.name };
+/** Revalida o índice sozinho a cada 15 min; criar/editar loja no /super-admin invalida a tag `tenant` na hora. */
+const INDEX_TTL_SECONDS = 900;
 
-async function bySlug(slug: string): Promise<TenantRef | null> {
-  const [row] = await db.select(columns).from(tenants).where(eq(tenants.slug, slug)).limit(1);
-  return row ?? null;
-}
-
-async function byDomain(host: string): Promise<TenantRef | null> {
+/** Lê o mapa slug + domínios de todas as lojas (uma consulta pequena; sem cache). */
+export async function loadDomainIndex(): Promise<DomainIndex> {
+  const tenantRows = await db.select({ id: tenants.id, slug: tenants.slug, name: tenants.name, customDomain: tenants.customDomain }).from(tenants);
+  let domainRows: Array<{ tenantId: string; host: string }> = [];
   try {
-    const [row] = await db
-      .select(columns)
-      .from(tenantDomains)
-      .innerJoin(tenants, eq(tenants.id, tenantDomains.tenantId))
-      .where(eq(tenantDomains.host, host))
-      .limit(1);
-    return row ?? null;
+    domainRows = await db.select({ tenantId: tenantDomains.tenantId, host: tenantDomains.host }).from(tenantDomains);
   } catch (error) {
-    /* Migração `db:migrate-tenant-domains` ainda não rodou neste ambiente: usa o domínio antigo da própria loja. */
+    /* Migração `db:migrate-tenant-domains` ainda não rodou neste ambiente: vale só o domínio antigo da própria loja. */
     if (!isUndefinedTable(error)) throw error;
-    const [legacy] = await db.select(columns).from(tenants).where(eq(tenants.customDomain, host)).limit(1);
-    return legacy ?? null;
   }
+  return buildDomainIndex(tenantRows, domainRows);
 }
 
 /**
- * Qual loja atende este endereço (sem cache). O painel da plataforma não tem loja própria: ela vem da sessão.
- * Endereço que nenhuma loja reconhece cai na loja padrão (`defaultSlug`, o comportamento de sempre em localhost,
- * workers.dev e na loja original), a menos que `strict` esteja ligado, quando vira "nenhuma loja".
+ * Índice em cache (R2 via OpenNext, tag `tenant`). É o que protege o Neon: bot, cardápio e domínios inválidos
+ * resolvem a loja aqui, sem consulta ao banco enquanto o cache estiver quente.
+ */
+function getCachedDomainIndex(): Promise<DomainIndex> {
+  return unstable_cache(loadDomainIndex, ["tenant-domain-index"], { tags: ["tenant"], revalidate: INDEX_TTL_SECONDS })();
+}
+
+/**
+ * Qual loja atende este endereço, lendo o banco agora (sem cache). O painel da plataforma não tem loja própria: ela
+ * vem da sessão. Endereço que nenhuma loja reconhece cai na loja padrão (`defaultSlug`, o comportamento de sempre em
+ * localhost, workers.dev e na loja original), a menos que `strict` esteja ligado, quando vira "nenhuma loja".
  * Endereço do domínio base que não é loja (www, api, aninhado) nunca cai na loja padrão.
  */
 export async function lookupTenantByTarget(target: HostTarget, defaultSlug: string, strict = false): Promise<TenantRef | null> {
-  switch (target.kind) {
-    case "PANEL":
-    case "UNKNOWN":
-      return null;
-    case "NONE":
-      return bySlug(defaultSlug);
-    case "SUBDOMAIN":
-      return bySlug(target.slug);
-    case "DOMAIN": {
-      const found = await byDomain(target.host);
-      if (found) return found;
-      return strict ? null : bySlug(defaultSlug);
-    }
-  }
+  if (target.kind === "PANEL" || target.kind === "UNKNOWN" || target.kind === "PLATFORM_ROOT") return null;
+  return findTenantInIndex(await loadDomainIndex(), target, defaultSlug, strict);
 }
 
-class TenantMiss extends Error {}
-
-/** Endereços sem loja: lembra por alguns segundos para um host qualquer não bater no banco a cada requisição. */
-const MISS_TTL_MS = 15_000;
-const misses = new Map<string, number>();
-
-/**
- * Resolve a loja da requisição pelo endereço (header `x-tenant-host`, definido no middleware). Só os acertos ficam
- * em cache longo; um endereço ainda sem loja não pode ficar "negado" por horas depois de cadastrado.
- */
+/** Resolve a loja da requisição pelo endereço (header `x-tenant-host`, definido no middleware), a partir do índice em cache. */
 export async function getTenantRef(): Promise<TenantRef | null> {
   const h = await headers();
   const target = classifyHost(h.get("x-tenant-host"), parseHostConfig(process.env));
+  /* Sem loja por definição: nem lê o índice. */
+  if (target.kind === "PANEL" || target.kind === "UNKNOWN" || target.kind === "PLATFORM_ROOT") return null;
+
   const defaultSlug = h.get("x-tenant-slug") ?? process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
   const strict = process.env.TENANT_HOST_STRICT === "1";
-
-  if (target.kind === "PANEL" || target.kind === "UNKNOWN") return null;
-
-  const key = JSON.stringify([target, defaultSlug, strict]);
-  const missUntil = misses.get(key);
-  if (missUntil && missUntil > Date.now()) return null;
-
-  const load = unstable_cache(
-    async (): Promise<TenantRef> => {
-      const ref = await lookupTenantByTarget(target, defaultSlug, strict);
-      if (!ref) throw new TenantMiss();
-      return ref;
-    },
-    ["tenant-ref", key],
-    { tags: ["tenant"], revalidate: 3_600 },
-  );
-
-  try {
-    return await load();
-  } catch (error) {
-    if (!(error instanceof TenantMiss)) throw error;
-    misses.set(key, Date.now() + MISS_TTL_MS);
-    return null;
-  }
+  return findTenantInIndex(await getCachedDomainIndex(), target, defaultSlug, strict);
 }
 
 /** Tipo do endereço desta requisição (painel único, subdomínio, domínio próprio...). Só regra pura, sem banco. */

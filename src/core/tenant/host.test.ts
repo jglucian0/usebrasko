@@ -24,11 +24,21 @@ describe("classifyHost", () => {
     expect(classifyHost("pizza-do-ze.brasko.com.br", cfg)).toEqual({ kind: "SUBDOMAIN", slug: "pizza-do-ze" });
   });
 
-  it("subdomínio reservado, aninhado ou o próprio domínio base não é loja", () => {
-    expect(classifyHost("www.brasko.com.br", cfg)).toEqual({ kind: "UNKNOWN" });
+  it("subdomínio reservado ou aninhado não é loja", () => {
     expect(classifyHost("api.brasko.com.br", cfg)).toEqual({ kind: "UNKNOWN" });
+    expect(classifyHost("painel.brasko.com.br", cfg)).toEqual({ kind: "UNKNOWN" });
     expect(classifyHost("a.b.brasko.com.br", cfg)).toEqual({ kind: "UNKNOWN" });
-    expect(classifyHost("brasko.com.br", cfg)).toEqual({ kind: "UNKNOWN" });
+  });
+
+  it("o domínio raiz da plataforma (com ou sem www) é o site da Brasko", () => {
+    expect(classifyHost("brasko.com.br", cfg)).toEqual({ kind: "PLATFORM_ROOT" });
+    expect(classifyHost("www.brasko.com.br", cfg)).toEqual({ kind: "PLATFORM_ROOT" });
+  });
+
+  it("painel.<domínio da loja> é o painel dessa loja, identificada pelo domínio sem o prefixo", () => {
+    expect(classifyHost("painel.passaporteburguer.com.br", cfg)).toEqual({ kind: "PANEL_OF_DOMAIN", host: "passaporteburguer.com.br" });
+    expect(classifyHost("PAINEL.Loja.com.br:443", cfg)).toEqual({ kind: "PANEL_OF_DOMAIN", host: "loja.com.br" });
+    expect(classifyHost("painel.com", cfg)).toEqual({ kind: "DOMAIN", host: "painel.com" });
   });
 
   it("qualquer outro endereço é um domínio próprio a procurar na tabela", () => {
@@ -55,7 +65,7 @@ describe("classifyHost", () => {
     const dev = { baseDomain: "localhost", panelHost: "app.localhost" };
     expect(classifyHost("app.localhost:3000", dev)).toEqual({ kind: "PANEL" });
     expect(classifyHost("loja1.localhost:3000", dev)).toEqual({ kind: "SUBDOMAIN", slug: "loja1" });
-    expect(classifyHost("localhost:3000", dev)).toEqual({ kind: "UNKNOWN" });
+    expect(classifyHost("localhost:3000", dev)).toEqual({ kind: "UNKNOWN" }); // desenvolvimento: sem redirecionar
   });
 });
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 
 import { getStorefrontData } from "@/actions/storefront";
 import { Menu } from "@/components/storefront/menu";
@@ -15,13 +16,8 @@ export const metadata: Metadata = {
 export default async function MenuOnlyPage() {
   const data = await getStorefrontData();
 
-  if (!data) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center p-6 text-center text-muted">
-        Loja não encontrada.
-      </main>
-    );
-  }
+  /* Endereço sem loja (subdomínio inexistente, domínio não cadastrado): 404 de verdade, resolvido pelo índice em cache. */
+  if (!data) notFound();
 
   return (
     <StorefrontShell tenant={data.tenant} store={data.store} categories={data.categories}>

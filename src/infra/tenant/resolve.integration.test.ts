@@ -47,6 +47,15 @@ describe("lookupTenantByTarget", () => {
     expect(await lookupTenantByTarget({ kind: "DOMAIN", host: "localhost" }, "padrao", true)).toBeNull();
   });
 
+  it("painel.<domínio> resolve a loja dona do domínio e nunca cai na padrão", async () => {
+    expect((await lookupTenantByTarget({ kind: "PANEL_OF_DOMAIN", host: "pedidos.loja2.com.br" }, "padrao"))?.id).toBe(outra);
+    expect(await lookupTenantByTarget({ kind: "PANEL_OF_DOMAIN", host: "desconhecido.com.br" }, "padrao")).toBeNull();
+  });
+
+  it("domínio raiz da plataforma não tem loja", async () => {
+    expect(await lookupTenantByTarget({ kind: "PLATFORM_ROOT" }, "padrao")).toBeNull();
+  });
+
   it("painel da plataforma e endereço reservado não têm loja", async () => {
     expect(await lookupTenantByTarget({ kind: "PANEL" }, "padrao")).toBeNull();
     expect(await lookupTenantByTarget({ kind: "UNKNOWN" }, "padrao")).toBeNull();
