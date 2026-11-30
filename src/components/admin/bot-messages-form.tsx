@@ -97,7 +97,8 @@ function Block({
 }
 
 /** Configura as mensagens automáticas do bot: textos (vazio = padrão da casa) e quanto tempo espera para enviar. */
-export function BotMessagesForm({ messages }: { messages: BotMessages }) {
+/** `storeName`: nome da loja, usado nas prévias no lugar da variável {loja}. */
+export function BotMessagesForm({ messages, storeName }: { messages: BotMessages; storeName?: string }) {
   const { run, isPending, error, setError } = useRunAction();
   const [toast, setToast] = useState<ToastState>(null);
   const dismiss = useCallback(() => setToast(null), []);
@@ -105,7 +106,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
 
   const attendant = draft.attendantName.trim() || DEFAULT_ATTENDANT_NAME;
   const preview = (text: string, fallback: string, button?: string) => (
-    <WhatsAppPreview text={previewBotText(text, fallback, attendant)} attendant={attendant} button={button} />
+    <WhatsAppPreview text={previewBotText(text, fallback, attendant, storeName)} attendant={attendant} button={button} />
   );
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((prev) => ({ ...prev, [key]: value }));
@@ -171,7 +172,7 @@ export function BotMessagesForm({ messages }: { messages: BotMessages }) {
         </h2>
         <p className="mt-1 text-xs text-slate-500">
           Deixe o texto em branco para usar a mensagem padrão. Use <b>{"{nome}"}</b> para o primeiro nome do cliente
-          , <b>{"{atendente}"}</b> para o nome da atendente e <b>{"{abertura}"}</b> para o próximo horário de abertura.
+          , <b>{"{atendente}"}</b> para o nome da atendente, <b>{"{loja}"}</b> para o nome da loja e <b>{"{abertura}"}</b> para o próximo horário de abertura.
         </p>
       </div>
 

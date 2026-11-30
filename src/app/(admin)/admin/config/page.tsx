@@ -52,7 +52,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
             loja: <StoreSettingsForm settings={settings} role={session.role} />,
             bot: (
               <>
-                {botMessages ? <BotMessagesForm messages={botMessages} /> : null}
+                {botMessages ? <BotMessagesForm messages={botMessages} storeName={settings?.name} /> : null}
                 <BotKnowledgeForm entries={knowledge} />
               </>
             ),

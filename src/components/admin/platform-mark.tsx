@@ -2,12 +2,14 @@
 import { PLATFORM_BRAND } from "@/core/brand/store-brand";
 import { cn } from "@/lib/utils";
 
-/** Logo da plataforma (branca e laranja, para fundo escuro: o menu lateral e a placa navy do login). */
+/** Logo da plataforma (versão negativa: branco e brasa, para fundo escuro: o menu lateral e a placa navy do login). */
 export function PlatformMark({ className }: { className?: string }) {
   return (
     <img
-      src="/brasko-white-and-orange.webp"
+      src="/brasko/brasko-horizontal-negativo.webp"
       alt={`${PLATFORM_BRAND.name} — ${PLATFORM_BRAND.slogan}`}
+      width={2400}
+      height={487}
       className={cn("h-7 w-auto", className)}
     />
   );

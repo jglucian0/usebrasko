@@ -4,8 +4,8 @@ import { z } from "zod";
  * Mensagens automáticas do bot de WhatsApp configuráveis no painel (Configurações).
  * Textos vazios usam as mensagens padrão da casa. Atrasos em minutos.
  *
- * Variáveis aceitas nos textos: {nome} (primeiro nome do cliente), {atendente} (nome da atendente, ex.: "Malu") e
- * {abertura} (próxima abertura, só no aviso de loja fechada).
+ * Variáveis aceitas nos textos: {nome} (primeiro nome do cliente), {atendente} (nome da atendente, ex.: "Malu"),
+ * {loja} (nome da loja) e {abertura} (próxima abertura, só no aviso de loja fechada).
  */
 export type BotMessages = {
   /** Nome da atendente: assina as mensagens ({atendente}) e é como a IA se apresenta. */
@@ -43,6 +43,8 @@ export type BotMessages = {
 };
 
 export const DEFAULT_ATTENDANT_NAME = "Malu";
+/** Quando o nome da loja não está disponível, {loja} vira este texto neutro. */
+export const DEFAULT_STORE_LABEL = "nossa loja";
 
 export const DEFAULT_BOT_MESSAGES: BotMessages = {
   attendantName: DEFAULT_ATTENDANT_NAME,
@@ -70,7 +72,7 @@ export const DEFAULT_BOT_MESSAGES: BotMessages = {
 
 /** Texto padrão do aviso de loja fechada (usado como exemplo no painel). */
 export const DEFAULT_CLOSED_TEXT = "Oi! No momento estamos fechados 😴 {abertura} Assim que abrirmos, te chamo por aqui!";
-export const DEFAULT_REOPEN_TEXT = "Oi {nome}! Já abrimos aqui no Passaporte Burguer 🍔 A chapa já está quente. Bora escolher o lanche de hoje?";
+export const DEFAULT_REOPEN_TEXT = "Oi {nome}! Já abrimos aqui na {loja} 🔥 A chapa já está quente. Bora escolher o lanche de hoje?";
 
 /** Lembrete de carrinho abandonado: sem cupom / com cupom (usado quando o desconto está ligado e o texto está em branco). */
 export const DEFAULT_CART_TEXT = "Oi {nome}! Seu pedido ficou esperando por aqui 🍔 Quer finalizar? É só tocar no botão abaixo.";
@@ -146,10 +148,11 @@ export function randomDelayMs(minMin: number, maxMin: number, random: () => numb
 /** Troca {nome}, {atendente}, {abertura}…; sem nome some junto com o espaço antes dele ("Oi {nome}!" -> "Oi!"). */
 export function renderBotText(
   template: string,
-  vars: { nome?: string | null; atendente?: string | null; abertura?: string | null; cupom?: string | null; desconto?: string | null },
+  vars: { nome?: string | null; atendente?: string | null; loja?: string | null; abertura?: string | null; cupom?: string | null; desconto?: string | null },
 ): string {
   return template
     .replace(/\{atendente\}/gi, vars.atendente?.trim() || DEFAULT_ATTENDANT_NAME)
+    .replace(/\{loja\}/gi, vars.loja?.trim() || DEFAULT_STORE_LABEL)
     .replace(/\s*\{nome\}/gi, vars.nome ? ` ${vars.nome}` : "")
     .replace(/\{abertura\}/gi, vars.abertura ?? "")
     .replace(/\{cupom\}/gi, vars.cupom ?? "")
@@ -161,6 +164,7 @@ export function renderBotText(
 
 /** Valores de exemplo usados na prévia das mensagens (nada disso é enviado a clientes). */
 export const PREVIEW_SAMPLE_VARS = {
+  loja: "Sua Loja",
   nome: "Maria",
   abertura: "Por enquanto abrimos hoje às 18h.",
   cupom: "VOLTA10",
@@ -168,6 +172,6 @@ export const PREVIEW_SAMPLE_VARS = {
 } as const;
 
 /** Prévia de uma mensagem do bot: texto em branco usa o padrão da casa; variáveis viram valores de exemplo. */
-export function previewBotText(template: string, fallback: string, attendantName: string): string {
-  return renderBotText(template.trim() || fallback, { ...PREVIEW_SAMPLE_VARS, atendente: attendantName });
+export function previewBotText(template: string, fallback: string, attendantName: string, storeName?: string | null): string {
+  return renderBotText(template.trim() || fallback, { ...PREVIEW_SAMPLE_VARS, ...(storeName?.trim() ? { loja: storeName.trim() } : {}), atendente: attendantName });
 }

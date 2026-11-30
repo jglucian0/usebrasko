@@ -1,3 +1,4 @@
+import { resolveLoyalty } from "@/core/loyalty/program";
 import { panelUsesOwnBrand } from "@/core/brand/store-brand";
 import type { PanelBrand } from "@/components/admin/panel-brand-context";
 import { getCachedStoreConfig } from "@/lib/cache/store-cache";
@@ -7,8 +8,15 @@ export async function getPanelBrand(tenantId: string): Promise<PanelBrand> {
   try {
     const config = await getCachedStoreConfig(tenantId);
     if (!config) return { own: false, storeName: "" };
-    const flagship = config.tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
-    return { own: panelUsesOwnBrand(flagship), storeName: config.tenant.name };
+    return { own: panelUsesOwnBrand(config.tenant.whiteLabel), storeName: config.tenant.name, primaryColor: config.tenant.primaryColor,
+      logoUrl: config.tenant.logoUrl,
+      loyalty: resolveLoyalty({
+        name: config.tenant.loyaltyProgramName,
+        unitLabel: config.tenant.loyaltyUnitLabel,
+        mode: config.tenant.loyaltyMode,
+        icon: config.tenant.loyaltyIcon,
+      }),
+    };
   } catch (error) {
     console.warn("[panel-brand] leitura falhou, usando a marca da plataforma", error);
     return { own: false, storeName: "" };

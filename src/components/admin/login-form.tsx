@@ -2,6 +2,7 @@
 
 import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 
 import { loginAdmin } from "@/actions/auth";
@@ -9,7 +10,7 @@ import { loginAdmin } from "@/actions/auth";
 import { PlatformMark } from "./platform-mark";
 
 const inputClass =
-  "h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#071329] focus:outline-none focus:ring-2 focus:ring-brand/60 disabled:opacity-60";
+  "h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#FF5A1F] focus:outline-none focus:ring-2 focus:ring-[#FF5A1F]/40 disabled:opacity-60";
 
 /** `brandName`: loja de marca própria (mostra o logo dela); nulo = marca da plataforma. */
 export function LoginForm({ brandName }: { brandName: string | null }) {
@@ -31,7 +32,7 @@ export function LoginForm({ brandName }: { brandName: string | null }) {
     <form action={formAction} className="w-full max-w-md space-y-6 rounded-2xl bg-white p-8 text-slate-900 shadow-2xl">
       <div className="flex flex-col items-center gap-3 text-center">
         {/* O logo é branco: assenta sobre uma placa navy dentro do card branco. */}
-        <div className="rounded-xl bg-[#071329] px-5 py-3">
+        <div className="rounded-xl bg-[#121417] px-5 py-3">
           {brandName ? (
             <Image
               src="/logo_passaporteburguer_nav.webp"
@@ -45,9 +46,10 @@ export function LoginForm({ brandName }: { brandName: string | null }) {
             <PlatformMark />
           )}
         </div>
-        <span className="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-amber-800">
+        <span className="rounded-full bg-[#FF5A1F]/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-[#E04812]">
           Painel Operacional
         </span>
+        {brandName ? null : <p className="text-xs font-medium text-slate-400">Do pedido ao lucro</p>}
         <p className="text-sm text-slate-500">Acesse com seu usuário da loja.</p>
       </div>
 
@@ -93,6 +95,9 @@ export function LoginForm({ brandName }: { brandName: string | null }) {
             </button>
           </span>
           {passwordError ? <span className="block text-xs font-medium text-red-600">{passwordError}</span> : null}
+          <Link href="/admin/recuperar-senha" className="inline-block pt-1 text-xs font-semibold text-slate-500 hover:text-slate-800">
+            Esqueci minha senha
+          </Link>
         </label>
       </div>
 
@@ -112,7 +117,7 @@ export function LoginForm({ brandName }: { brandName: string | null }) {
       <button
         type="submit"
         disabled={isPending}
-        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand text-base font-extrabold text-[#071329] transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#071329] disabled:opacity-60"
+        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#FF5A1F] text-base font-extrabold text-white transition hover:bg-[#E04812] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#121417] disabled:opacity-60"
       >
         {isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
         {isPending ? "Entrando…" : "Entrar"}

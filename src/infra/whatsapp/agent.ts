@@ -490,7 +490,7 @@ export function closedReply(context: TurnContext, greetingMode: GreetingMode): s
   if (context.store.closedMessage?.enabled === false) return null; // desligado no painel: a IA avisa que está fechado
   const when = context.store.statusText.replace(/^Fechada agora,?\s*/i, "").replace(/\.$/, "");
   const opens = context.store.closedMessage?.opens ?? (/^abrimos/i.test(when) ? `Por enquanto ${when}.` : "");
-  return renderBotText(context.store.closedMessage?.text.trim() || DEFAULT_CLOSED_TEXT, { abertura: opens, atendente: context.store.attendantName });
+  return renderBotText(context.store.closedMessage?.text.trim() || DEFAULT_CLOSED_TEXT, { abertura: opens, atendente: context.store.attendantName, loja: context.store.storeName });
 }
 
 /**

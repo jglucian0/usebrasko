@@ -37,7 +37,7 @@ describe("buildStoreBrand", () => {
 });
 
 describe("marca do painel", () => {
-  it("só a loja de marca própria usa a própria marca; as demais, a Brasko", () => {
+  it("só o plano de marca própria (white label) usa a marca da loja no painel; as demais, a Brasko", () => {
     expect(panelUsesOwnBrand(true)).toBe(true);
     expect(panelUsesOwnBrand(false)).toBe(false);
     expect(PLATFORM_BRAND.name).toBe("Brasko");

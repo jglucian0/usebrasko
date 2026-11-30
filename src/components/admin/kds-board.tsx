@@ -6,15 +6,17 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { advanceOrder, claimOrderPrint } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { summarizeColumn, tabLabel } from "@/core/orders/kds-summary";
 import { getNextStatus } from "@/core/orders/state-machine";
 import type { OrderStatus } from "@/core/schemas/common";
 import { DEFAULT_PRINT_SETTINGS, printReasonFor, type PrintSettings } from "@/core/store/print-settings";
-import { cn } from "@/lib/utils";
+import { cn, formatCents } from "@/lib/utils";
 import type { CatalogCategoryWithStatus } from "@/infra/db/queries";
 import type { AdminOrderView } from "@/infra/db/admin-orders";
 
 import { useAdminPolling } from "./admin-polling";
 import { createBell, ensureNotificationPermission, notifyNewOrders, startTitleFlash, type Bell as OrderBell } from "./order-bell";
+import { usePanelBrand } from "./panel-brand-context";
 import { OrderTimelineDialog, SaiposAdjustBanner } from "./financial-alerts";
 import { HistoryDrawer, matchesOrderQuery } from "./history-drawer";
 import { ManualOrderDialog } from "./manual-order-dialog";
@@ -38,6 +40,8 @@ const AUTO_ACCEPT_KEY = "kds:auto-accept";
 type Column = {
   id: "awaiting" | "new" | "preparing" | "dispatch";
   title: string;
+  /** Rótulo curto da aba no celular. */
+  shortTitle: string;
   statuses: OrderStatus[];
   /** Coluna extra exibida só quando há pedidos (PIX aguardando pagamento). */
   onlyWhenFilled?: boolean;
@@ -58,10 +62,10 @@ const FILTERS: { value: TypeFilter; label: string }[] = [
 ];
 
 const COLUMNS: Column[] = [
-  { id: "awaiting", title: "Aguardando pagamento", statuses: ["AWAITING_PAYMENT"], onlyWhenFilled: true, accent: "border-t-slate-400", badge: "bg-slate-200 text-slate-800", icon: Clock, emptyText: "Nenhum pagamento pendente" },
-  { id: "new", title: "Novos", statuses: ["RECEIVED"], accent: "border-t-sky-500", badge: "bg-sky-100 text-sky-800", icon: Inbox, emptyText: "Aguardando novos pedidos" },
-  { id: "preparing", title: "Na Chapa", statuses: ["PREPARING"], accent: "border-t-amber-500", badge: "bg-amber-100 text-amber-800", icon: Flame, emptyText: "Nada na chapa agora" },
-  { id: "dispatch", title: "Em Rota / Pronto", statuses: ["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"], accent: "border-t-violet-500", badge: "bg-violet-100 text-violet-800", icon: Bike, emptyText: "Nenhum pedido em rota, pronto ou p/ servir" },
+  { id: "awaiting", title: "Aguardando pagamento", shortTitle: "Pagamento", statuses: ["AWAITING_PAYMENT"], onlyWhenFilled: true, accent: "border-t-slate-400", badge: "bg-slate-200 text-slate-800", icon: Clock, emptyText: "Nenhum pagamento pendente" },
+  { id: "new", title: "Novos", shortTitle: "Novos", statuses: ["RECEIVED"], accent: "border-t-sky-500", badge: "bg-sky-100 text-sky-800", icon: Inbox, emptyText: "Aguardando novos pedidos" },
+  { id: "preparing", title: "Na Chapa", shortTitle: "Na Chapa", statuses: ["PREPARING"], accent: "border-t-amber-500", badge: "bg-amber-100 text-amber-800", icon: Flame, emptyText: "Nada na chapa agora" },
+  { id: "dispatch", title: "Em Rota / Pronto", shortTitle: "Em Rota", statuses: ["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"], accent: "border-t-violet-500", badge: "bg-violet-100 text-violet-800", icon: Bike, emptyText: "Nenhum pedido em rota, pronto ou p/ servir" },
 ];
 
 type OrdersResponse = { orders: AdminOrderView[]; serverTime: string; humanHandoffs?: number };
@@ -100,6 +104,7 @@ export function KdsBoard({
   const [soundOn, setSoundOn] = useState(false);
   const [autoAccept, setAutoAccept] = useState(false);
   const [filter, setFilter] = useState<TypeFilter>("ALL");
+  const [mobileTab, setMobileTab] = useState<Column["id"]>("new");
   const [query, setQuery] = useState("");
   const [detailed, setDetailed] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -127,6 +132,7 @@ export function KdsBoard({
   /** O operador quer o som, mas o navegador está bloqueando o áudio (aba recarregada ou suspensa): pede um toque. */
   const [audioBlocked, setAudioBlocked] = useState(false);
   const lastSigRef = useRef<string | null>(null);
+  const panelBrand = usePanelBrand();
   const lastFullRef = useRef(0);
   const stopFlashRef = useRef<(() => void) | null>(null);
   /** Todo pedido já visto: só o que NÃO está aqui e chega como "Novo" dispara o alerta. */
@@ -140,11 +146,11 @@ export function KdsBoard({
       if (!ok) setAudioBlocked(true);
     });
     if (document.visibilityState === "hidden") {
-      notifyNewOrders(count);
+      notifyNewOrders(count, panelBrand.own ? undefined : "/brasko/app-192.png");
       stopFlashRef.current?.();
       stopFlashRef.current = startTitleFlash(count > 1 ? `🔔 ${count} pedidos novos!` : "🔔 Pedido novo!");
     }
-  }, []);
+  }, [panelBrand.own]);
 
   const refresh = useCallback(async () => {
     try {
@@ -423,6 +429,19 @@ export function KdsBoard({
     (column) => !column.onlyWhenFilled || orders.some((o) => column.statuses.includes(o.status)),
   );
 
+  /** Pedidos da coluna respeitando o filtro de tipo e a busca (a soma e a contagem usam a mesma lista que o quadro mostra). */
+  const ordersOf = (column: Column) =>
+    orders.filter(
+      (o) =>
+        column.statuses.includes(o.status) &&
+        (filter === "ALL" || o.deliveryType === filter) &&
+        matchesOrderQuery(o, query),
+    );
+  /** Aba ativa no celular; se a coluna escolhida sumiu (ex.: Aguardando pagamento esvaziou), volta para a primeira. */
+  const activeMobileColumn = visibleColumns.some((c) => c.id === mobileTab)
+    ? mobileTab
+    : (visibleColumns.find((c) => c.id === "new") ?? visibleColumns[0])?.id;
+
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -564,26 +583,45 @@ export function KdsBoard({
 
       <SaiposAdjustBanner orders={orders} canReconcile={canReconcile} onChanged={() => void refresh()} />
 
+      {/* Celular: abas fixas no topo no lugar das colunas lado a lado (sem rolagem horizontal). */}
+      <div role="tablist" aria-label="Etapas dos pedidos" className="sticky top-16 z-20 -mx-4 flex shrink-0 gap-1 overflow-x-auto border-b border-slate-200 bg-white px-4 py-2 md:hidden">
+        {visibleColumns.map((column) => {
+          const { count } = summarizeColumn(ordersOf(column), column.statuses);
+          const selected = activeMobileColumn === column.id;
+          return (
+            <button
+              key={column.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setMobileTab(column.id)}
+              className={cn(
+                "shrink-0 rounded-full px-3.5 py-2 text-sm font-bold transition",
+                selected ? "bg-[#FF5A1F] text-white" : "bg-slate-100 text-slate-700",
+              )}
+            >
+              {tabLabel(column.shortTitle, count)}
+            </button>
+          );
+        })}
+      </div>
+
       <div
         className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-[repeat(var(--cols),minmax(0,1fr))] lg:grid-rows-[minmax(0,1fr)]"
         style={{ ["--cols" as string]: visibleColumns.length } as React.CSSProperties}
       >
         {visibleColumns.map((column) => {
-          const columnOrders = orders
-            .filter(
-              (o) =>
-                column.statuses.includes(o.status) &&
-                (filter === "ALL" || o.deliveryType === filter) &&
-                matchesOrderQuery(o, query),
-            )
+          const columnOrders = ordersOf(column)
             // Filas ativas: mais antigo primeiro (maior urgência).
             .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          const summary = summarizeColumn(columnOrders, column.statuses);
 
           return (
             <section
               key={column.id}
               className={cn(
-                "flex min-h-0 min-w-0 flex-col gap-2 rounded-2xl transition",
+                "min-h-0 min-w-0 flex-col gap-2 rounded-2xl transition md:flex",
+                activeMobileColumn === column.id ? "flex" : "hidden",
                 dragged && column.id !== validColumnId && "opacity-60",
                 dragged && column.id === validColumnId && overColumn === column.id && "bg-amber-50/40 ring-2 ring-amber-400",
               )}
@@ -606,9 +644,12 @@ export function KdsBoard({
               <h2
                 className={`flex shrink-0 items-center justify-between rounded-xl border border-slate-200/90 border-t-4 bg-white px-3 py-2 text-base font-extrabold text-slate-900 shadow-sm ${column.accent}`}
               >
-                {column.title}
-                <span className={`rounded-full px-2.5 py-0.5 text-sm tabular-nums ${column.badge}`}>
-                  {columnOrders.length}
+                <span className="min-w-0 truncate">{column.title}</span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="font-mono text-xs font-bold tabular-nums text-slate-600" title="Soma dos pedidos desta etapa">
+                    {formatCents(summary.totalCents)}
+                  </span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-sm tabular-nums ${column.badge}`}>{summary.count}</span>
                 </span>
               </h2>
               <div className="space-y-2.5 pr-1 [scrollbar-color:#cbd5e1_transparent] [scrollbar-width:thin] lg:min-h-0 lg:flex-1 lg:overflow-y-auto">

@@ -1,16 +1,20 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
+import { getAppIcons } from "@/infra/brand/icons";
+
 /* App do garçom: instalável (manifesto próprio, escopo só /garcom), sem indexação e sem service worker. */
-export const metadata: Metadata = {
-  title: "Mesas",
-  manifest: "/garcom.webmanifest",
-  robots: { index: false, follow: false },
-  /* Ícone quadrado do app (o iPhone usa o apple-touch-icon e arredonda sozinho; sem isto cairia no favicon redondo do site). */
-  icons: { icon: [{ url: "/garcom/icon-192.webp", sizes: "192x192", type: "image/webp" }], apple: [{ url: "/garcom/icon-180.webp", sizes: "180x180", type: "image/webp" }] },
-  appleWebApp: { capable: true, title: "Mesas", statusBarStyle: "black-translucent" },
-  referrer: "no-referrer",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: "Mesas",
+    manifest: "/garcom.webmanifest",
+    robots: { index: false, follow: false },
+    /* Ícone quadrado do app: o da loja (ou o da Brasko sem logo); o iPhone arredonda sozinho. */
+    icons: await getAppIcons("garcom"),
+    appleWebApp: { capable: true, title: "Mesas", statusBarStyle: "black-translucent" },
+    referrer: "no-referrer",
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",

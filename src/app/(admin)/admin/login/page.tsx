@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Entrar | Admin", robots: { index: fa
 /** Grade sutil estilo mapa (linhas finas + pontos) sobre o Azul Noturno. */
 const GRID_BG: React.CSSProperties = {
   backgroundImage: [
-    "radial-gradient(circle at 50% 0%, rgba(245,158,11,0.10), transparent 55%)",
+    "radial-gradient(circle at 50% 0%, rgba(255,90,31,0.10), transparent 55%)",
     "linear-gradient(rgba(148,163,184,0.07) 1px, transparent 1px)",
     "linear-gradient(90deg, rgba(148,163,184,0.07) 1px, transparent 1px)",
   ].join(","),
@@ -27,10 +27,10 @@ export default async function AdminLoginPage() {
   /* Painel único: marca da plataforma. Endereço de uma loja: a marca dela só se for de marca própria. */
   const target = await getHostTarget().catch(() => null);
   const found = target?.kind === "PANEL" ? null : await getRequestBrand();
-  const ownBrand = found ? panelUsesOwnBrand(found.brand.flagship) : false;
+  const ownBrand = found ? panelUsesOwnBrand(found.whiteLabel) : false;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#071329] p-4" style={GRID_BG}>
+    <main className="flex min-h-dvh items-center justify-center bg-[#121417] p-4" style={GRID_BG}>
       <LoginForm brandName={ownBrand ? found?.brand.name ?? null : null} />
     </main>
   );

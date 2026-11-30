@@ -125,7 +125,16 @@ export const tenants = pgTable(
     customDomain: text("custom_domain"),
     phoneWhatsapp: text("phone_whatsapp"),
     logoUrl: text("logo_url"),
+    /** Plano "marca própria": painel, login, erro e apps da equipe com o nome da loja (sem Brasko). O cardápio é sempre da loja. */
+    whiteLabel: boolean("white_label").notNull().default(false),
     primaryColor: text("primary_color").notNull().default("#f5a623"),
+    /** Programa de fidelidade governado pela plataforma (core/loyalty/program.ts); o dono da loja só lê. */
+    loyaltyProgramName: text("loyalty_program_name").notNull().default("Pontos"),
+    loyaltyUnitLabel: text("loyalty_unit_label").notNull().default("pontos"),
+    /** POINTS | CASHBACK | BOTH */
+    loyaltyMode: text("loyalty_mode").notNull().default("CASHBACK"),
+    /** star | coins | gift | plane (avião só no tema viagem) */
+    loyaltyIcon: text("loyalty_icon").notNull().default("coins"),
     minOrderCents: integer("min_order_cents").notNull().default(0),
     isManuallyClosed: boolean("is_manually_closed").notNull().default(false),
     openingHours: jsonb("opening_hours").$type<OpeningHours>().notNull(),
@@ -224,6 +233,8 @@ export const adminUsers = pgTable(
     role: adminRoleEnum("role").notNull().default("KITCHEN"),
     /** Acesso desativado = não entra nem opera (sessões existentes caem). */
     isActive: boolean("is_active").notNull().default(true),
+    /** Foto de perfil (URL pública no R2); nulo = só a inicial do nome. */
+    avatarUrl: text("avatar_url"),
     /** Versão da sessão: o JWT carrega este número; incrementar revoga todos os tokens emitidos antes. */
     tokenVersion: integer("token_version").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -636,6 +647,27 @@ export const orderItems = pgTable(
 /* ------------------------------------------------------------------ */
 /* Relações                                                            */
 /* ------------------------------------------------------------------ */
+
+/* ------------------------------------------------------------------ */
+/* admin_password_resets: recuperação de senha do painel (e-mail)      */
+/* ------------------------------------------------------------------ */
+
+export const adminPasswordResets = pgTable(
+  "admin_password_resets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    adminUserId: uuid("admin_user_id")
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: "cascade" }),
+    /** HMAC-SHA256 do código (nunca o código em claro). */
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** Tentativas erradas; o código é descartado ao atingir o limite. */
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("admin_password_resets_user_idx").on(t.adminUserId, t.createdAt)],
+);
 
 export const tenantsRelations = relations(tenants, ({ many }) => ({
   adminUsers: many(adminUsers),
@@ -1817,6 +1849,37 @@ export const tenantPaymentCredentials = pgTable(
       .$onUpdate(() => new Date()),
   },
   (t) => [uniqueIndex("tenant_payment_credentials_webhook_key_uq").on(t.webhookKey)],
+);
+
+/**
+ * Número de WhatsApp da própria loja (Cloud API da Meta; um por tenant). O token do usuário do sistema vai cifrado
+ * (AES-GCM) e nunca volta ao navegador. `phone_number_id` é único: o webhook descobre a loja por ele.
+ */
+export const tenantWhatsappChannels = pgTable(
+  "tenant_whatsapp_channels",
+  {
+    tenantId: uuid("tenant_id")
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    phoneNumberId: text("phone_number_id").notNull(),
+    /** Conta do WhatsApp Business (WABA) da loja: onde os modelos de mensagem são criados e aprovados. */
+    wabaId: text("waba_id").notNull(),
+    accessTokenEncrypted: text("access_token_encrypted").notNull(),
+    accessTokenLast4: text("access_token_last4").notNull().default(""),
+    /** Número como o cliente vê (só para o dono reconhecer). */
+    displayPhone: text("display_phone"),
+    /** ACTIVE envia e recebe; DISABLED desliga sem apagar. */
+    status: text("status").notNull().default("ACTIVE"),
+    /** Quando o app foi inscrito na conta (POST /{waba}/subscribed_apps); nulo = ainda não. */
+    subscribedAt: timestamp("subscribed_at", { withTimezone: true }),
+    subscribeError: text("subscribe_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [uniqueIndex("tenant_whatsapp_channels_phone_number_id_uq").on(t.phoneNumberId)],
 );
 
 /** NFC-e (modelo 65) de um pedido. Um documento por pedido: o `id` é a referência de idempotência no emissor. */

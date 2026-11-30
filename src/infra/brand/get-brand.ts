@@ -1,7 +1,8 @@
 import { cache } from "react";
 import { headers } from "next/headers";
+import { unstable_rethrow } from "next/navigation";
 
-import { buildStoreBrand, originFromHost, type StoreBrand } from "@/core/brand/store-brand";
+import { buildStoreBrand, originFromHost, PLATFORM_BRAND, type StoreBrand } from "@/core/brand/store-brand";
 import { getTenantRef } from "@/infra/tenant/resolve";
 import { getCachedStoreConfig } from "@/lib/cache/store-cache";
 import { SITE_URL } from "@/lib/site";
@@ -12,6 +13,8 @@ export type RequestBrand = {
   origin: string;
   logoUrl: string | null;
   primaryColor: string;
+  /** Plano "marca própria": painel, login, erro e apps da equipe com o nome da loja. */
+  whiteLabel: boolean;
 };
 
 /**
@@ -37,8 +40,11 @@ export const getRequestBrand = cache(async (): Promise<RequestBrand | null> => {
       origin: originFromHost(h.get("x-tenant-host")) ?? SITE_URL,
       logoUrl: config.tenant.logoUrl,
       primaryColor: config.tenant.primaryColor,
+      whiteLabel: config.tenant.whiteLabel,
     };
   } catch (error) {
+    // Sinais internos do Next (rota dinâmica por usar headers(), redirect...) não são falha: seguem adiante.
+    unstable_rethrow(error);
     console.warn("[brand] leitura falhou, usando a marca padrão", error);
     return null;
   }
@@ -53,5 +59,23 @@ export async function getBrandOrDefault(): Promise<RequestBrand> {
     origin: SITE_URL,
     logoUrl: null,
     primaryColor: "#f5a623",
+    whiteLabel: true,
+  };
+}
+
+/**
+ * Marca das telas da EQUIPE (apps do entregador e do garçom, manifestos): a da loja só no plano "marca própria";
+ * nas demais é a Brasko. O cardápio nunca passa por aqui: ele é sempre da loja.
+ */
+export async function getStaffBrand(): Promise<RequestBrand & { platform: boolean }> {
+  const found = await getBrandOrDefault();
+  if (found.whiteLabel) return { ...found, platform: false };
+  return {
+    brand: buildStoreBrand({ name: PLATFORM_BRAND.name, slug: "brasko", address: null, flagship: false }),
+    origin: found.origin,
+    logoUrl: null,
+    primaryColor: found.primaryColor,
+    whiteLabel: false,
+    platform: true,
   };
 }

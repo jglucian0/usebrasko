@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 
 /** Loja fechada + operador parado por este tempo: o polling dorme (deixa o banco descansar). */
 export const IDLE_TIMEOUT_MS = 15 * 60_000;
@@ -10,8 +10,24 @@ const ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"] as con
 /** Estado compartilhado entre os pollers do admin (por aba): última atividade do operador e se a loja está aberta. */
 const state = { lastActivity: Date.now(), storeOpen: null as boolean | null };
 
+const storeOpenListeners = new Set<() => void>();
+
 export function setAdminStoreOpen(isOpen: boolean | null) {
+  const changed = state.storeOpen !== isOpen;
   state.storeOpen = isOpen;
+  if (changed) storeOpenListeners.forEach((listener) => listener());
+}
+
+/** Estado aberto/fechado já consultado pela barra superior (nenhuma consulta nova): null = ainda não sabemos. */
+export function useAdminStoreOpen(): boolean | null {
+  return useSyncExternalStore(
+    (listener) => {
+      storeOpenListeners.add(listener);
+      return () => storeOpenListeners.delete(listener);
+    },
+    () => state.storeOpen,
+    () => null,
+  );
 }
 
 export function markAdminActivity(now = Date.now()) {

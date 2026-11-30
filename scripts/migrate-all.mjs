@@ -56,6 +56,11 @@ const MIGRATIONS = [
   "payment-credentials",
   "tenant-domains",
   "admin-email-unique",
+  "white-label",
+  "admin-password-reset",
+  "admin-avatar",
+  "whatsapp-channels",
+  "loyalty-governance",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

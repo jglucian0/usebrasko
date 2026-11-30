@@ -10,7 +10,7 @@ import {
   ratingThanksText,
 } from "@/core/store/ratings";
 import { db } from "@/infra/db";
-import { customers, orders, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
+import { customers, orders, tenants, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 
 import { sendCtaUrlButton, sendInteractiveList, sendTextMessage } from "./client";
@@ -60,6 +60,7 @@ export async function runRatingRequests(
   const settings = await loadStoreSettings(tenantId);
   if (!settings?.botMessages.ratingEnabled) return result;
   const bm = settings.botMessages;
+  const [tenantRow] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
 
   const due = await db
     .select({ id: orders.id, orderNumber: orders.orderNumber, customerId: orders.customerId })
@@ -128,7 +129,7 @@ export async function runRatingRequests(
         .returning({ id: orders.id });
       if (claimed.length === 0) continue;
 
-      const body = renderBotText(bm.ratingText.trim() || DEFAULT_RATING_TEXT, { nome: firstNameOf(customer.name), atendente: bm.attendantName });
+      const body = renderBotText(bm.ratingText.trim() || DEFAULT_RATING_TEXT, { nome: firstNameOf(customer.name), atendente: bm.attendantName, loja: tenantRow?.name });
       try {
         await deps.list(
           session.phone,

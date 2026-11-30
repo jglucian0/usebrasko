@@ -1,4 +1,5 @@
 import type { AdminRole } from "@/core/schemas/common";
+import type { LoyaltyProgram } from "@/core/loyalty/program";
 import type { ModuleKey, StoreModules } from "@/core/store/modules";
 
 export type NavItemDef = {
@@ -10,6 +11,8 @@ export type NavItemDef = {
   badge?: "newOrders";
   /** Só aparece com este módulo ligado. */
   module?: ModuleKey;
+  /** O rótulo é o nome do programa de fidelidade da loja (definido pela plataforma). */
+  loyalty?: true;
 };
 
 export type NavSectionDef = { title: string; items: readonly NavItemDef[] };
@@ -28,7 +31,7 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
     title: "Crescimento",
     items: [
       { id: "marketing", href: "/admin/marketing", label: "Marketing", ownerOnly: true, module: "marketing" },
-      { id: "milhas", href: "/admin/milhas", label: "Milhas", ownerOnly: true, module: "marketing" },
+      { id: "milhas", href: "/admin/milhas", label: "Fidelidade", ownerOnly: true, module: "marketing", loyalty: true },
       { id: "cupons", href: "/admin/cupons", label: "Cupons", ownerOnly: true, module: "marketing" },
     ],
   },
@@ -46,6 +49,11 @@ export const NAV_SECTIONS: readonly NavSectionDef[] = [
     ],
   },
 ];
+
+/** Texto do item no menu: o programa de fidelidade mostra o nome que a plataforma definiu para a loja. */
+export function navItemLabel(item: NavItemDef, loyalty?: LoyaltyProgram): string {
+  return item.loyalty && loyalty ? loyalty.name : item.label;
+}
 
 /** Itens que o usuário vê: respeita o papel e os módulos ligados. */
 export function visibleNavItems(section: NavSectionDef, role: AdminRole, modules: StoreModules): NavItemDef[] {

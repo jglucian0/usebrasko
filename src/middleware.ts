@@ -2,8 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { classifyHost, normalizeHost, parseHostConfig } from "@/core/tenant/host";
 import { ADMIN_COOKIE, verifyAdminToken } from "@/infra/auth/session";
+import { SUPER_ADMIN_COOKIE, verifySuperAdminToken } from "@/infra/auth/super-admin-session";
 
 const ADMIN_LOGIN_PATH = "/admin/login";
+/** Recuperação de senha: pública (quem esqueceu a senha não tem sessão). */
+const ADMIN_RECOVER_PATH = "/admin/recuperar-senha";
 
 function isProtectedApi(pathname: string): boolean {
   return pathname.startsWith("/api/admin/") || pathname.startsWith("/api/upload/");
@@ -11,6 +14,17 @@ function isProtectedApi(pathname: string): boolean {
 
 function isAdminPage(pathname: string): boolean {
   return pathname === "/admin" || pathname.startsWith("/admin/");
+}
+
+/** Área do operador da plataforma: sessão própria, separada da dos lojistas. */
+const SUPER_ADMIN_LOGIN_PATH = "/super-admin/login";
+
+function isSuperAdminPage(pathname: string): boolean {
+  return pathname === "/super-admin" || pathname.startsWith("/super-admin/");
+}
+
+function isSuperAdminApi(pathname: string): boolean {
+  return pathname.startsWith("/api/super-admin/");
 }
 
 const UNSAFE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -73,8 +87,17 @@ export async function middleware(request: NextRequest) {
   /* Headers internos nunca vêm do cliente: só este middleware os define, abaixo, a partir da sessão verificada. */
   for (const name of ["x-tenant-id", "x-admin-user-id", "x-admin-role"]) headers.delete(name);
 
+  /* Operador da plataforma: nenhuma sessão de lojista abre estas rotas. */
+  if ((isSuperAdminPage(pathname) && pathname !== SUPER_ADMIN_LOGIN_PATH) || isSuperAdminApi(pathname)) {
+    const operator = await verifySuperAdminToken(request.cookies.get(SUPER_ADMIN_COOKIE)?.value);
+    if (!operator) {
+      if (isSuperAdminApi(pathname)) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+      return NextResponse.redirect(new URL(SUPER_ADMIN_LOGIN_PATH, request.url));
+    }
+  }
+
   const needsAuth =
-    (isAdminPage(pathname) && pathname !== ADMIN_LOGIN_PATH) || isProtectedApi(pathname);
+    (isAdminPage(pathname) && pathname !== ADMIN_LOGIN_PATH && pathname !== ADMIN_RECOVER_PATH) || isProtectedApi(pathname);
   const isLogin = pathname === ADMIN_LOGIN_PATH;
 
   if (needsAuth || isLogin) {
@@ -98,7 +121,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const response = NextResponse.next({ request: { headers } });
-  if (shouldNoIndex(host)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (shouldNoIndex(host) || isSuperAdminPage(pathname) || isSuperAdminApi(pathname)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
   return response;
 }
 

@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gt, inArray, lte, or } from "drizzle-orm";
 import { sendFailureOutcome } from "@/core/failures/send-failure";
 import { describeCartForTemplate, restoreSavedCart, type RestoredLine } from "@/core/cart/saved-cart";
 import { couponCodeFor, formatCouponDeadline, reopenTemplateParams } from "@/core/marketing/campaign";
-import { DEFAULT_ATTENDANT_NAME, DEFAULT_CART_COUPON_TEXT, DEFAULT_CART_TEXT, randomDelayMs, renderBotText } from "@/core/store/bot-messages";
+import { DEFAULT_ATTENDANT_NAME, DEFAULT_STORE_LABEL, DEFAULT_CART_COUPON_TEXT, DEFAULT_CART_TEXT, randomDelayMs, renderBotText } from "@/core/store/bot-messages";
 import { getStoreStatus, nextOpeningAt } from "@/core/store/opening-hours";
 import { isStoreOpenWithMargin } from "@/lib/cron/guard";
 import { isOpenWithMargin } from "@/lib/cron/operating-window";
@@ -11,7 +11,7 @@ import { SAVED_CART_TTL_MS, loadCartSnapshotForCustomer } from "@/infra/carts";
 import { normalizeBrPhone } from "@/infra/auth/otp";
 import { db } from "@/infra/db";
 import { loadCatalog } from "@/infra/db/queries";
-import { coupons, customers, orders, whatsappFollowups, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
+import { coupons, customers, orders, tenants, whatsappFollowups, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 
 import { sendCtaUrlButton, sendTemplateMessage, sendTextMessage } from "./client";
@@ -37,12 +37,12 @@ export function sameDaySaoPaulo(a: Date, b: Date): boolean {
 }
 
 /** Variações (humanizado): a primeira é o texto aprovado pela loja. */
-export function reopenMessage(firstName: string | null, variant: number, attendant: string = DEFAULT_ATTENDANT_NAME): string {
+export function reopenMessage(firstName: string | null, variant: number, attendant: string = DEFAULT_ATTENDANT_NAME, store: string = DEFAULT_STORE_LABEL): string {
   const name = firstName ? ` ${firstName}` : "";
   const variants = [
-    `Oi${name}! Aqui é a ${attendant} do Passaporte Burguer 😄 Vi que você passou por aqui há pouco, mas seu pedido ainda não chegou pra gente. Bora matar essa fome?`,
-    `Oi${name}! Já abrimos aqui no Passaporte Burguer 🍔 Você tinha falado com a gente e a chapa já está quente. Quer dar uma olhada no cardápio?`,
-    `E aí${name}! Passando pra avisar que o Passaporte Burguer já está aberto 😋 Bora escolher o lanche de hoje?`,
+    `Oi${name}! Aqui é a ${attendant} da ${store} 😄 Vi que você passou por aqui há pouco, mas seu pedido ainda não chegou pra gente. Bora matar essa fome?`,
+    `Oi${name}! Já abrimos aqui na ${store} 🍔 Você tinha falado com a gente e a chapa já está quente. Quer dar uma olhada no cardápio?`,
+    `E aí${name}! Passando pra avisar que a ${store} já está aberta 😋 Bora escolher o lanche de hoje?`,
   ];
   return variants[((variant % variants.length) + variants.length) % variants.length];
 }
@@ -371,6 +371,8 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
   if (!status.isOpen) return summary; // fechada: os itens continuam na fila
 
   const bm = settings.botMessages;
+  const [tenantRow] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  const storeName = tenantRow?.name?.trim() || DEFAULT_STORE_LABEL;
   const earlyOpenThreshold = new Date(now.getTime() + bm.reopenDelayMaxMin * 60_000 + 60_000);
 
   const due = await db
@@ -520,7 +522,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
             .values({
               phone: item.phone,
               role: "assistant",
-              content: `Oi, ${nome}! Aqui é a ${bm.attendantName} do Passaporte Burguer ✈️ Vi que você deixou ${cartText} pronto no carrinho, mas não chegou a finalizar o pedido.`,
+              content: `Oi, ${nome}! Aqui é a ${bm.attendantName} da ${storeName} 🍔 Vi que você deixou ${cartText} pronto no carrinho, mas não chegou a finalizar o pedido.`,
               mediaType: "text",
             })
             .catch(() => undefined);
@@ -534,6 +536,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           const body = renderBotText(raw, {
             nome: firstName,
             atendente: bm.attendantName,
+            loja: storeName,
             cupom: coupon?.code ?? null,
             desconto: coupon ? `${bm.cartCouponPercent}%` : null,
           });
@@ -548,10 +551,10 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           const variant = Math.floor(Math.random() * 3);
           const custom = (isAbandoned ? bm.abandonedText : bm.reopenText).trim();
           const body = custom
-            ? renderBotText(custom, { nome: firstName, atendente: bm.attendantName })
+            ? renderBotText(custom, { nome: firstName, atendente: bm.attendantName, loja: storeName })
             : isAbandoned
               ? abandonedChatMessage(firstName, variant)
-              : reopenMessage(firstName, variant, bm.attendantName);
+              : reopenMessage(firstName, variant, bm.attendantName, storeName);
           const { url } = generateQuickMenuLink(item.phone, MENU_LINK_MINUTES);
           await send.cta(item.phone, body, isAbandoned ? "Ver cardápio" : "Cardápio Rápido", url);
           await db
@@ -562,7 +565,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           await send.template(item.phone, template.name, template.language, reopenTemplateParams(firstName ?? "amigo(a)", bm.attendantName));
           await db
             .insert(whatsappMessages)
-            .values({ phone: item.phone, role: "assistant", content: reopenMessage(firstName, 0, bm.attendantName), mediaType: "text" })
+            .values({ phone: item.phone, role: "assistant", content: reopenMessage(firstName, 0, bm.attendantName, storeName), mediaType: "text" })
             .catch(() => undefined);
         }
         summary.sent++;

@@ -19,6 +19,7 @@ export async function findAdminByEmail(email: string) {
       isActive: adminUsers.isActive,
       passwordHash: adminUsers.passwordHash,
       tokenVersion: adminUsers.tokenVersion,
+      avatarUrl: adminUsers.avatarUrl,
     })
     .from(adminUsers)
     .where(sameEmail(email))

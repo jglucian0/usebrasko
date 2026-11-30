@@ -94,3 +94,21 @@ describe("previewBotText", () => {
     expect(previewBotText("{atendente}", "x", "")).toBe("Malu");
   });
 });
+
+describe("variável {loja}", () => {
+  it("troca pelo nome da loja", () => {
+    expect(renderBotText("Já abrimos aqui na {loja} 🔥", { loja: "Burger do Zé" })).toBe("Já abrimos aqui na Burger do Zé 🔥");
+  });
+  it("sem nome usa um texto neutro (nunca deixa a chave nem outra marca)", () => {
+    expect(renderBotText("Já abrimos aqui na {loja}!", {})).toBe("Já abrimos aqui na nossa loja!");
+  });
+  it("o texto padrão de reabertura não cita nenhuma marca fixa", async () => {
+    const { DEFAULT_REOPEN_TEXT } = await import("./bot-messages");
+    expect(DEFAULT_REOPEN_TEXT).toContain("{loja}");
+    expect(DEFAULT_REOPEN_TEXT).not.toMatch(/Passaporte/i);
+  });
+  it("a prévia usa o nome real da loja quando informado", () => {
+    expect(previewBotText("Aqui na {loja}", "x", "Malu", "Burger do Zé")).toBe("Aqui na Burger do Zé");
+    expect(previewBotText("Aqui na {loja}", "x", "Malu")).toBe("Aqui na Sua Loja");
+  });
+});

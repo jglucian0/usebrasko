@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { cn } from "@/lib/utils";
 
-export type StoreLogoData = { name: string; logoUrl: string | null; flagship: boolean };
+export type StoreLogoData = { name: string; logoUrl: string | null; flagship: boolean; /** Marca da plataforma (Brasko), nas telas da equipe de loja sem plano de marca própria. */ platform?: boolean };
 
 /**
  * Logo da loja sobre fundo escuro (cabeçalhos do site, cardápios rápido e de mesa). A loja de marca própria usa o
@@ -25,6 +25,7 @@ export function StoreLogo({ store, className }: { store: StoreLogoData; classNam
 /** Ícone quadrado da loja nas telas de entrada dos apps (entregador/garçom): o do projeto na marca própria, a logo ou a inicial nas demais. */
 export function StoreAppIcon({ store, defaultSrc }: { store: StoreLogoData; defaultSrc: string }) {
   const box = "h-[88px] w-[88px] rounded-2xl";
+  if (store.platform) return <img src="/brasko/app-192.png" alt={store.name} width={88} height={88} className={box} />;
   if (store.flagship) return <img src={defaultSrc} alt={store.name} width={88} height={88} className={box} />;
   if (store.logoUrl) return <img src={store.logoUrl} alt={store.name} width={88} height={88} className={cn(box, "bg-white object-contain p-2")} />;
   return (

@@ -109,7 +109,10 @@ function settingsSnapshot(config: AdminMiles["config"]): SettingsSnapshot {
   };
 }
 
-export function MilesManager({ data }: { data: AdminMiles }) {
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** `unit`: unidade do programa definida pela plataforma (ex.: "milhas", "pontos"). */
+export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit?: string }) {
   const { config, stats, dashboard } = data;
   const [tab, setTab] = useState<"performance" | "rules">("performance");
   const settingsAction = useRunAction();
@@ -275,8 +278,8 @@ export function MilesManager({ data }: { data: AdminMiles }) {
 
       <div role="tabpanel" hidden={tab !== "performance"} className="space-y-6">
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Milhas emitidas" value={stats.issued30d} hint="últimos 30 dias" />
-        <Stat label="Milhas resgatadas" value={stats.redeemed30d} hint="últimos 30 dias" />
+        <Stat label={`${cap(unit)} emitidas`} value={stats.issued30d} hint="últimos 30 dias" />
+        <Stat label={`${cap(unit)} resgatadas`} value={stats.redeemed30d} hint="últimos 30 dias" />
         <Stat label="Resgates" value={stats.couponsRedeemed30d} hint="cupons gerados em 30 dias" />
         <Stat label="Clientes com milhas" value={stats.customersWithMiles} />
       </section>
@@ -364,7 +367,7 @@ export function MilesManager({ data }: { data: AdminMiles }) {
         <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
           <h2 className="font-bold text-slate-900">Acúmulo e validade</h2>
           <div className="grid items-start gap-4">
-            <FormField label="Milhas por real" suffix="milhas" hint="Para cada R$ 1,00 em itens.">
+            <FormField label={`${cap(unit)} por real`} suffix={unit} hint="Para cada R$ 1,00 em itens.">
               <Input className={inputCls} {...text("perReal")} inputMode="numeric" />
             </FormField>
             <FormField label="Validade das milhas" suffix="meses" hint="0 = sem validade.">
@@ -385,7 +388,7 @@ export function MilesManager({ data }: { data: AdminMiles }) {
         <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
           <h2 className="font-bold text-slate-900">Cashback e resgate</h2>
           <div className="grid items-start gap-4">
-            <FormField label="Milhas por R$ 1,00" suffix="milhas" hint="Quantas milhas valem R$ 1,00 de desconto.">
+            <FormField label={`${cap(unit)} por R$ 1,00`} suffix={unit} hint={`Quantas ${unit} valem R$ 1,00 de desconto.`}>
               <Input className={inputCls} {...text("cashPerReal")} inputMode="numeric" />
             </FormField>
             <FormField label="Mínimo para trocar" suffix="milhas" hint="Saldo mínimo para pedir desconto.">

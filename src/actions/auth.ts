@@ -3,10 +3,13 @@
 import bcrypt from "bcryptjs";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 
+import { ADMIN_PASSWORD_MIN, normalizeAdminResetCode } from "@/core/auth/admin-recovery";
 import { loginSchema } from "@/core/schemas/admin";
 import { canLoginOnHost } from "@/core/tenant/host";
 import { findAdminByEmail } from "@/infra/auth/admin-lookup";
+import { confirmAdminPasswordReset, requestAdminPasswordReset } from "@/infra/auth/admin-recovery";
 import { invalidateAdminActiveCache, revokeAdminSessions } from "@/infra/auth/active-session";
 import { clearAdminSessionCookie, getAdminSession, setAdminSessionCookie } from "@/infra/auth/session";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
@@ -65,6 +68,7 @@ export async function loginAdmin(
     name: user.name,
     role: user.role,
     tokenVersion: user.tokenVersion,
+    avatarUrl: user.avatarUrl,
   });
 
   return { redirectTo: "/admin" };
@@ -75,4 +79,67 @@ export async function logoutAdmin(): Promise<void> {
   if (session) await revokeAdminSessions(session.tenantId, session.userId).catch(() => invalidateAdminActiveCache(session.tenantId, session.userId));
   await clearAdminSessionCookie();
   redirect("/admin/login");
+}
+
+/* ------------------------------------------------------------------ */
+/* Recuperação de senha do painel (código por e-mail)                  */
+/* ------------------------------------------------------------------ */
+
+const recoverRequestSchema = z.object({ email: z.string().trim().toLowerCase().email("E-mail inválido.") });
+const recoverConfirmSchema = z.object({
+  email: z.string().trim().toLowerCase().email("E-mail inválido."),
+  code: z.string().transform(normalizeAdminResetCode).pipe(z.string().length(6, "Informe os 6 dígitos do código.")),
+  password: z.string().min(ADMIN_PASSWORD_MIN, `A senha precisa de no mínimo ${ADMIN_PASSWORD_MIN} caracteres.`).max(200),
+});
+
+export type RecoverState = {
+  step: "REQUEST" | "CONFIRM" | "DONE";
+  email: string;
+  error?: string;
+  fieldErrors?: Record<string, string[] | undefined>;
+};
+
+/** Passo 1: pede o código. A resposta é a mesma exista ou não a conta (não confirma cadastros). */
+export async function requestAdminReset(_prev: RecoverState, formData: FormData): Promise<RecoverState> {
+  const parsed = recoverRequestSchema.safeParse({ email: formData.get("email") });
+  if (!parsed.success) return { step: "REQUEST", email: String(formData.get("email") ?? ""), error: "Informe um e-mail válido." };
+
+  const ip = getClientIp(await headers());
+  const [byIp, byEmail] = await Promise.all([
+    checkRateLimit({ identifier: ip, route: "admin:recover-ip", limit: 5, windowSeconds: 900 }),
+    checkRateLimit({ identifier: parsed.data.email, route: "admin:recover-email", limit: 5, windowSeconds: 3600 }),
+  ]);
+  if (!byIp.allowed || !byEmail.allowed) return { step: "REQUEST", email: parsed.data.email, error: "Muitas tentativas. Tente novamente mais tarde." };
+
+  try {
+    await requestAdminPasswordReset(parsed.data.email);
+  } catch (error) {
+    console.error("[admin-recovery] falha ao emitir código:", error);
+  }
+  return { step: "CONFIRM", email: parsed.data.email };
+}
+
+/** Passo 2: confere o código e grava a senha nova. */
+export async function confirmAdminReset(_prev: RecoverState, formData: FormData): Promise<RecoverState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const parsed = recoverConfirmSchema.safeParse({ email, code: formData.get("code"), password: formData.get("password") });
+  if (!parsed.success) return { step: "CONFIRM", email, error: "Confira os dados.", fieldErrors: parsed.error.flatten().fieldErrors };
+
+  const ip = getClientIp(await headers());
+  const [byIp, byEmail] = await Promise.all([
+    checkRateLimit({ identifier: ip, route: "admin:recover-confirm-ip", limit: 10, windowSeconds: 900 }),
+    checkRateLimit({ identifier: parsed.data.email, route: "admin:recover-confirm-email", limit: 10, windowSeconds: 900 }),
+  ]);
+  if (!byIp.allowed || !byEmail.allowed) return { step: "CONFIRM", email, error: "Muitas tentativas. Tente novamente em alguns minutos." };
+
+  let outcome: Awaited<ReturnType<typeof confirmAdminPasswordReset>>;
+  try {
+    outcome = await confirmAdminPasswordReset(parsed.data.email, parsed.data.code, parsed.data.password);
+  } catch (error) {
+    console.error("[admin-recovery] falha ao trocar a senha:", error);
+    return { step: "CONFIRM", email, error: "Não foi possível trocar a senha agora. Tente de novo." };
+  }
+  if (outcome === "WEAK_PASSWORD") return { step: "CONFIRM", email, error: `A senha precisa de no mínimo ${ADMIN_PASSWORD_MIN} caracteres.` };
+  if (outcome !== "OK") return { step: "CONFIRM", email, error: "Código inválido ou expirado." };
+  return { step: "DONE", email };
 }

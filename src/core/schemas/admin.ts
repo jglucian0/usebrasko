@@ -77,7 +77,7 @@ export const cancelOrderSchema = z.object({
 export const presignedUploadRequestSchema = z.object({
   contentType: z.enum(["image/jpeg", "image/png", "image/webp", "image/avif"]),
   sizeBytes: z.number().int().min(1).max(5 * 1024 * 1024),
-  folder: z.enum(["products", "logo"]).default("products"),
+  folder: z.enum(["products", "logo", "avatar"]).default("products"),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

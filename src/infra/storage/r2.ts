@@ -24,7 +24,7 @@ export type CreatePresignedUploadInput = {
   tenantId: string;
   contentType: string;
   sizeBytes: number;
-  folder?: "products" | "logo";
+  folder?: "products" | "logo" | "avatar";
 };
 
 let client: AwsClient | null = null;

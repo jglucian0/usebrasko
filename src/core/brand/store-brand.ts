@@ -115,9 +115,9 @@ export function buildStoreBrand(input: StoreBrandInput): StoreBrand {
 /** Marca da plataforma, usada no painel das lojas que não têm marca própria e no painel único. */
 export const PLATFORM_BRAND = { name: "Brasko", slogan: "do pedido ao lucro" } as const;
 
-/** O painel usa a marca da própria loja só quando ela é de marca própria; as demais veem a da plataforma. */
-export function panelUsesOwnBrand(flagship: boolean): boolean {
-  return flagship;
+/** Painel, login, erro e apps da equipe usam a marca da loja só no plano "marca própria" (white label); as demais veem a da plataforma. */
+export function panelUsesOwnBrand(whiteLabel: boolean): boolean {
+  return whiteLabel;
 }
 
 /** Endereço público (https, exceto localhost) a partir do host da requisição; nulo se o host não serve. */

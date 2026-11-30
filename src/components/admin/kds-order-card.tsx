@@ -316,10 +316,20 @@ export function KdsOrderCard({
               ? ` • troco p/ ${formatCents(order.changeForCents)}`
               : ""}
           </p>
-          <p className="text-lg font-extrabold text-brand">{formatCents(order.totalCents)}</p>
+          <p className="font-mono text-lg font-extrabold tabular-nums text-brand">{formatCents(order.totalCents)}</p>
         </div>
         {next ? (
-          <Button className="h-10 px-3 text-sm" disabled={isPending} onClick={advance}>
+          <Button
+            className={cn(
+              "h-12 min-w-32 flex-1 px-4 text-sm font-bold text-white sm:flex-none",
+              /* Brasa para avançar; verde para fechar o ciclo (entrega/retirada/servido). */
+              order.status === "OUT_FOR_DELIVERY" || order.status === "READY_FOR_PICKUP"
+                ? "bg-emerald-600 hover:bg-emerald-700"
+                : "bg-[#FF5A1F] hover:bg-[#E64A12]",
+            )}
+            disabled={isPending}
+            onClick={advance}
+          >
             {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {advanceLabel(order)}
           </Button>

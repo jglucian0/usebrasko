@@ -1,11 +1,14 @@
 "use client";
 
-import { ChevronDown, ImageOff, Pencil, Plus, Search, Settings2, UtensilsCrossed } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ImageOff, Pencil, Plus, Search, Settings2, Smartphone, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { reorderCategories } from "@/actions/menu-admin";
+import { buildPreviewMenu, moveCategory } from "@/core/menu/preview";
 import {
   quickEditProduct,
+  saveCategory,
   toggleAddonAvailability,
   toggleAddonGroupAvailability,
   toggleProductAvailability,
@@ -18,6 +21,7 @@ import type { CatalogAddon, CatalogAddonGroup, CatalogProduct } from "@/core/sch
 import type { CatalogCategoryWithStatus } from "@/infra/db/queries";
 import { cn, formatCents } from "@/lib/utils";
 
+import { MenuPhonePreview, type PreviewStore } from "./menu-phone-preview";
 import { PageHeader } from "./page-header";
 import { centsToReais, reaisToCents } from "./money";
 import { useRunAction } from "./use-run-action";
@@ -190,7 +194,7 @@ function ProductRow({
           <p className={cn("truncate font-semibold text-slate-900", !product.isAvailable && "text-slate-400 line-through")}>
             {product.name}
           </p>
-          <p className="mt-0.5 text-base font-bold text-slate-900">{formatCents(product.priceCents)}</p>
+          <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-slate-900">{formatCents(product.priceCents)}</p>
           {product.description ? <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">{product.description}</p> : null}
         </div>
         {canEdit ? (
@@ -234,10 +238,95 @@ function ProductRow({
   );
 }
 
-export function AvailabilityBoard({ categories, role }: { categories: CatalogCategoryWithStatus[]; role: AdminRole }) {
+function CategoryRow({
+  category,
+  selected,
+  canEdit,
+  isFirst,
+  isLast,
+  onSelect,
+  onMove,
+}: {
+  category: CatalogCategoryWithStatus;
+  selected: boolean;
+  canEdit: boolean;
+  isFirst: boolean;
+  isLast: boolean;
+  onSelect: () => void;
+  onMove: (direction: -1 | 1) => void;
+}) {
+  const { run, isPending } = useRunAction();
+  return (
+    <li
+      className={cn(
+        "flex items-center gap-1.5 rounded-xl border px-2 py-1.5 transition",
+        selected ? "border-[#FF5A1F] bg-orange-50" : "border-slate-200 bg-white hover:border-slate-300",
+      )}
+    >
+      <button type="button" onClick={onSelect} aria-pressed={selected} className="min-w-0 flex-1 px-1 py-1 text-left">
+        <span className={cn("block truncate text-sm font-semibold", category.isActive ? "text-slate-900" : "text-slate-400")}>
+          {category.name}
+        </span>
+        <span className="text-xs text-slate-500">
+          {category.products.length} {category.products.length === 1 ? "item" : "itens"}
+          {category.isActive ? "" : " • oculta"}
+        </span>
+      </button>
+      {canEdit ? (
+        <>
+          <div className="flex flex-col">
+            <button
+              type="button"
+              aria-label={`Subir ${category.name}`}
+              disabled={isFirst || isPending}
+              onClick={() => onMove(-1)}
+              className="rounded p-0.5 text-slate-400 hover:text-slate-900 disabled:opacity-30"
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label={`Descer ${category.name}`}
+              disabled={isLast || isPending}
+              onClick={() => onMove(1)}
+              className="rounded p-0.5 text-slate-400 hover:text-slate-900 disabled:opacity-30"
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <Switch
+            aria-label={category.isActive ? `Ocultar ${category.name} do cardápio` : `Mostrar ${category.name} no cardápio`}
+            checked={category.isActive}
+            disabled={isPending}
+            onCheckedChange={(value) =>
+              run(
+                () => saveCategory({ id: category.id, name: category.name, sortOrder: category.sortOrder, isActive: value }),
+                undefined,
+                value ? "Categoria visível no cardápio." : "Categoria oculta do cardápio.",
+              )
+            }
+          />
+        </>
+      ) : null}
+    </li>
+  );
+}
+
+export function AvailabilityBoard({
+  categories,
+  role,
+  store,
+}: {
+  categories: CatalogCategoryWithStatus[];
+  role: AdminRole;
+  store: PreviewStore;
+}) {
   const [query, setQuery] = useState("");
   const [onlyOut, setOnlyOut] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const { run: runReorder } = useRunAction();
+  const isOwner = role === "OWNER";
 
   const visible = useMemo(() => {
     const q = normalize(query.trim());
@@ -260,81 +349,164 @@ export function AvailabilityBoard({ categories, role }: { categories: CatalogCat
       .filter((c) => c.products.length > 0);
   }, [categories, query, onlyOut, categoryFilter]);
 
-  const actions =
-    role !== "OWNER" ? null : (
-      <>
-        <Button asChild variant="outline" className="border-slate-200 text-slate-700">
-          <Link href="/admin/cardapio/gerenciar">
-            <Settings2 className="h-4 w-4" /> Gerenciar cardápio
-          </Link>
-        </Button>
-        <Button asChild className="bg-[#F59E0B] text-[#0B131E] hover:bg-[#d98a09]">
-          <Link href="/admin/cardapio/gerenciar?novo=produto">
-            <Plus className="h-4 w-4" /> Novo Produto
-          </Link>
-        </Button>
-      </>
-    );
+  /* O preview usa as mesmas categorias já carregadas na tela: nenhuma consulta a mais. */
+  const previewMenu = useMemo(() => buildPreviewMenu(categories), [categories]);
+  const previewSelected = categoryFilter === "all" ? null : categoryFilter;
+
+  function move(id: string, direction: -1 | 1) {
+    const next = moveCategory(categories, id, direction);
+    if (!next) return;
+    runReorder(() => reorderCategories({ orderedIds: next.map((c) => c.id) }), undefined, "Ordem das categorias salva.");
+  }
+
+  const previewButton = (
+    <Button type="button" variant="outline" className="border-slate-200 text-slate-700 xl:hidden" onClick={() => setPreviewOpen(true)}>
+      <Smartphone className="h-4 w-4" /> Pré-visualizar celular
+    </Button>
+  );
+
+  const actions = (
+    <>
+      {previewButton}
+      {isOwner ? (
+        <>
+          <Button asChild variant="outline" className="border-slate-200 text-slate-700">
+            <Link href="/admin/cardapio/gerenciar">
+              <Settings2 className="h-4 w-4" /> Gerenciar cardápio
+            </Link>
+          </Button>
+          <Button asChild className="bg-[#FF5A1F] text-white hover:bg-[#E64A12]">
+            <Link href="/admin/cardapio/gerenciar?novo=produto">
+              <Plus className="h-4 w-4" /> Novo Produto
+            </Link>
+          </Button>
+        </>
+      ) : null}
+    </>
+  );
 
   return (
     <div className="space-y-5">
       <PageHeader title="Cardápio" description="Pause itens em falta com 1 clique — reflete na loja na hora." actions={actions} />
 
-      <>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-0 flex-1 sm:max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Buscar produto, grupo ou adicional…"
-            className="border-slate-200 bg-white pl-9"
-            aria-label="Buscar no cardápio"
-          />
-        </div>
-        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-          <Switch checked={onlyOut} onCheckedChange={setOnlyOut} aria-label="Mostrar só esgotados" />
-          Só esgotados
-        </label>
-      </div>
-
-      <div role="tablist" aria-label="Filtrar por categoria" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
-        {[{ id: "all", name: "Todas" }, ...categories.map((c) => ({ id: c.id, name: c.name }))].map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            role="tab"
-            aria-selected={categoryFilter === c.id}
-            onClick={() => setCategoryFilter(c.id)}
-            className={cn(
-              "shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition",
-              categoryFilter === c.id
-                ? "border-[#0B131E] bg-[#0B131E] text-white"
-                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900",
-            )}
-          >
-            {c.name}
-          </button>
-        ))}
-      </div>
-
-      {visible.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
-          Nada encontrado.
-        </p>
-      ) : null}
-
-      {visible.map((category) => (
-        <section key={category.id} className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <h2 className="border-b border-slate-200/80 px-4 py-3 font-extrabold text-slate-900">{category.name}</h2>
-          <ul className="grid gap-3 p-4 lg:grid-cols-2">
-            {category.products.map((product) => (
-              <ProductRow key={product.id} product={product} category={category.name} canEdit={role === "OWNER"} />
+      <div className="grid items-start gap-5 xl:grid-cols-[240px_1fr_340px]">
+        {/* Coluna 1: categorias (no celular vira uma faixa rolável) */}
+        <aside className="space-y-3 xl:sticky xl:top-20" aria-label="Categorias">
+          <div role="tablist" aria-label="Filtrar por categoria" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin] xl:hidden">
+            {[{ id: "all", name: "Todas" }, ...categories.map((c) => ({ id: c.id, name: c.name }))].map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="tab"
+                aria-selected={categoryFilter === c.id}
+                onClick={() => setCategoryFilter(c.id)}
+                className={cn(
+                  "shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition",
+                  categoryFilter === c.id
+                    ? "border-[#121417] bg-[#121417] text-white"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900",
+                )}
+              >
+                {c.name}
+              </button>
             ))}
-          </ul>
-        </section>
-      ))}
-      </>
+          </div>
+
+          <div className="hidden space-y-2 xl:block">
+            <button
+              type="button"
+              onClick={() => setCategoryFilter("all")}
+              aria-pressed={categoryFilter === "all"}
+              className={cn(
+                "w-full rounded-xl border px-3 py-2 text-left text-sm font-semibold transition",
+                categoryFilter === "all" ? "border-[#FF5A1F] bg-orange-50 text-slate-900" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300",
+              )}
+            >
+              Todas as categorias
+            </button>
+            <ul className="space-y-2">
+              {categories.map((category, index) => (
+                <CategoryRow
+                  key={category.id}
+                  category={category}
+                  selected={categoryFilter === category.id}
+                  canEdit={isOwner}
+                  isFirst={index === 0}
+                  isLast={index === categories.length - 1}
+                  onSelect={() => setCategoryFilter(category.id)}
+                  onMove={(direction) => move(category.id, direction)}
+                />
+              ))}
+            </ul>
+            {isOwner ? (
+              <Button asChild variant="outline" className="w-full border-dashed border-slate-300 text-slate-700">
+                <Link href="/admin/cardapio/gerenciar">
+                  <Plus className="h-4 w-4" /> Nova categoria
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+        </aside>
+
+        {/* Coluna 2: produtos da categoria */}
+        <div className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-0 flex-1 sm:max-w-md">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Buscar produto, grupo ou adicional…"
+                className="border-slate-200 bg-white pl-9"
+                aria-label="Buscar no cardápio"
+              />
+            </div>
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <Switch checked={onlyOut} onCheckedChange={setOnlyOut} aria-label="Mostrar só esgotados" />
+              Só esgotados
+            </label>
+          </div>
+
+          {visible.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-sm text-slate-500">
+              Nada encontrado.
+            </p>
+          ) : null}
+
+          {visible.map((category) => (
+            <section key={category.id} className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <h2 className="border-b border-slate-200/80 px-4 py-3 font-extrabold text-slate-900">{category.name}</h2>
+              <ul className="grid gap-3 p-4">
+                {category.products.map((product) => (
+                  <ProductRow key={product.id} product={product} category={category.name} canEdit={isOwner} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+
+        {/* Coluna 3: preview ao vivo (só no desktop largo; no celular abre por botão) */}
+        <aside className="sticky top-20 hidden xl:block" aria-label="Prévia no celular">
+          <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wider text-slate-400">Como o cliente vê</p>
+          <MenuPhonePreview store={store} categories={previewMenu} selectedCategoryId={previewSelected} />
+        </aside>
+      </div>
+
+      {previewOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 xl:hidden" role="dialog" aria-modal="true" aria-label="Pré-visualização no celular">
+          <div className="relative max-h-full overflow-y-auto">
+            <button
+              type="button"
+              aria-label="Fechar pré-visualização"
+              onClick={() => setPreviewOpen(false)}
+              className="absolute -right-1 -top-1 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-700 shadow-lg"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <MenuPhonePreview store={store} categories={previewMenu} selectedCategoryId={previewSelected} />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

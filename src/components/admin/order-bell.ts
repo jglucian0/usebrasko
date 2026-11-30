@@ -116,13 +116,13 @@ export async function ensureNotificationPermission(): Promise<NotificationPermis
 }
 
 /** Aviso do navegador de pedido novo (só com permissão). Clicar traz o painel para frente. */
-export function notifyNewOrders(count: number): void {
+export function notifyNewOrders(count: number, icon = "/logo_passaporteburguer_nav.min.webp"): void {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   try {
     const note = new Notification(count > 1 ? `${count} pedidos novos!` : "Pedido novo!", {
       body: "Abra o painel para aceitar.",
       tag: "new-order",
-      icon: "/logo_passaporteburguer_nav.min.webp",
+      icon,
     });
     note.onclick = () => {
       window.focus();

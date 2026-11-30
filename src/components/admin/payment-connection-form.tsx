@@ -174,7 +174,7 @@ export function PaymentConnectionForm({ state, defaultEmail = "" }: { state: Pay
               Não consegui avisar o Asaas sozinho{manual.reason ? ` (${manual.reason})` : ""}. Falta um passo manual, é rápido:
             </p>
             <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-800">
-              <li>No Asaas, abra Integrações e depois Webhooks, e clique em novo webhook.</li>
+              <li>No Asaas, abra Integrações, depois Avisos automáticos (Webhooks), e clique em novo aviso.</li>
               <li>Cole o endereço e o token abaixo, escolha a versão v3 e marque os eventos de cobrança.</li>
               <li>Volte aqui e clique em &quot;Já cadastrei&quot;.</li>
             </ol>

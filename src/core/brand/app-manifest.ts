@@ -23,11 +23,18 @@ export function buildAppManifest(kind: AppKind, brand: StoreBrand, logoUrl: stri
   const copy = COPY[kind];
   const dir = `/${kind}`;
   const shortName = brand.flagship ? `Passaporte ${copy.short}` : `${brand.appShortName}`.slice(0, 12) + (brand.appShortName.length > 12 ? "…" : "");
-  const defaultIcons = [
+  const flagshipIcons = [
     { src: `${dir}/icon-192.webp`, sizes: "192x192", type: "image/webp", purpose: "any" },
     { src: `${dir}/icon-512.webp`, sizes: "512x512", type: "image/webp", purpose: "any" },
     { src: `${dir}/icon-maskable-512.webp`, sizes: "512x512", type: "image/webp", purpose: "maskable" },
   ];
+  // Loja sem logo cadastrada: ícone da plataforma (Brasko).
+  const platformIcons = [
+    { src: "/brasko/app-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+    { src: "/brasko/app-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+    { src: "/brasko/app-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+  ];
+  const defaultIcons = brand.flagship ? flagshipIcons : platformIcons;
   const icons = !brand.flagship && logoUrl ? [{ src: logoUrl, sizes: "512x512", purpose: "any" }] : defaultIcons;
   return {
     id: dir,

@@ -18,6 +18,8 @@ export type StoreContext = {
   milesText?: string;
   /** Base de conhecimento escrita pela loja no painel (uma linha por informação); ausente = vazia. */
   knowledgeText?: string;
+  /** Nome da loja (variável {loja} dos textos automáticos). */
+  storeName?: string;
   /** Nome da atendente configurado no painel (ausente = "Malu"). */
   attendantName?: string;
   /** Aviso de loja fechada configurado no painel (ausente = padrão da casa). */
@@ -139,7 +141,7 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
   if (!tenantId) return null;
   const [settings, [tenant], milesText] = await Promise.all([
     loadStoreSettings(tenantId),
-    db.select({ minOrderCents: tenants.minOrderCents }).from(tenants).where(eq(tenants.id, tenantId)).limit(1),
+    db.select({ minOrderCents: tenants.minOrderCents, name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1),
     describeMiles(tenantId).catch(() => undefined),
   ]);
   if (!settings) return null;
@@ -147,6 +149,7 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
   return {
     statusText: describeStoreStatus(settings, now),
     attendantName: settings.botMessages.attendantName,
+    ...(tenant?.name ? { storeName: tenant.name } : {}),
     closedMessage: {
       enabled: settings.botMessages.closedEnabled,
       text: settings.botMessages.closedText,

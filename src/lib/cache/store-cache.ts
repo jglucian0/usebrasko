@@ -27,6 +27,11 @@ export type CachedTenant = {
   phoneWhatsapp: string | null;
   logoUrl: string | null;
   primaryColor: string;
+  whiteLabel: boolean;
+  loyaltyProgramName: string;
+  loyaltyUnitLabel: string;
+  loyaltyMode: string;
+  loyaltyIcon: string;
   minOrderCents: number;
 };
 
@@ -60,6 +65,11 @@ export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfi
           phoneWhatsapp: tenants.phoneWhatsapp,
           logoUrl: tenants.logoUrl,
           primaryColor: tenants.primaryColor,
+          whiteLabel: tenants.whiteLabel,
+          loyaltyProgramName: tenants.loyaltyProgramName,
+          loyaltyUnitLabel: tenants.loyaltyUnitLabel,
+          loyaltyMode: tenants.loyaltyMode,
+          loyaltyIcon: tenants.loyaltyIcon,
           minOrderCents: tenants.minOrderCents,
         })
         .from(tenants)

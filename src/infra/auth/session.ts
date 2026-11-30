@@ -15,6 +15,8 @@ export type AdminSession = {
   role: AdminRole;
   /** Versão da sessão (admin_users.token_version) no momento do login; ausente em token antigo = 0. */
   tokenVersion?: number;
+  /** Foto de perfil (URL pública); vai no token para o menu mostrar sem consultar o banco. */
+  avatarUrl?: string | null;
 };
 
 /** Papéis operacionais autorizados a entrar em /admin e /api/admin. */
@@ -22,7 +24,7 @@ export function isOperationalRole(role: unknown): role is AdminRole {
   return role === "OWNER" || role === "KITCHEN";
 }
 
-type TokenKind = "admin" | "courier" | "waiter";
+type TokenKind = "admin" | "courier" | "waiter" | "superadmin";
 
 function getSecret(): Uint8Array {
   const secret = process.env.AUTH_SECRET;
@@ -63,7 +65,7 @@ export function signAdminToken(session: AdminSession): Promise<string> {
   return sign(
     "admin",
     session.userId,
-    { tenantId: session.tenantId, name: session.name, role: session.role, tv: session.tokenVersion ?? 0 },
+    { tenantId: session.tenantId, name: session.name, role: session.role, tv: session.tokenVersion ?? 0, ...(session.avatarUrl ? { av: session.avatarUrl } : {}) },
     ADMIN_TTL_SECONDS,
   );
 }
@@ -84,6 +86,7 @@ export async function verifyAdminToken(token: string | undefined): Promise<Admin
     name: payload.name,
     role: payload.role,
     tokenVersion: typeof payload.tv === "number" ? payload.tv : 0,
+    avatarUrl: typeof payload.av === "string" ? payload.av : null,
   };
 }
 

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { PLATFORM_BRAND } from "@/core/brand/store-brand";
 import { getRequestBrand } from "@/infra/brand/get-brand";
+import { getSiteIcons } from "@/infra/brand/icons";
 import { getHostTarget } from "@/infra/tenant/resolve";
 import { OG_IMAGE, SITE_URL } from "@/lib/site";
 
@@ -37,12 +38,15 @@ export async function generateMetadata(): Promise<Metadata> {
   const target = await getHostTarget().catch(() => null);
   const found = target?.kind === "PANEL" ? null : await getRequestBrand();
 
+  const icons = await getSiteIcons(!found);
+
   if (!found) {
     const title = `${PLATFORM_BRAND.name} | ${PLATFORM_BRAND.slogan}`;
     return {
       metadataBase: new URL(SITE_URL),
       title: { default: title, template: `%s | ${PLATFORM_BRAND.name}` },
       applicationName: PLATFORM_BRAND.name,
+      icons,
       robots: { index: false, follow: false },
     };
   }
@@ -55,6 +59,7 @@ export async function generateMetadata(): Promise<Metadata> {
     description: brand.description,
     keywords: brand.keywords,
     applicationName: brand.name,
+    icons,
     alternates: { canonical: "/" },
     robots: { index: true, follow: true },
     openGraph: {

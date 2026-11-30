@@ -226,7 +226,8 @@ export default async function AdminFinancePage({
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <section className="flex h-full flex-col rounded-2xl border border-slate-200/80 bg-white shadow-sm">
             <h2 className="border-b border-slate-200 px-4 py-3 font-extrabold">Fechamento por forma de pagamento</h2>
-            <table className="w-full text-sm">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[22rem] text-sm">
               <thead className="text-left text-xs text-slate-500">
                 <tr>
                   <th className="px-4 py-2 font-semibold">Forma</th>
@@ -256,6 +257,7 @@ export default async function AdminFinancePage({
                 </tr>
               </tfoot>
             </table>
+            </div>
           </section>
 
           <section className="flex h-full flex-col rounded-2xl border border-slate-200/80 bg-white shadow-sm">

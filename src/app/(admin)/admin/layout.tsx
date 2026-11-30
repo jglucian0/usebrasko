@@ -1,14 +1,21 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
+import { AdminProfileProvider } from "@/components/admin/admin-profile-context";
 import { ModulesProvider } from "@/components/admin/modules-context";
 import { PanelBrandProvider } from "@/components/admin/panel-brand-context";
+import { PLATFORM_SITE_ICONS } from "@/infra/brand/icons";
 import { getPanelBrand } from "@/infra/brand/panel-brand";
 import { getAdminSession } from "@/infra/auth/session";
 import { getModulesOrAll } from "@/lib/cache/store-cache";
 import { ALL_MODULES } from "@/core/store/modules";
 
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+/** Aba do painel: ícone da loja só no plano "marca própria"; nos demais, o da Brasko (o cardápio segue com o da loja). */
+export async function generateMetadata(): Promise<Metadata> {
+  const session = await getAdminSession().catch(() => null);
+  const brand = session ? await getPanelBrand(session.tenantId) : { own: false };
+  return { robots: { index: false, follow: false }, ...(brand.own ? {} : { icons: PLATFORM_SITE_ICONS }) };
+}
 
 /**
  * Lê os módulos ligados do cache (tag `store-config`) e entrega ao menu lateral. A sessão vem só do cookie (sem Neon);
@@ -20,7 +27,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const panelBrand = session ? await getPanelBrand(session.tenantId) : { own: false, storeName: "" };
   return (
     <PanelBrandProvider brand={panelBrand}>
-      <ModulesProvider modules={modules}>{children}</ModulesProvider>
+      <AdminProfileProvider profile={{ avatarUrl: session?.avatarUrl ?? null }}>
+        <ModulesProvider modules={modules}>{children}</ModulesProvider>
+      </AdminProfileProvider>
     </PanelBrandProvider>
   );
 }

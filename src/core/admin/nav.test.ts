@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { ALL_MODULES, CORE_ONLY_MODULES } from "@/core/store/modules";
 
-import { NAV_SECTIONS, onboardingNavItems, visibleFinanceTabs, visibleNavItems } from "./nav";
+import { Coins, Plane, Star } from "lucide-react";
+
+import { loyaltyIconComponent } from "@/components/admin/loyalty-icon";
+
+import { NAV_SECTIONS, navItemLabel, onboardingNavItems, visibleFinanceTabs, visibleNavItems } from "./nav";
 
 const ids = (role: "OWNER" | "KITCHEN", modules: typeof ALL_MODULES) =>
   NAV_SECTIONS.flatMap((s) => visibleNavItems(s, role, modules)).map((i) => i.id);
@@ -53,5 +57,27 @@ describe("menu durante a ativação guiada", () => {
   it("mostra só o essencial, mesmo com todos os módulos ligados", () => {
     const items = NAV_SECTIONS.flatMap((s) => onboardingNavItems(visibleNavItems(s, "OWNER", ALL_MODULES))).map((i) => i.id);
     expect(items).toEqual(["pedidos", "cardapio", "entregas", "config"]);
+  });
+});
+
+describe("item de fidelidade do menu", () => {
+  const item = NAV_SECTIONS.flatMap((x) => x.items).find((i) => i.id === "milhas")!;
+  const program = { name: "Milhas", unitLabel: "milhas", mode: "BOTH" as const, icon: "plane" as const };
+
+  it("mostra o nome do programa definido para a loja", () => {
+    expect(navItemLabel(item, program)).toBe("Milhas");
+    expect(navItemLabel(item, { ...program, name: "Pontos" })).toBe("Pontos");
+  });
+  it("sem programa carregado usa o rótulo neutro", () => {
+    expect(navItemLabel(item)).toBe("Fidelidade");
+  });
+  it("outros itens não mudam", () => {
+    const pedidos = NAV_SECTIONS.flatMap((x) => x.items).find((i) => i.id === "pedidos")!;
+    expect(navItemLabel(pedidos, program)).toBe("Pedidos");
+  });
+  it("o ícone vem da configuração da loja", () => {
+    expect(loyaltyIconComponent("plane")).toBe(Plane);
+    expect(loyaltyIconComponent("star")).toBe(Star);
+    expect(loyaltyIconComponent("coins")).toBe(Coins);
   });
 });

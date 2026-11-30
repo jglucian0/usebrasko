@@ -26,15 +26,24 @@ import Image from "next/image";
 import { usePanelBrand } from "./panel-brand-context";
 import { PlatformMark } from "./platform-mark";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { logoutAdmin } from "@/actions/auth";
 import type { AdminRole } from "@/core/schemas/common";
-import { NAV_SECTIONS, onboardingNavItems, visibleNavItems } from "@/core/admin/nav";
+import { NAV_SECTIONS, navItemLabel, onboardingNavItems, visibleNavItems } from "@/core/admin/nav";
+import { loyaltyIconComponent } from "./loyalty-icon";
 import { cn } from "@/lib/utils";
 
-import { useAdminPolling } from "./admin-polling";
+import { saveMyAvatar, saveStoreLogo } from "@/actions/profile-admin";
+import { initialOf } from "@/core/admin/avatar";
+
+import { useAdminProfile } from "./admin-profile-context";
+import { useAdminPolling, useAdminStoreOpen } from "./admin-polling";
+import { showAdminToast } from "./admin-toaster";
+import { ImagePickerButton } from "./image-picker-button";
+import { AdminToaster } from "./admin-toaster";
+import { StoreBadgeCard } from "./store-badge-card";
 import { useModules } from "./modules-context";
 import { StoreStatusSwitch } from "./store-status-switch";
 
@@ -63,17 +72,19 @@ const NEW_ORDERS_POLL_MS = 20_000;
 
 /** Qual item do menu corresponde à tela atual (Cupons e Cardápio dividem a rota /admin/cardapio). */
 function activeNavId(pathname: string): string | null {
+  /* /admin/fidelidade é o endereço alternativo de /admin/milhas. */
+  if (pathname.startsWith("/admin/fidelidade")) return "milhas";
   const match = SECTIONS.flatMap((s) => s.items).find((item) => pathname.startsWith(item.href.split("?")[0]));
   return match?.id ?? null;
 }
 
-function pageTitle(pathname: string): { section: string; title: string } {
+function pageTitle(pathname: string, loyaltyName?: string): { section: string; title: string } {
   if (pathname.startsWith("/admin/ativacao")) return { section: "Primeiros passos", title: "Ativação da loja" };
   if (pathname.startsWith("/admin/cardapio/gerenciar")) return { section: "Operação", title: "Gerenciar cardápio" };
   const id = activeNavId(pathname);
   for (const section of SECTIONS) {
     const item = section.items.find((i) => i.id === id);
-    if (item) return { section: section.title, title: item.label };
+    if (item) return { section: section.title, title: item.loyalty && loyaltyName ? loyaltyName : item.label };
   }
   return { section: "Painel", title: "Admin" };
 }
@@ -109,6 +120,7 @@ function SidebarNav({ role, onNavigate, onboarding }: { role: AdminRole; onNavig
   const active = activeNavId(pathname);
   const newOrders = useNewOrdersCount();
   const modules = useModules();
+  const loyalty = usePanelBrand().loyalty;
 
   return (
     <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Menu do painel">
@@ -120,8 +132,10 @@ function SidebarNav({ role, onNavigate, onboarding }: { role: AdminRole; onNavig
           <div key={section.title}>
             <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">{section.title}</p>
             <ul className="space-y-1">
-              {items.map(({ id, href, label, badge }) => {
-                const Icon = NAV_ICONS[id] ?? ShoppingBag;
+              {items.map((item) => {
+                const { id, href, badge } = item;
+                const label = navItemLabel(item, loyalty);
+                const Icon = item.loyalty && loyalty ? loyaltyIconComponent(loyalty.icon) : (NAV_ICONS[id] ?? ShoppingBag);
                 const isActive = active === id;
                 const count = badge === "newOrders" ? newOrders : 0;
                 return (
@@ -132,7 +146,7 @@ function SidebarNav({ role, onNavigate, onboarding }: { role: AdminRole; onNavig
                       aria-current={isActive ? "page" : undefined}
                       className={cn(
                         "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition",
-                        isActive ? "bg-[#F59E0B] text-[#0B131E]" : "text-slate-300 hover:bg-white/10 hover:text-white",
+                        isActive ? "bg-[#FF5A1F] text-white" : "text-slate-300 hover:bg-white/10 hover:text-white",
                       )}
                     >
                       <Icon className="h-[18px] w-[18px] shrink-0" />
@@ -141,7 +155,7 @@ function SidebarNav({ role, onNavigate, onboarding }: { role: AdminRole; onNavig
                         <span
                           className={cn(
                             "min-w-5 rounded-full px-1.5 py-0.5 text-center text-[11px] font-bold leading-none",
-                            isActive ? "bg-[#0B131E] text-[#F59E0B]" : "bg-[#F59E0B] text-[#0B131E]",
+                            isActive ? "bg-white text-[#FF5A1F]" : "bg-[#FF5A1F] text-white",
                           )}
                           aria-label={`${count} pedidos novos`}
                         >
@@ -162,24 +176,38 @@ function SidebarNav({ role, onNavigate, onboarding }: { role: AdminRole; onNavig
 
 function SidebarContent({ userName, role, onNavigate, onboarding }: { userName: string; role: AdminRole; onNavigate: () => void; onboarding: boolean }) {
   const brand = usePanelBrand();
+  const storeOpen = useAdminStoreOpen();
+  const profile = useAdminProfile();
+  const router = useRouter();
   return (
-    <div className="admin-navy flex h-full flex-col bg-[#0B131E] text-white">
+    <div className="admin-navy flex h-full flex-col bg-[#121417] text-white">
       <div className="flex h-16 shrink-0 items-center border-b border-white/10 px-5">
-        <Link href="/admin/pedidos" onClick={onNavigate} aria-label={`${brand.own ? brand.storeName : "Brasko"} — painel`}>
-          {brand.own ? (
-            <Image
-              src="/logo_passaporteburguer_nav.webp"
-              alt={brand.storeName}
-              width={126}
-              height={34}
-              priority
-              className="h-8 w-auto"
-            />
-          ) : (
-            <PlatformMark />
-          )}
+        <Link href="/admin/pedidos" onClick={onNavigate} aria-label="Brasko — painel">
+          <PlatformMark />
         </Link>
       </div>
+
+      <StoreBadgeCard
+        name={brand.storeName}
+        color={brand.primaryColor}
+        logoUrl={brand.logoUrl}
+        isOpen={storeOpen}
+        wrapAvatar={(avatar) => (
+          <ImagePickerButton
+            folder="logo"
+            label="Trocar o logo da loja"
+            disabled={role !== "OWNER"}
+            onUploaded={async (url) => {
+              const result = await saveStoreLogo({ url });
+              if (!result.ok) throw new Error(result.error);
+              showAdminToast("Logo da loja atualizado.");
+              router.refresh();
+            }}
+          >
+            {avatar}
+          </ImagePickerButton>
+        )}
+      />
 
       <Suspense fallback={<div className="flex-1" />}>
         <SidebarNav role={role} onNavigate={onNavigate} onboarding={onboarding} />
@@ -212,7 +240,8 @@ function SidebarContent({ userName, role, onNavigate, onboarding }: { userName: 
 
 function TopbarTitle() {
   const pathname = usePathname();
-  const { section, title } = pageTitle(pathname);
+  const loyalty = usePanelBrand().loyalty;
+  const { section, title } = pageTitle(pathname, loyalty?.name);
   return (
     <div className="min-w-0">
       <p className="hidden text-xs font-semibold uppercase tracking-wider text-slate-400 sm:block">{section}</p>
@@ -315,6 +344,7 @@ export function AdminShell({
         >
           {children}
         </main>
+        <AdminToaster />
       </div>
     </div>
   );

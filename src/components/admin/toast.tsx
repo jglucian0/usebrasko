@@ -19,7 +19,7 @@ export function Toast({ toast, onDismiss }: { toast: ToastState; onDismiss: () =
     <div
       role="status"
       aria-live="polite"
-      className={`fixed right-4 top-20 z-50 flex max-w-sm items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg ${
+      className={`fixed bottom-4 right-4 z-50 flex max-w-sm items-center gap-2 rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg ${
         ok ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-700"
       }`}
     >

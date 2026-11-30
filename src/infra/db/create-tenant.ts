@@ -3,7 +3,8 @@
  * o cadastro manual dos primeiros clientes. A loja nasce com a ativação guiada pendente e só o núcleo do painel.
  *
  * Uso:
- *   npm run tenant:create -- --slug loja1 --name "Loja Teste 1" --email dono@exemplo.com --password "senha-forte" [--host loja1.exemplo.com.br]
+ *   npm run tenant:create -- --slug loja1 --name "Loja Teste 1" --email dono@exemplo.com --password "senha-forte" [--host loja1.exemplo.com.br] [--white-label]
+ *   (--white-label = plano "marca própria": painel, login, erro e apps com o nome da loja, sem Brasko)
  *   npm run tenant:create:prod -- ...   (usa .env.production.local)
  */
 import bcrypt from "bcryptjs";
@@ -37,6 +38,7 @@ async function main() {
   const email = (arg("email") ?? "").trim().toLowerCase();
   const password = arg("password") ?? "";
   const host = normalizeHost(arg("host"));
+  const whiteLabel = process.argv.includes("--white-label");
 
   if (!isValidTenantSlug(slug)) throw new Error("--slug inválido: 3 a 30 caracteres (a-z, 0-9, hífen no meio), fora dos nomes reservados.");
   if (name.length < 2) throw new Error("--name é obrigatório.");
@@ -53,12 +55,13 @@ async function main() {
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
-  const [tenant] = await db.insert(tenants).values({ name, slug, openingHours: OPENING_HOURS }).returning({ id: tenants.id });
+  const [tenant] = await db.insert(tenants).values({ name, slug, whiteLabel, openingHours: OPENING_HOURS }).returning({ id: tenants.id });
   await db.insert(adminUsers).values({ tenantId: tenant.id, name: "Proprietário", email, passwordHash, role: "OWNER" });
   if (host) await db.insert(tenantDomains).values({ tenantId: tenant.id, host, kind: "STOREFRONT", isPrimary: true });
 
   console.log(`Loja criada: ${name} (slug ${slug}).`);
   console.log(`Dono: ${email}`);
+  console.log(whiteLabel ? "Plano: marca própria (sem Brasko)." : "Plano: padrão (painel e login Brasko).");
   if (host) console.log(`Endereço: ${host}`);
 }
 
