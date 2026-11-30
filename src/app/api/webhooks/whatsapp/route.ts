@@ -18,7 +18,10 @@ import { whatsappOtps } from "@/infra/db/schema";
 import { bufferInbound, processAfterDebounce } from "@/infra/whatsapp/inbox";
 import { processOwnerReceipt, processOwnerText, splitOwnerReceipts } from "@/infra/receipts/whatsapp-intake";
 import { errorSummary } from "@/infra/whatsapp/log";
-import { extractInboundMessages, safeEqual, verifyMetaSignature } from "@/infra/whatsapp/webhook";
+import { isKnownBotNumber } from "@/core/whatsapp/channel";
+import { findChannelByNumber } from "@/infra/whatsapp/channel";
+import { runWithWhatsAppChannel, type WhatsAppCredentials } from "@/infra/whatsapp/channel-scope";
+import { extractInboundMessages, safeEqual, verifyMetaSignature, type InboundMessage } from "@/infra/whatsapp/webhook";
 import { extractEchoRecipients, pauseBotForOwnerReply } from "@/infra/whatsapp/echo";
 
 export const dynamic = "force-dynamic";
@@ -60,10 +63,11 @@ type MetaPayload = {
 
 /** Resposta automática (best-effort): nunca lança erro nem atrasa o webhook por mais de 4s. */
 async function sendConfirmation(phoneNumberId: string | undefined, to: string, text?: string) {
-  const token = process.env.WHATSAPP_ACCESS_TOKEN;
-  const numberId = phoneNumberId || process.env.WHATSAPP_PHONE_NUMBER_ID;
+  /* O código de confirmação sai sempre do número da plataforma (reserva: o do ambiente). */
+  const token = process.env.PLATFORM_WHATSAPP_ACCESS_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN;
+  const numberId = process.env.PLATFORM_WHATSAPP_PHONE_NUMBER_ID || phoneNumberId || process.env.WHATSAPP_PHONE_NUMBER_ID;
   if (!token || !numberId) {
-    console.warn("[WhatsApp Reply] WHATSAPP_ACCESS_TOKEN/WHATSAPP_PHONE_NUMBER_ID ausente; resposta automática não enviada");
+    console.warn("[WhatsApp Reply] token/número da plataforma ausente; resposta automática não enviada");
     return;
   }
   try {
@@ -79,7 +83,7 @@ async function sendConfirmation(phoneNumberId: string | undefined, to: string, t
           text: {
             body:
               text ??
-              "✅ Código confirmado! Agora volte para a página do Passaporte Burguer no seu navegador para concluir seu cadastro.",
+              "✅ Código confirmado! Agora volte para a página da loja no seu navegador para concluir seu cadastro.",
           },
         }),
         signal: AbortSignal.timeout(4000),
@@ -89,6 +93,46 @@ async function sendConfirmation(phoneNumberId: string | undefined, to: string, t
     console.log("[WhatsApp Reply]", res.status, maskPhone(to));
   } catch (error) {
     console.warn("[WhatsApp Reply] erro ao enviar:", (error as Error).name, maskPhone(to));
+  }
+}
+
+/** Roda `fn` com o número da loja (credenciais + loja do bot); sem canal, no fluxo da loja original. */
+function inChannel<T>(scope: WhatsAppCredentials | null, fn: () => Promise<T>): Promise<T> {
+  return scope ? runWithWhatsAppChannel(scope, fn) : fn();
+}
+
+/** Mensagens do bot de UM número: notinha do dono, buffer com debounce e resposta (sempre no escopo do número). */
+async function processBotMessages(botMessages: InboundMessage[], scope: WhatsAppCredentials | null) {
+  /* Mensagens do telefone do DONO nunca vão para a Malu: foto = notinha de compra, texto = compra descrita em
+     palavras (rascunho para conferência); áudio/figurinha são ignorados. Outros números seguem o atendimento normal. */
+  const { rest: forBot, photos, texts, tenantId: receiptTenantId } = await splitOwnerReceipts(botMessages);
+  if (receiptTenantId) {
+    const guard = (job: Promise<unknown> | unknown) =>
+      Promise.resolve(job).then(
+        () => undefined,
+        (error) => console.error("[whatsapp-receipt] falha:", errorSummary(error)),
+      );
+    for (const r of photos) {
+      if (!r.mediaId) continue;
+      const job = { wamid: r.wamid, phone: r.phone, mediaId: r.mediaId };
+      after(() => guard(inChannel(scope, () => processOwnerReceipt(receiptTenantId, job))));
+    }
+    for (const t of texts) {
+      const job = { wamid: t.wamid, phone: t.phone, text: t.content };
+      after(() => guard(inChannel(scope, () => processOwnerText(receiptTenantId, job))));
+    }
+  }
+  if (forBot.length > 0) {
+    const fresh = await bufferInbound(forBot);
+    const lastByPhone = new Map<string, string>();
+    for (const m of fresh) lastByPhone.set(m.phone, m.wamid);
+    for (const [phone, wamid] of lastByPhone) {
+      after(() =>
+        inChannel(scope, () => processAfterDebounce(phone, wamid)).catch((error) =>
+          console.error("[whatsapp-bot] falha no processamento:", errorSummary(error)),
+        ),
+      );
+    }
   }
 }
 
@@ -172,43 +216,34 @@ export async function POST(request: Request) {
 
   /* Bot: tudo que não é código OTP vai para o buffer (dedupe por wamid) e é processado após o debounce. */
   try {
-    /* O bot só atende o número dele: mensagens recebidas em outro número (ex.: o do login por OTP) não entram. */
-    const botNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-    const botMessages = extractInboundMessages(payload).filter(
-      (m) =>
-        !(m.mediaType === "text" && (CODE_REGEX.test(m.content) || isOtpRequestMessage(m.content))) &&
-        (!botNumberId || !m.phoneNumberId || m.phoneNumberId === botNumberId),
+    /* O bot só atende números conhecidos: o do ambiente (loja original) e os canais ativos das lojas.
+       Mensagens recebidas em outro número (ex.: o do login por OTP) não entram. */
+    const envNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+    const candidates = extractInboundMessages(payload).filter(
+      (m) => !(m.mediaType === "text" && (CODE_REGEX.test(m.content) || isOtpRequestMessage(m.content))),
     );
-    /* Mensagens do telefone do DONO nunca vão para a Malu: foto = notinha de compra, texto = compra descrita em
-       palavras (rascunho para conferência); áudio/figurinha são ignorados. Outros números seguem o atendimento normal. */
-    const { rest: forBot, photos, texts, tenantId: receiptTenantId } = await splitOwnerReceipts(botMessages);
-    if (receiptTenantId) {
-      const guard = (job: Promise<unknown> | unknown) =>
-        Promise.resolve(job).then(
-          () => undefined,
-          (error) => console.error("[whatsapp-receipt] falha:", errorSummary(error)),
-        );
-      for (const r of photos) {
-        if (!r.mediaId) continue;
-        const job = { wamid: r.wamid, phone: r.phone, mediaId: r.mediaId };
-        after(() => guard(processOwnerReceipt(receiptTenantId, job)));
-      }
-      for (const t of texts) {
-        const job = { wamid: t.wamid, phone: t.phone, text: t.content };
-        after(() => guard(processOwnerText(receiptTenantId, job)));
-      }
+
+    /* Descobre a loja de cada número recebido (uma consulta por número distinto). */
+    const channels = new Map<string, WhatsAppCredentials & { tenantId: string }>();
+    for (const id of new Set(candidates.map((m) => m.phoneNumberId).filter((v): v is string => Boolean(v)))) {
+      if (id === envNumberId) continue;
+      const channel = await findChannelByNumber(id);
+      if (channel) channels.set(id, channel);
     }
-    if (forBot.length > 0) {
-      const fresh = await bufferInbound(forBot);
-      const lastByPhone = new Map<string, string>();
-      for (const m of fresh) lastByPhone.set(m.phone, m.wamid);
-      for (const [phone, wamid] of lastByPhone) {
-        after(() =>
-          processAfterDebounce(phone, wamid).catch((error) =>
-            console.error("[whatsapp-bot] falha no processamento:", errorSummary(error)),
-          ),
-        );
-      }
+    const known = new Set(channels.keys());
+    const botMessages = candidates.filter((m) => isKnownBotNumber(m.phoneNumberId, envNumberId, known));
+
+    /* Cada grupo roda com as credenciais (e a loja) do número que recebeu; sem canal = fluxo da loja original. */
+    const groups = new Map<string, { scope: WhatsAppCredentials | null; messages: typeof botMessages }>();
+    for (const m of botMessages) {
+      const scope = (m.phoneNumberId ? channels.get(m.phoneNumberId) : undefined) ?? null;
+      const key = scope?.phoneNumberId ?? "";
+      const group = groups.get(key) ?? { scope, messages: [] };
+      group.messages.push(m);
+      groups.set(key, group);
+    }
+    for (const { scope, messages } of groups.values()) {
+      await inChannel(scope, () => processBotMessages(messages, scope));
     }
   } catch (error) {
     console.error("[whatsapp-bot] falha ao bufferizar:", errorSummary(error));

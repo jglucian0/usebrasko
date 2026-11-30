@@ -5,10 +5,13 @@ import { db } from "@/infra/db";
 import {
   customers,
   orders,
+  tenants,
   whatsappMessages,
   whatsappSessions,
 } from "@/infra/db/schema";
 
+import { runInTenantWhatsAppChannel } from "./channel";
+import { WhatsAppNotConfiguredError } from "./channel-scope";
 import { sendCtaUrlButton, sendTextMessage } from "./client";
 import { signWhatsAppToken } from "./session-token";
 import { getBrazilianPhoneVariants } from "./phone";
@@ -41,7 +44,24 @@ async function findChat(orderId: string) {
     .limit(1);
   if (!session) return null;
   if (Date.now() - session.lastInteractionAt.getTime() > SESSION_WINDOW_MS) return null;
-  return { order, customer, session };
+  const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, order.tenantId)).limit(1);
+  return { order, customer, session, storeName: tenant?.name?.trim() || "a loja" };
+}
+
+/**
+ * Executa o aviso pelo número de WhatsApp da loja do pedido. Loja sem número conectado não envia nada (nunca usa o
+ * número de outra loja) e o aviso é só descartado.
+ */
+async function inOrderChannel(orderId: string, fn: () => Promise<void>): Promise<void> {
+  try {
+    const [order] = await db.select({ tenantId: orders.tenantId }).from(orders).where(eq(orders.id, orderId)).limit(1);
+    if (!order) return;
+    await runInTenantWhatsAppChannel(order.tenantId, fn);
+  } catch (error) {
+    if (error instanceof WhatsAppNotConfiguredError) return;
+    // Aviso nunca derruba a operação que o chamou.
+    console.error("[whatsapp-notify] falha ao resolver o número da loja:", errorSummary(error));
+  }
 }
 
 /** Envio único por (pedido, tipo): o registro com wamid `notif:*` é ao mesmo tempo o histórico e a trava. */
@@ -57,16 +77,16 @@ async function claimNotification(phone: string, key: string, content: string): P
 const orderLabel = (n: number) => `#${n}`;
 
 /** Pagamento aprovado: confirma no WhatsApp e, se o cadastro está incompleto, oferece completá-lo. */
-export async function notifyPaymentConfirmed(orderId: string): Promise<void> {
+async function paymentConfirmed(orderId: string): Promise<void> {
   try {
     const chat = await findChat(orderId);
     if (!chat) return;
-    const { order, customer, session } = chat;
+    const { order, customer, session, storeName } = chat;
 
     const text =
       order.deliveryType === "DELIVERY"
-        ? `Pagamento confirmado! ✅ Seu pedido ${orderLabel(order.orderNumber)} já está na chapa no Passaporte Burguer. Avisaremos quando sair para entrega!`
-        : `Pagamento confirmado! ✅ Seu pedido ${orderLabel(order.orderNumber)} já está na chapa no Passaporte Burguer. Avisaremos quando estiver pronto para retirada!`;
+        ? `Pagamento confirmado! ✅ Seu pedido ${orderLabel(order.orderNumber)} já está na chapa no ${storeName}. Avisaremos quando sair para entrega!`
+        : `Pagamento confirmado! ✅ Seu pedido ${orderLabel(order.orderNumber)} já está na chapa no ${storeName}. Avisaremos quando estiver pronto para retirada!`;
 
     const milesLine = await milesEarnedLine(orderId);
     const key = `notif:${orderId}:paid`;
@@ -106,11 +126,11 @@ export async function notifyPaymentConfirmed(orderId: string): Promise<void> {
 }
 
 /** Pedido com pagamento na entrega/retirada (Cardápio Rápido): confirma no WhatsApp que a cozinha já recebeu. */
-export async function notifyOfflineOrderPlaced(orderId: string): Promise<void> {
+async function offlineOrderPlaced(orderId: string): Promise<void> {
   try {
     const chat = await findChat(orderId);
     if (!chat) return;
-    const { order, session } = chat;
+    const { order, session, storeName } = chat;
 
     const delivery = order.deliveryType === "DELIVERY";
     const payLabel =
@@ -123,7 +143,7 @@ export async function notifyOfflineOrderPlaced(orderId: string): Promise<void> {
       order.status === "PREPARING"
         ? "já está na chapa"
         : "foi recebido e vai para a chapa assim que a cozinha confirmar";
-    const text = `Pedido ${orderLabel(order.orderNumber)} confirmado! ✅ Seu pedido ${status} no Passaporte Burguer. Pagamento na ${delivery ? "entrega" : "retirada"}: ${payLabel}. Total ${formatCents(order.totalCents)}. Avisaremos quando ${delivery ? "sair para entrega" : "estiver pronto para retirada"}!`;
+    const text = `Pedido ${orderLabel(order.orderNumber)} confirmado! ✅ Seu pedido ${status} no ${storeName}. Pagamento na ${delivery ? "entrega" : "retirada"}: ${payLabel}. Total ${formatCents(order.totalCents)}. Avisaremos quando ${delivery ? "sair para entrega" : "estiver pronto para retirada"}!`;
 
     const key = `notif:${orderId}:placed`;
     if (!(await claimNotification(session.phone, key, text))) return;
@@ -144,11 +164,11 @@ export async function notifyOfflineOrderPlaced(orderId: string): Promise<void> {
 }
 
 /** Pedido de retirada / consumo no local ficou pronto (painel, KDS ou Saipos). */
-export async function notifyReadyForPickup(orderId: string): Promise<void> {
+async function readyForPickup(orderId: string): Promise<void> {
   try {
     const chat = await findChat(orderId);
     if (!chat || chat.order.deliveryType !== "PICKUP" || chat.order.status !== "READY_FOR_PICKUP") return;
-    const text = `Seu pedido ${orderLabel(chat.order.orderNumber)} está pronto! 🍔 Pode vir retirar no balcão do Passaporte Burguer.`;
+    const text = `Seu pedido ${orderLabel(chat.order.orderNumber)} está pronto! 🍔 Pode vir retirar no balcão do ${chat.storeName}.`;
     const key = `notif:${orderId}:ready`;
     if (!(await claimNotification(chat.session.phone, key, text))) return;
     try {
@@ -163,7 +183,7 @@ export async function notifyReadyForPickup(orderId: string): Promise<void> {
 }
 
 /** Pedido saiu para entrega (painel ou Saipos). */
-export async function notifyOutForDelivery(orderId: string): Promise<void> {
+async function outForDelivery(orderId: string): Promise<void> {
   try {
     const chat = await findChat(orderId);
     if (!chat || chat.order.deliveryType !== "DELIVERY" || chat.order.status !== "OUT_FOR_DELIVERY") return;
@@ -180,3 +200,9 @@ export async function notifyOutForDelivery(orderId: string): Promise<void> {
     console.error("[whatsapp-notify] falha (entrega):", errorSummary(error));
   }
 }
+
+/* Os avisos saem pelo número de WhatsApp da loja do pedido; loja sem número conectado não envia nada. */
+export const notifyPaymentConfirmed = (orderId: string): Promise<void> => inOrderChannel(orderId, () => paymentConfirmed(orderId));
+export const notifyOfflineOrderPlaced = (orderId: string): Promise<void> => inOrderChannel(orderId, () => offlineOrderPlaced(orderId));
+export const notifyReadyForPickup = (orderId: string): Promise<void> => inOrderChannel(orderId, () => readyForPickup(orderId));
+export const notifyOutForDelivery = (orderId: string): Promise<void> => inOrderChannel(orderId, () => outForDelivery(orderId));

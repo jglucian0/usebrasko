@@ -1,10 +1,35 @@
 
 import { buildAuthTemplatePayload } from "./otp-template";
 
+import { getWhatsAppChannelScope, runWithWhatsAppChannel } from "./channel-scope";
+
 function env(name: "WHATSAPP_PHONE_NUMBER_ID" | "WHATSAPP_ACCESS_TOKEN"): string {
   const v = process.env[name];
   if (!v) throw new Error(`${name} não definida.`);
   return v;
+}
+
+/** Número e token desta chamada: o da loja (escopo aberto pelo webhook/avisos) ou, sem escopo, o do ambiente. */
+function credentials(): { phoneNumberId: string; accessToken: string } {
+  const scoped = getWhatsAppChannelScope();
+  if (scoped) return { phoneNumberId: scoped.phoneNumberId, accessToken: scoped.accessToken };
+  return { phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID"), accessToken: env("WHATSAPP_ACCESS_TOKEN") };
+}
+
+/**
+ * Número da PLATAFORMA (Brasko), usado só no código de confirmação (OTP) de todos os clientes. Reserva: o número
+ * do ambiente, para não quebrar antes da troca.
+ */
+export function platformCredentials(): { phoneNumberId: string; accessToken: string } {
+  return {
+    phoneNumberId: process.env.PLATFORM_WHATSAPP_PHONE_NUMBER_ID || env("WHATSAPP_PHONE_NUMBER_ID"),
+    accessToken: process.env.PLATFORM_WHATSAPP_ACCESS_TOKEN || env("WHATSAPP_ACCESS_TOKEN"),
+  };
+}
+
+/** Executa `fn` enviando pelo número da plataforma (OTP). */
+export function withPlatformChannel<T>(fn: () => Promise<T>): Promise<T> {
+  return runWithWhatsAppChannel(platformCredentials(), fn);
 }
 
 /* ------------------------------------------------------------------ */
@@ -33,8 +58,9 @@ export class WhatsAppApiError extends Error {
 /** Corpo do erro para log/Error: sem o token de acesso e sem números de telefone (LGPD). */
 export function sanitizeApiErrorBody(body: string): string {
   let text = body;
-  const token = process.env.WHATSAPP_ACCESS_TOKEN;
-  if (token) text = text.split(token).join("<redacted>");
+  for (const token of [process.env.WHATSAPP_ACCESS_TOKEN, process.env.PLATFORM_WHATSAPP_ACCESS_TOKEN, getWhatsAppChannelScope()?.accessToken]) {
+    if (token) text = text.split(token).join("<redacted>");
+  }
   return text
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer <redacted>")
     .replace(/\d{10,15}/g, (d) => `${d.slice(0, 2)}${"*".repeat(d.length - 4)}${d.slice(-2)}`)
@@ -93,11 +119,12 @@ export function resetRecipientRewrites(): void {
 /* ------------------------------------------------------------------ */
 
 async function postMessages(payload: Record<string, unknown>): Promise<unknown> {
-  const path = `/v21.0/${env("WHATSAPP_PHONE_NUMBER_ID")}/messages`;
+  const creds = credentials();
+  const path = `/v21.0/${creds.phoneNumberId}/messages`;
   const res = await fetch(`https://graph.facebook.com${path}`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${env("WHATSAPP_ACCESS_TOKEN")}`,
+      Authorization: `Bearer ${creds.accessToken}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ messaging_product: "whatsapp", ...payload }),
@@ -285,7 +312,7 @@ export function sendTemplateMessage(
  * Fora da janela de 24 h é a única forma de entregar o código sem o cliente falar primeiro.
  */
 export function sendAuthTemplate(to: string, name: string, languageCode: string, code: string) {
-  return graphPost(buildAuthTemplatePayload({ to, name, languageCode, code }));
+  return withPlatformChannel(() => graphPost(buildAuthTemplatePayload({ to, name, languageCode, code })));
 }
 
 /** Marca como lida (dois tiques azuis). */
@@ -297,7 +324,7 @@ export type DownloadedMedia = { buffer: Buffer; mimeType: string };
 
 /** Resolve a URL temporária da mídia e baixa o binário (a URL também exige o Bearer). */
 export async function downloadMedia(mediaId: string): Promise<DownloadedMedia> {
-  const auth = { Authorization: `Bearer ${env("WHATSAPP_ACCESS_TOKEN")}` };
+  const auth = { Authorization: `Bearer ${credentials().accessToken}` };
   const path = `/v21.0/${encodeURIComponent(mediaId)}`;
   const metaRes = await fetch(`https://graph.facebook.com${path}`, { headers: auth });
   if (!metaRes.ok) throw await toApiError(metaRes, "GET", path);

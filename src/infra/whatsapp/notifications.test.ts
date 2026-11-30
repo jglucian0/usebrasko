@@ -10,8 +10,11 @@ vi.mock("@/infra/db", async () => {
 });
 const wa = vi.hoisted(() => ({ text: vi.fn().mockResolvedValue({}), cta: vi.fn().mockResolvedValue({}) }));
 vi.mock("./client", () => ({ sendTextMessage: wa.text, sendCtaUrlButton: wa.cta }));
+// O número da loja é resolvido no banco real; aqui só se confere que o aviso roda dentro do escopo da loja do pedido.
+const channel = vi.hoisted(() => ({ run: vi.fn(async (_tenantId: string, fn: () => Promise<unknown>) => fn()) }));
+vi.mock("./channel", () => ({ runInTenantWhatsAppChannel: channel.run }));
 
-import { customerAddresses, customers, orders, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
+import { customerAddresses, customers, orders, tenants, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 
 import { notifyOutForDelivery, notifyPaymentConfirmed, notifyReadyForPickup } from "./notifications";
 
@@ -19,7 +22,7 @@ const ORDER = "11111111-1111-4111-8111-111111111111";
 const SESSION_PHONE = "554399999999"; // a Meta entregou sem o 9º dígito
 
 const order = (over: Record<string, unknown> = {}) => [
-  { id: ORDER, customerId: "cu1", orderNumber: 1234, deliveryType: "DELIVERY", status: "RECEIVED", ...over },
+  { id: ORDER, tenantId: "t1", customerId: "cu1", orderNumber: 1234, deliveryType: "DELIVERY", status: "RECEIVED", ...over },
 ];
 
 beforeEach(() => {
@@ -30,6 +33,8 @@ beforeEach(() => {
   f.ctx.rows.clear();
   f.ctx.writes.length = 0;
   f.ctx.rows.set(orders, order());
+  f.ctx.rows.set(tenants, [{ id: "t1", name: "Passaporte Burguer" }]);
+  channel.run.mockClear();
   f.ctx.rows.set(customers, [{ id: "cu1", name: "Maria", phone: "43999999999", passwordHash: null, documentNumber: null }]);
   f.ctx.rows.set(whatsappSessions, [{ phone: SESSION_PHONE, lastInteractionAt: new Date() }]);
   f.ctx.rows.set(customerAddresses, []);
@@ -149,6 +154,23 @@ describe("notifyOutForDelivery", () => {
     f.ctx.rows.set(orders, order({ status: "OUT_FOR_DELIVERY" }));
     f.ctx.rows.set(whatsappMessages, []);
     await notifyOutForDelivery(ORDER);
+    expect(wa.text).not.toHaveBeenCalled();
+  });
+});
+
+describe("número e nome da loja do pedido", () => {
+  it("envia dentro do escopo da loja do pedido e usa o nome dela no texto", async () => {
+    f.ctx.rows.set(tenants, [{ id: "t1", name: "Burger do Zé" }]);
+    f.ctx.rows.set(orders, order({ deliveryType: "PICKUP", status: "READY_FOR_PICKUP" }));
+    await notifyReadyForPickup(ORDER);
+    expect(channel.run).toHaveBeenCalledWith("t1", expect.any(Function));
+    expect(wa.text).toHaveBeenCalledWith(SESSION_PHONE, expect.stringContaining("balcão do Burger do Zé"));
+  });
+
+  it("loja sem número conectado não envia nada e não lança erro", async () => {
+    const { WhatsAppNotConfiguredError } = await import("./channel-scope");
+    channel.run.mockRejectedValueOnce(new WhatsAppNotConfiguredError());
+    await expect(notifyOutForDelivery(ORDER)).resolves.toBeUndefined();
     expect(wa.text).not.toHaveBeenCalled();
   });
 });

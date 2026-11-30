@@ -4,6 +4,7 @@ import { normalizeBrPhone, phoneVariants, toLocalPhone } from "@/infra/auth/otp"
 import { db } from "@/infra/db";
 import { tenants } from "@/infra/db/schema";
 
+import { getWhatsAppChannelScope } from "./channel-scope";
 import { signWhatsAppToken } from "./session-token";
 
 /** Contexto de uma execução do agente. O telefone vem da conversa, nunca do modelo. */
@@ -55,8 +56,13 @@ export function checkoutUrl(orderId: string, phone: string): string {
   return `${appUrl()}/pedido/${encodeURIComponent(orderId)}/pagamento?token=${encodeURIComponent(token)}`;
 }
 
-/** Tenant único de hoje (o webhook não tem host de requisição). */
+/**
+ * Loja da operação: a do número de WhatsApp que recebeu a mensagem (escopo aberto pelo webhook) ou, sem escopo, a loja
+ * padrão (o webhook/cron não têm host de requisição).
+ */
 export async function getTenantId(): Promise<string | null> {
+  const scoped = getWhatsAppChannelScope()?.tenantId;
+  if (scoped) return scoped;
   const slug = process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
   const [row] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, slug)).limit(1);
   return row?.id ?? null;
