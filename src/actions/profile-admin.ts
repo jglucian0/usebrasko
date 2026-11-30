@@ -19,7 +19,7 @@ const imageSchema = z.object({ url: z.string().trim().url().max(500).nullable() 
 /** Só aceita imagem enviada pelo próprio painel (armazenamento da plataforma, pasta desta loja). */
 function checkImage(url: string | null, tenantId: string, folder: "avatar" | "logo"): string | null {
   if (url === null) return null;
-  if (!isOwnImageUrl(url, process.env.R2_PUBLIC_URL) || !imageBelongsToTenant(url, tenantId, folder)) {
+  if (!isOwnImageUrl(url, process.env.R2_PUBLIC_URL, process.env.MEDIA_EXTRA_HOSTS) || !imageBelongsToTenant(url, tenantId, folder)) {
     return "Imagem inválida. Envie a foto de novo.";
   }
   return null;

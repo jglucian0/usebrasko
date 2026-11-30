@@ -37,7 +37,7 @@ export function ratingReplyKind(rating: number, googleMin: number): "GOOGLE" | "
 export function ratingThanksText(kind: ReturnType<typeof ratingReplyKind>, firstName: string | null): string {
   const name = firstName ? ` ${firstName}` : "";
   if (kind === "GOOGLE") {
-    return `Que bom saber disso${name}! 🥰 Obrigado pela nota. Se puder, deixa sua avaliação no Google também? Leva só um minutinho e ajuda muito o Passaporte Burguer ✈️`;
+    return `Que bom saber disso${name}! 🥰 Obrigado pela nota. Se puder, deixa sua avaliação no Google também? Leva só um minutinho e ajuda muito a gente 🙏`;
   }
   if (kind === "FEEDBACK") {
     return `Obrigado pela sinceridade${name}! 🙏 Me conta o que podemos melhorar? A gente lê tudo e leva a sério.`;

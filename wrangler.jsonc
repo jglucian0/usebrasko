@@ -27,14 +27,16 @@
 		"region": "aws:us-east-2"
 	},
 	"r2_buckets": [
-		// Bucket só para o cache do Next (crie com: npx wrangler r2 bucket create passaportburguer-cache)
+		// Cache do Next (OpenNext) no bucket PRIVADO da plataforma; as chaves do OpenNext têm prefixo próprio.
+		// (crie com: npx wrangler r2 bucket create brasko-reports)
 		{
 			"binding": "NEXT_INC_CACHE_R2_BUCKET",
-			"bucket_name": "passaporteburguer-cache"
+			"bucket_name": "brasko-reports"
 		},
 		{
-			"bucket_name": "passaporteburguer-fotos",
-			"binding": "passaporteburguer_fotos"
+			// Mídia pública (fotos, logos, avatares): servida por cdn.usebrasko.com.br. O nome do binding não mudou.
+			"bucket_name": "brasko-media",
+			"binding": "brasko-media"
 		}
 	],
 	// Tag cache do OpenNext (revalidateTag). Classe exportada pelo worker.ts.
@@ -55,7 +57,10 @@
 		}
 	],
 	"vars": {
-		"APP_URL": "https://passaporteburguer.com.br"
+		"APP_URL": "https://passaporteburguer.com.br",
+		// Roteamento por endereço (core/tenant/host.ts): lojas em <slug>.usebrasko.com.br e painel único em app.
+		"PLATFORM_BASE_DOMAIN": "usebrasko.com.br",
+		"PLATFORM_PANEL_HOST": "app.usebrasko.com.br"
 	},
 	// Substitui os crons da Vercel (worker.ts chama /api/cron/* com CRON_SECRET; defina APP_URL como var)
 	"triggers": {

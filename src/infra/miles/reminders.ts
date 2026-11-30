@@ -13,10 +13,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_MS = DAY_MS; // texto livre só até 24 h após a última mensagem do cliente
 const MAX_PER_RUN = 100;
 
-export function milesExpiryMessage(firstName: string | null, miles: number, lapsesAt: Date): string {
+export function milesExpiryMessage(firstName: string | null, miles: number, lapsesAt: Date, storeName?: string | null): string {
   const name = firstName ? ` ${firstName}` : "";
   const date = lapsesAt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
-  return `Oi${name}! Suas ${miles.toLocaleString("pt-BR")} milhas do Passaporte Burguer vencem em ${date} ✈️ Faça um pedido até lá para renová-las e não perder nada!`;
+  return `Oi${name}! Suas ${miles.toLocaleString("pt-BR")} milhas${storeName?.trim() ? ` da ${storeName.trim()}` : ""} vencem em ${date} ✈️ Faça um pedido até lá para renová-las e não perder nada!`;
 }
 
 /**

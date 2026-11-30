@@ -35,7 +35,7 @@ async function sendRecoveryEmail(to: string, name: string, code: string): Promis
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: process.env.RESEND_FROM ?? "Brasko <onboarding@resend.dev>", to: [to], subject, html, text }),
+    body: JSON.stringify({ from: process.env.RESEND_FROM ?? "Brasko <nao-responda@usebrasko.com.br>", to: [to], subject, html, text }),
   });
   if (!response.ok) throw new Error(`Resend respondeu ${response.status}.`);
 }

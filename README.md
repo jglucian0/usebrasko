@@ -108,7 +108,7 @@ flowchart LR
 - **Admin panel (`/admin`):** KDS orders, menu/categories/add-ons/availability, coupons, deliveries, dispatch and courier settlement, customer CRM (internal note + blocking), finance (+ CSV export), marketing, miles, failures screen, config tabs ("Loja & Horários", "Bot & IA", "Impressão", "Equipe & Entregadores") and a WhatsApp inbox with human take-over.
 - **Courier PWA (`/entregador`):** separate account system, shift ONLINE/OFFLINE, claim/release/complete deliveries, order-code scanning, multi-stop route, delivery issue reporting, settlement tab and Web Push.
 - **Thermal printing agent:** Node.js agent installed in the store computer that polls the server and prints raw ESC/POS bytes.
-- **Backups:** `.github/workflows/backup-neon.yml` (17:15 and 02:15 BRT) → `s3://passaportburguer-backups/`; restore guide in `docs/disaster-recovery.md`.
+- **Backups:** `.github/workflows/backup-neon.yml` (17:15 and 02:15 BRT) → `s3://brasko-backups/`; restore guide in `docs/disaster-recovery.md`.
 
 <h3 id="scale-to-zero">🌙 Edge cache & scale-to-zero (Neon)</h3>
 
@@ -283,7 +283,7 @@ npx opennextjs-cloudflare build && npx wrangler deploy
 npx opennextjs-cloudflare preview        # local Workers preview
 ```
 
-`wrangler.jsonc` highlights: Worker `passaporteburguer`, `nodejs_compat`, `placement.region = aws:us-east-2` (close to Neon), `limits.subrequests = 5000`, observability sampling 5 %, R2 bindings `NEXT_INC_CACHE_R2_BUCKET` (`passaporteburguer-cache`) and `passaporteburguer_fotos`, Durable Object `NEXT_TAG_CACHE_DO_SHARDED`. More in `CLOUDFLARE.md`.
+`wrangler.jsonc` highlights: Worker `passaporteburguer`, `nodejs_compat`, `placement.region = aws:us-east-2` (close to Neon), `limits.subrequests = 5000`, observability sampling 5 %, R2 bindings `NEXT_INC_CACHE_R2_BUCKET` (`brasko-reports`) and `brasko_media` (`brasko-media`), Durable Object `NEXT_TAG_CACHE_DO_SHARDED`. More in `CLOUDFLARE.md`.
 
 Other scripts: `npm run lint`, `img:webp`, `db:sync-images`, `db:sync-descriptions`, `db:add-item`, `push:keys`, `brand:upload`, `photos:upload`.
 
@@ -512,7 +512,7 @@ flowchart LR
 - **Painel administrativo (`/admin`):** pedidos (KDS), cardápio/categorias/adicionais/disponibilidade, cupons, entregas, despacho e acerto de entregadores, CRM de clientes (observação interna + bloqueio), financeiro (+ exportação CSV), marketing, milhas, tela de falhas, abas de configuração ("Loja & Horários", "Bot & IA", "Impressão", "Equipe & Entregadores") e caixa de entrada do WhatsApp com assumir atendimento humano.
 - **PWA do entregador (`/entregador`):** contas separadas, turno ONLINE/OFFLINE, pegar/devolver/concluir entregas, bipagem de comanda, rota multi-paradas, registro de ocorrência, aba de acerto e Web Push.
 - **Agente de impressão térmica:** programa Node.js instalado no computador da loja que consulta o servidor e imprime bytes ESC/POS crus.
-- **Backups:** `.github/workflows/backup-neon.yml` (17:15 e 02:15 BRT) → `s3://passaportburguer-backups/`; guia de restauração em `docs/disaster-recovery.md`.
+- **Backups:** `.github/workflows/backup-neon.yml` (17:15 e 02:15 BRT) → `s3://brasko-backups/`; guia de restauração em `docs/disaster-recovery.md`.
 
 <h3 id="scale-to-zero-pt">🌙 Cache de borda e scale-to-zero (Neon)</h3>
 
@@ -687,7 +687,7 @@ npx opennextjs-cloudflare build && npx wrangler deploy
 npx opennextjs-cloudflare preview        # preview local no runtime de Workers
 ```
 
-Destaques do `wrangler.jsonc`: Worker `passaporteburguer`, `nodejs_compat`, `placement.region = aws:us-east-2` (perto do Neon), `limits.subrequests = 5000`, amostragem de observabilidade 5 %, buckets R2 `NEXT_INC_CACHE_R2_BUCKET` (`passaporteburguer-cache`) e `passaporteburguer_fotos`, Durable Object `NEXT_TAG_CACHE_DO_SHARDED`. Mais detalhes em `CLOUDFLARE.md`.
+Destaques do `wrangler.jsonc`: Worker `passaporteburguer`, `nodejs_compat`, `placement.region = aws:us-east-2` (perto do Neon), `limits.subrequests = 5000`, amostragem de observabilidade 5 %, buckets R2 `NEXT_INC_CACHE_R2_BUCKET` (`brasko-reports`) e `brasko_media` (`brasko-media`), Durable Object `NEXT_TAG_CACHE_DO_SHARDED`. Mais detalhes em `CLOUDFLARE.md`.
 
 Outros scripts: `npm run lint`, `img:webp`, `db:sync-images`, `db:sync-descriptions`, `db:add-item`, `push:keys`, `brand:upload`, `photos:upload`.
 

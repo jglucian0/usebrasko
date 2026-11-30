@@ -28,7 +28,7 @@ export async function loadPreBillData(tenantId: string, sessionId: string, paper
   const settings = paper ?? (await loadPaper(tenantId));
 
   return {
-    storeName: tenant?.name ?? "Passaporte Burguer",
+    storeName: tenant?.name ?? "Loja",
     storePhone: tenant?.phone ?? null,
     tableLabel: [detail.tableLabel, ...merged.map((m) => m.label)].join(" + "),
     waiterName: detail.waiterName,

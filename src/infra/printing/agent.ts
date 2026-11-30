@@ -71,7 +71,7 @@ export async function getAgentStatus(tenantId: string, now: Date = new Date()): 
 async function storeInfo(tenantId: string): Promise<{ storeName: string; storePhone: string | null; etaMinutes: number }> {
   const [tenant] = await db.select({ name: tenants.name, phoneWhatsapp: tenants.phoneWhatsapp }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   const settings = await loadStoreSettings(tenantId);
-  return { storeName: tenant?.name ?? "Passaporte Burguer", storePhone: tenant?.phoneWhatsapp ?? null, etaMinutes: settings?.estimatedDeliveryMinutes ?? 40 };
+  return { storeName: tenant?.name ?? "Loja", storePhone: tenant?.phoneWhatsapp ?? null, etaMinutes: settings?.estimatedDeliveryMinutes ?? 40 };
 }
 
 /**

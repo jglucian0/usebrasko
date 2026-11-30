@@ -33,3 +33,16 @@ describe("initialOf", () => {
     expect(initialOf(null, "A")).toBe("A");
   });
 });
+
+describe("isOwnImageUrl com o CDN da plataforma e o antigo", () => {
+  it("aceita cdn.usebrasko.com.br e cdn.passaporteburguer.com.br (transição) para foto de perfil e logo", () => {
+    const base = "https://cdn.usebrasko.com.br";
+    expect(isOwnImageUrl("https://cdn.usebrasko.com.br/t1/avatar/a.webp", base)).toBe(true);
+    expect(isOwnImageUrl("https://cdn.passaporteburguer.com.br/t1/avatar/a.webp", base)).toBe(true);
+  });
+  it("continua recusando host de fora e aceita domínio extra configurado", () => {
+    const base = "https://cdn.usebrasko.com.br";
+    expect(isOwnImageUrl("https://evil.com/t1/avatar/a.webp", base)).toBe(false);
+    expect(isOwnImageUrl("https://cdn.minhaloja.com.br/t1/logo/a.webp", base, "cdn.minhaloja.com.br")).toBe(true);
+  });
+});

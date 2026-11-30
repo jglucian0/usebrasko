@@ -1,15 +1,12 @@
+import { isAcceptedMediaUrl } from "@/core/media/urls";
+
 /** Foto de perfil e logo: só aceitamos imagens que o próprio painel enviou ao armazenamento da plataforma. */
 
 /** A URL vem do nosso armazenamento público (nunca um endereço qualquer digitado/forjado)? */
-export function isOwnImageUrl(url: string, publicBase: string | undefined): boolean {
-  if (!publicBase) return false;
-  try {
-    const base = new URL(publicBase.replace(/\/+$/, "") + "/");
-    const target = new URL(url);
-    return target.protocol === "https:" && target.host === base.host && target.pathname.startsWith(base.pathname);
-  } catch {
-    return false;
-  }
+export function isOwnImageUrl(url: string, publicBase: string | undefined, extraHosts?: string): boolean {
+  if (!publicBase && !extraHosts) return false;
+  /* Aceita o CDN configurado, o da plataforma (cdn.usebrasko.com.br), o antigo (transição) e MEDIA_EXTRA_HOSTS. */
+  return isAcceptedMediaUrl(url, { publicBase, extraHosts });
 }
 
 /** A foto precisa estar na pasta do próprio usuário/loja: `<loja>/<pasta>/arquivo`. */

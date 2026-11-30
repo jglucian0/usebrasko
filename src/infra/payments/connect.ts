@@ -59,7 +59,7 @@ async function registerWebhook(args: {
   }
   try {
     await asaasRequestWith(args.account, "POST", "/webhooks", {
-      name: "Passaporte Burguer",
+      name: "Brasko",
       url: args.url,
       email: args.alertEmail,
       enabled: true,

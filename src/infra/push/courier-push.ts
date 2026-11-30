@@ -11,7 +11,7 @@ function vapidEnv() {
   return {
     publicKey: cleanEnvValue(process.env.VAPID_PUBLIC_KEY),
     privateKey: cleanEnvValue(process.env.VAPID_PRIVATE_KEY),
-    subject: cleanEnvValue(process.env.VAPID_SUBJECT) ?? "mailto:contato@passaporteburguer.com.br",
+    subject: cleanEnvValue(process.env.VAPID_SUBJECT) ?? "mailto:contato@usebrasko.com.br",
   };
 }
 

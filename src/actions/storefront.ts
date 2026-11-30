@@ -70,6 +70,9 @@ export type PublicTenant = {
   minOrderCents: number;
   openingHours: OpeningHours;
   estimatedDeliveryMinutes: number;
+  /** Programa de fidelidade definido pela plataforma (nome e ícone das abas do site). */
+  loyaltyProgramName?: string;
+  loyaltyIcon?: string;
 };
 
 export type StorefrontData = {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Plane, ShoppingBag, Ticket, UserCheck, UtensilsCrossed, X } from "lucide-react";
+import { ShoppingBag, Ticket, UserCheck, UtensilsCrossed, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -19,6 +19,8 @@ import { CartProvider, useCart } from "./cart-provider";
 import { ACTIVE_ORDER_KEY, ORDER_PLACED_FLAG } from "./cart-storage";
 import { useCustomerFirstName } from "./use-customer";
 import { PASSPORT_SELECT_EVENT } from "./destinations";
+import { loyaltyIconComponent } from "@/components/admin/loyalty-icon";
+import { resolveLoyalty } from "@/core/loyalty/program";
 import { Footer } from "./footer";
 import { effectiveMinOrderCents } from "@/core/store/min-order";
 
@@ -148,7 +150,10 @@ function FloatingCartBar({ categories }: { categories: CatalogCategory[] }) {
   );
 }
 
-function BottomTabBar() {
+/** Abas do rodapé no celular. O nome e o ícone da aba de fidelidade vêm da configuração da loja (definida pela plataforma). */
+function BottomTabBar({ loyaltyName, loyaltyIcon, flagship }: { loyaltyName?: string; loyaltyIcon?: string; flagship: boolean }) {
+  const loyalty = resolveLoyalty({ name: loyaltyName, icon: loyaltyIcon });
+  const LoyaltyIcon = loyaltyIconComponent(loyalty.icon);
   const pathname = usePathname();
   const { isOpen } = useCart();
   const overlayOpen = useOverlayOpen();
@@ -227,7 +232,7 @@ function BottomTabBar() {
             </span>
           ) : null}
         </span>
-        <span className="max-w-full truncate px-1">{firstName ?? "Passaporte"}</span>
+        <span className="max-w-full truncate px-1">{firstName ?? (flagship ? "Passaporte" : "Meus pedidos")}</span>
       </Link>
 
       <Link
@@ -236,8 +241,8 @@ function BottomTabBar() {
         className={itemClass(onMiles)}
       >
         {indicator(onMiles)}
-        <Plane size={20} strokeWidth={1.75} />
-        <span className="max-w-full truncate px-1">Milhas</span>
+        <LoyaltyIcon size={20} strokeWidth={1.75} />
+        <span className="max-w-full truncate px-1">{loyalty.name}</span>
       </Link>
     </nav>
   );
@@ -267,7 +272,7 @@ export function StorefrontShell({
         <main>{children}</main>
         <Footer tenant={tenant} />
         {showCartBar ? <FloatingCartBar categories={categories} /> : null}
-        <BottomTabBar />
+        <BottomTabBar loyaltyName={tenant.loyaltyProgramName} loyaltyIcon={tenant.loyaltyIcon} flagship={tenant.brand.flagship} />
         {isPaymentRoute(pathname) ? null : <CartDrawer minOrderCents={effectiveMinOrderCents(tenant.minOrderCents)} storeOpen={store.isOpen} categories={categories} />}
       </div>
       </OverlayProvider>

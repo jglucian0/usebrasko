@@ -123,7 +123,7 @@ export async function asaasRequestWith<T>(account: AsaasAccount, method: "GET" |
       headers: {
         access_token: apiKey,
         "Content-Type": "application/json",
-        "User-Agent": "passaporte-burguer",
+        "User-Agent": "brasko",
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",

@@ -90,14 +90,28 @@ export type WinbackCopyInput = {
   percent: number;
   deadline: string;
   isFan: boolean;
+  /** Nome da loja que assina o texto; sem nome, a mensagem fica neutra (nunca cita outra marca). */
+  storeName?: string;
 };
+
+/** "da {loja}" ou, sem o nome, "da equipe daqui". */
+function signature(input: WinbackCopyInput): string {
+  const name = input.storeName?.trim();
+  return name ? `da ${name}` : "da equipe daqui";
+}
+
+/** "da família {loja}" ou, sem o nome, "da nossa família". */
+function family(input: WinbackCopyInput): string {
+  const name = input.storeName?.trim();
+  return name ? `da família ${name}` : "da nossa família";
+}
 
 /** Segundo pedido: quem fez só um pedido e ainda não voltou. Tom de "gostou?", não de saudade. */
 export function secondOrderMessage(input: WinbackCopyInput, variant: number): string {
   const { firstName, favoriteName, percent, deadline } = input;
   const fav = favoriteName ? `o seu ${favoriteName}` : "o seu burger";
   const variants = [
-    `Oi, ${firstName}! Aqui é do Passaporte Burguer 🍔 Curtiu ${fav}? Separei ${percent}% de desconto nos itens do seu próximo pedido, válido até ${deadline}. É só pedir que o desconto entra sozinho!`,
+    `Oi, ${firstName}! Aqui é ${signature(input)} 🍔 Curtiu ${fav}? Separei ${percent}% de desconto nos itens do seu próximo pedido, válido até ${deadline}. É só pedir que o desconto entra sozinho!`,
     `${firstName}, tudo certo com ${fav}? 😋 Liberei ${percent}% de desconto no seu segundo pedido, válido até ${deadline}. O desconto entra sozinho, é só pedir.`,
   ];
   return variants[((variant % variants.length) + variants.length) % variants.length];
@@ -121,7 +135,7 @@ export function winbackMessage(input: WinbackCopyInput, variant: number): string
   const saudade = favoriteName ? `do seu ${favoriteName}` : "de um burger";
   const variants = isFan
     ? [
-        `${firstName}, você é da família Passaporte Burguer 🧡 Por isso separei ${percent}% de desconto nos itens do seu próximo pedido. Vale até ${deadline}, e o desconto entra sozinho. Bora de ${favoriteName ?? "burger"} hoje?`,
+        `${firstName}, você é ${family(input)} 🧡 Por isso separei ${percent}% de desconto nos itens do seu próximo pedido. Vale até ${deadline}, e o desconto entra sozinho. Bora de ${favoriteName ?? "burger"} hoje?`,
         `Oi, ${firstName}! Cliente da família merece mimo 🍔 Liberei ${percent}% de desconto no seu próximo pedido, válido até ${deadline}. Bateu a saudade ${saudade}?`,
       ]
     : [

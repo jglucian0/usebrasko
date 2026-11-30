@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+import { acceptedMediaHosts, mediaOrigins } from "./src/core/media/urls";
+
 const isDev = process.env.NODE_ENV !== "production";
 
 /** Origem (esquema + host) de uma URL de env, ou null se ausente/inválida. */
@@ -19,6 +21,8 @@ const r2UploadOrigin = process.env.R2_ACCOUNT_ID
 
 const imageOrigins = [
   "https://ibasemaps-api.arcgis.com",
+  /* CDN da plataforma + o antigo (transição) + R2_PUBLIC_URL + MEDIA_EXTRA_HOSTS: nenhuma imagem quebra. */
+  ...mediaOrigins({ publicBase: process.env.R2_PUBLIC_URL, extraHosts: process.env.MEDIA_EXTRA_HOSTS }),
   originOf(process.env.R2_PUBLIC_URL),
   originOf(process.env.NEXT_PUBLIC_MAP_TILES_URL) ?? "https://tile.openstreetmap.org",
 ].filter((o): o is string => o !== null);
@@ -58,6 +62,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
     unoptimized: true,
+    remotePatterns: acceptedMediaHosts({ publicBase: process.env.R2_PUBLIC_URL, extraHosts: process.env.MEDIA_EXTRA_HOSTS }).map((hostname) => ({ protocol: "https" as const, hostname })),
   },
   async headers() {
     return [

@@ -49,7 +49,7 @@ export function getOtpDelivery(): OtpDelivery {
 }
 
 /** Mensagem que o cliente envia no modo "window". O Webhook a reconhece (e o bot de atendimento a ignora). */
-export const OTP_REQUEST_TEXT = "Olá Passaporte Burguer! Quero meu código de acesso 🔐";
+export const OTP_REQUEST_TEXT = "Olá Brasko! Quero meu código de acesso 🔐";
 
 export function isOtpRequestMessage(text: string | undefined | null): boolean {
   return typeof text === "string" && /quero meu c[oó]digo de acesso/i.test(text);
@@ -139,6 +139,6 @@ export function normalizeCode(input: unknown): string | null {
 export function buildWaUrl(code: string): string | null {
   const store = process.env.STORE_WHATSAPP?.replace(/\D/g, "");
   if (!store) return null;
-  const text = `Olá Passaporte Burguer! Meu código de embarque é: ${code}`;
+  const text = `Olá Brasko! Meu código de embarque é: ${code}`;
   return `https://wa.me/${store}?text=${encodeURIComponent(text)}`;
 }

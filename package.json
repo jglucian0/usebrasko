@@ -58,6 +58,7 @@
     "db:migrate-payment-credentials": "tsx --env-file=.env.local src/infra/db/migrate-payment-credentials.ts",
     "tenant:create": "tsx --env-file=.env.local src/infra/db/create-tenant.ts",
     "tenant:create:prod": "tsx --env-file=.env.production.local src/infra/db/create-tenant.ts",
+    "r2:migrate-brasko": "tsx --env-file=.env.local scripts/migrate-r2-to-brasko.ts",
     "whatsapp:connect": "tsx --env-file=.env.local src/infra/db/connect-whatsapp.ts",
     "whatsapp:connect:prod": "tsx --env-file=.env.production.local src/infra/db/connect-whatsapp.ts",
     "db:migrate-admin-email-unique": "tsx --env-file=.env.local src/infra/db/migrate-admin-email-unique.ts",
