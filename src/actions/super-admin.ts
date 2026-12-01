@@ -5,8 +5,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { checkSuperAdminLogin } from "@/core/super-admin/access";
 import { createTenantSchema, updateTenantSchema } from "@/core/super-admin/tenant-plan";
+import { verifySuperAdminPassword } from "@/infra/auth/super-admin-password";
 import {
   clearSuperAdminSessionCookie,
   getSuperAdminSession,
@@ -37,8 +37,7 @@ export async function loginSuperAdmin(
   ]);
   if (!byIp.allowed || !byEmail.allowed) return failure("Muitas tentativas. Tente novamente em alguns minutos.");
 
-  const env = { SUPER_ADMIN_EMAILS: process.env.SUPER_ADMIN_EMAILS, SUPER_ADMIN_SECRET: process.env.SUPER_ADMIN_SECRET };
-  if (!checkSuperAdminLogin(parsed.data, env)) return failure(INVALID);
+  if (!(await verifySuperAdminPassword(parsed.data.email, parsed.data.password, process.env.SUPER_ADMIN_USERS))) return failure(INVALID);
 
   await setSuperAdminSessionCookie(parsed.data.email);
   return { redirectTo: "/super-admin" };
