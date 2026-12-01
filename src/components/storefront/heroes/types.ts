@@ -33,6 +33,8 @@ export type HeroContent = {
   planeTrails?: boolean;
   /** Troca o bilhete de rota (código ✈ destino) por busca rápida + atalhos de categoria. Padrão: desligado (Passaporte). */
   quickOrder?: boolean;
+  /** Com `quickOrder`: a "Sugestão da casa" gira por dia entre os produtos das categorias cujo nome contém um destes trechos (sem acento/caixa). Vazio = primeiro produto com foto. */
+  quickOrderCategories?: string[];
   /** Título e subtítulo acima do carrossel. Vazio = padrão da Passaporte ("Destinos" / "(Hambúrgueres)"). */
   carouselTitle?: string;
   carouselSubtitle?: string;

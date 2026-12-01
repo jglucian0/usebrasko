@@ -18,7 +18,7 @@ import { CartProvider, useCart } from "./cart-provider";
 import { DigitalBoardingPass } from "./digital-boarding-pass";
 import { HeroSyncProvider } from "./hero-sync";
 import { Menu } from "./menu";
-import { MENU_SEARCH_EVENT, pickQuickOrderItem, quickCategories } from "./menu-bridge";
+import { MENU_SEARCH_EVENT, pickDailyItem, pickQuickOrderItem, quickCategories, quickOrderCandidates } from "./menu-bridge";
 import { OverlayProvider } from "./overlay-context";
 
 afterEach(cleanup);
@@ -205,5 +205,39 @@ describe("Leque com poucos cartões (anel virtual)", () => {
     expect(after[leftBefore].className).toContain("opacity-0");
     expect(after[leftBefore].className).not.toContain("translate-x-[75%] ");
     expect(document.querySelectorAll(".rounded-full").length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("Sugestão da casa do dia", () => {
+  const mk = (id: string, img = true) => ({ ...product(id, `Item ${id}`), imageUrl: img ? `https://cdn.x/${id}.webp` : null });
+  const cats = [
+    { id: "c1", name: "Café", products: [mk("a"), mk("b")] },
+    { id: "c2", name: "Assados", products: [mk("c"), { ...mk("d"), isAvailable: false }] },
+    { id: "c3", name: "Kombuchas", products: [mk("k")] },
+  ] as unknown as CatalogCategory[];
+
+  it("só entram cafés e assados disponíveis (sem acento/caixa); kombucha fica de fora", () => {
+    expect(quickOrderCandidates(cats, ["cafe", "assad"]).map((i) => i.product.id)).toEqual(["a", "b", "c"]);
+  });
+  it("prefere os com foto; sem nenhum com foto usa todos", () => {
+    const mixed = [{ id: "c1", name: "Cafés", products: [mk("a", false), mk("b")] }] as unknown as CatalogCategory[];
+    expect(quickOrderCandidates(mixed, ["cafe"]).map((i) => i.product.id)).toEqual(["b"]);
+    const none = [{ id: "c1", name: "Cafés", products: [mk("a", false)] }] as unknown as CatalogCategory[];
+    expect(quickOrderCandidates(none, ["cafe"]).map((i) => i.product.id)).toEqual(["a"]);
+  });
+  it("gira um por dia, sem repetir o de ontem, e é o mesmo o dia inteiro", () => {
+    const items = quickOrderCandidates(cats, ["cafe", "assad"]);
+    const ids = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"].map((d) => pickDailyItem(items, d)?.product.id);
+    expect(new Set(ids.slice(0, 3)).size).toBe(3);
+    expect(ids[3]).toBe(ids[0]);
+    expect(pickDailyItem(items, "2026-12-01")).toBe(pickDailyItem(items, "2026-12-01"));
+    expect(pickDailyItem([], "2026-12-01")).toBeNull();
+  });
+  it("o cartão mostra a sugestão do dia entre os candidatos", () => {
+    const items = quickOrderCandidates(cats, ["cafe", "assad"]);
+    render(wrapPass({ quickOrder: { item: items[0], candidates: items } }));
+    const box = screen.getByTestId("quick-order");
+    expect(items.map((i) => i.product.name).some((n) => box.textContent?.includes(n))).toBe(true);
+    expect(box.textContent).not.toContain("Item k");
   });
 });

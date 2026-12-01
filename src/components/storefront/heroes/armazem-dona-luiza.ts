@@ -15,6 +15,7 @@ export const ARMAZEM_DONA_LUIZA_HERO: HeroContent = {
   },
   planeTrails: false,
   quickOrder: true,
+  quickOrderCategories: ["cafe", "assad"],
   carouselTitle: "Destaques da Casa",
   carouselSubtitle: "(Cafés, Assados & Naturais)",
   headline: "SABOR *ARTESANAL*\nEM CADA *PAUSA*",
