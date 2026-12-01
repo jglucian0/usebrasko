@@ -1,6 +1,6 @@
 "use client";
 
-import { BookUser, ChevronLeft, ChevronRight, Clock, Plus, ShoppingBag, Wallet } from "lucide-react";
+import { BookUser, ChevronLeft, ChevronRight, Clock, Minus, Plus, ShoppingBag, Wallet } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -115,6 +115,63 @@ function ShowcaseCard({
   );
 }
 
+/** Pedido expresso do destaque atual: quantidade + "Adicionar • R$" (abre o modal se houver escolha obrigatória). */
+function QuickOrder({ item, onAdd }: { item: ShowcaseItem; onAdd: (item: ShowcaseItem, quantity: number) => boolean }) {
+  const { product, categoryName } = item;
+  const price = getProductDisplayPrice(product);
+  const [qty, setQty] = useState(1);
+  const [added, setAdded] = useState(false);
+
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(false), 1500);
+    return () => clearTimeout(t);
+  }, [added]);
+
+  const step = "flex h-8 w-8 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-30";
+
+  return (
+    <div data-testid="quick-order" className="mt-3 rounded-xl border border-white/10 bg-black/20 p-3">
+      <span className="inline-block rounded-full bg-[rgb(var(--brand-rgb))] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[rgb(var(--brand-fg))]">
+        Sugestão da casa
+      </span>
+      <div className="mt-2 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-serif text-lg font-bold leading-tight">{product.name}</p>
+          <p className="mt-0.5 line-clamp-1 text-xs text-white/60">{product.description?.trim() || categoryName}</p>
+        </div>
+        <span data-testid="quick-order-price" className="shrink-0 text-base font-extrabold">
+          {price.from ? <span className="mr-1 text-[11px] font-semibold text-white/60">a partir de</span> : null}
+          {formatCents(price.cents)}
+        </span>
+      </div>
+
+      <div className="mt-3 flex items-center gap-2">
+        <div className="flex shrink-0 items-center rounded-full bg-white/10 p-0.5">
+          <button type="button" aria-label="Diminuir quantidade" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className={step}>
+            <Minus className="h-4 w-4" />
+          </button>
+          <span data-testid="quick-order-qty" aria-live="polite" className="w-6 text-center text-sm font-bold">{qty}</span>
+          <button type="button" aria-label="Aumentar quantidade" disabled={qty >= 20} onClick={() => setQty((q) => Math.min(20, q + 1))} className={step}>
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAdded(onAdd(item, qty))}
+          className="min-w-0 flex-1 rounded-full bg-[rgb(var(--brand-rgb))] px-4 py-2.5 text-sm font-extrabold text-[rgb(var(--brand-fg))] transition hover:brightness-105 active:scale-[0.98]"
+        >
+          {added ? "Adicionado ✓" : `Adicionar • ${formatCents(product.priceCents * qty)}`}
+        </button>
+      </div>
+
+      <button type="button" onClick={goToMenu} className="mt-2 text-xs font-semibold text-white/80 transition hover:text-white">
+        Ver cardápio completo →
+      </button>
+    </div>
+  );
+}
+
 /**
  * Hero "Vitrine Assinatura": topbar integrada, copy editorial + card de pedido rápido e um leque interativo de 3 cards
  * com os destaques da casa. É o tema padrão das lojas (STANDARD_SHOWCASE); o hero de viagem da Passaporte é outro.
@@ -151,21 +208,25 @@ export function SignatureShowcaseHero({
     saveReceiveMode(tenant.id, next);
   }
 
-  function addFromCard(item: ShowcaseItem) {
+  function addFromCard(item: ShowcaseItem, quantity = 1) {
     /* Item sem escolha obrigatória entra direto na sacola; os demais abrem o modal para montar. */
     if (!isOneTap(item.product)) {
       setOrdering(item);
-      return;
+      return false;
     }
     addLine({
       productId: item.product.id,
       name: item.product.name,
       imageUrl: item.product.imageUrl,
       unitPriceCents: item.product.priceCents,
-      quantity: 1,
+      quantity,
       addons: [],
     });
+    return true;
   }
+
+  /* O pedido rápido acompanha o card central do leque. */
+  const featured = items.length > 0 ? items[Math.min(active, items.length - 1)] : null;
 
   const slots = fanSlots(items.length, active);
   const glass =
@@ -282,18 +343,19 @@ export function SignatureShowcaseHero({
                 ))}
               </div>
 
-              <div className="mt-3 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={goToMenu}
-                  className="flex-1 rounded-full bg-[rgb(var(--brand-rgb))] px-5 py-3 text-sm font-extrabold text-[rgb(var(--brand-fg))] transition hover:brightness-105 active:scale-[0.98]"
-                >
-                  Explorar Cardápio
-                </button>
-                <Link href="/cardapio" className="shrink-0 text-sm font-semibold text-white/80 transition hover:text-white">
-                  Ver mais pedidos →
-                </Link>
-              </div>
+              {featured ? (
+                <QuickOrder key={featured.product.id} item={featured} onAdd={addFromCard} />
+              ) : (
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    onClick={goToMenu}
+                    className="w-full rounded-full bg-[rgb(var(--brand-rgb))] px-5 py-3 text-sm font-extrabold text-[rgb(var(--brand-fg))] transition hover:brightness-105 active:scale-[0.98]"
+                  >
+                    Explorar Cardápio
+                  </button>
+                </div>
+              )}
             </div>
           </div>
 

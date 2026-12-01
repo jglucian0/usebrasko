@@ -9,7 +9,10 @@ import type { CatalogCategory, CatalogProduct } from "@/core/schemas/product";
 import type { OpeningHours } from "@/core/store/opening-hours";
 
 vi.mock("@/lib/track", () => ({ funnelEvent: vi.fn(), trackAddToCart: vi.fn() }));
-vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("next/dynamic", async () => {
+  const { createElement: h } = await import("react");
+  return { default: () => (p: { product: { name: string } }) => h("div", { "data-testid": "product-modal" }, p.product.name) };
+});
 vi.mock("@/lib/smooth-scroll", () => ({ scrollToElement: vi.fn(), centerInContainer: vi.fn() }));
 
 import { CartProvider } from "./cart-provider";
@@ -158,6 +161,73 @@ describe("SignatureShowcaseHero: leque", () => {
   it("sem produtos no cardápio, o leque não aparece", () => {
     renderHero({ cats: [] });
     expect(screen.queryByTestId("fan")).toBeNull();
+  });
+});
+
+describe("SignatureShowcaseHero: pedido rápido", () => {
+  it("mostra selo, nome, categoria, preço e quantidade; +/- recalcula o botão", () => {
+    renderHero();
+    const box = screen.getByTestId("quick-order");
+    expect(within(box).getByText("Sugestão da casa")).toBeTruthy();
+    expect(within(box).getByText("Espresso")).toBeTruthy();
+    expect(within(box).getByText("Cafés")).toBeTruthy();
+    expect(screen.getByTestId("quick-order-price").textContent).toMatch(/R\$\s?12,50/);
+    expect(within(box).getByRole("button", { name: /Adicionar • R\$\s?12,50/ })).toBeTruthy();
+
+    fireEvent.click(within(box).getByRole("button", { name: "Aumentar quantidade" }));
+    fireEvent.click(within(box).getByRole("button", { name: "Aumentar quantidade" }));
+    expect(screen.getByTestId("quick-order-qty").textContent).toBe("3");
+    expect(within(box).getByRole("button", { name: /Adicionar • R\$\s?37,50/ })).toBeTruthy();
+
+    fireEvent.click(within(box).getByRole("button", { name: "Diminuir quantidade" }));
+    expect(within(box).getByRole("button", { name: /Adicionar • R\$\s?25,00/ })).toBeTruthy();
+  });
+
+  it("acompanha o card central do leque", () => {
+    renderHero();
+    fireEvent.click(screen.getByRole("button", { name: "Próximo destaque" }));
+    expect(within(screen.getByTestId("quick-order")).getByText("Cappuccino")).toBeTruthy();
+  });
+
+  it("Adicionar coloca a quantidade na sacola e mostra Adicionado ✓", () => {
+    renderHero();
+    const box = screen.getByTestId("quick-order");
+    fireEvent.click(within(box).getByRole("button", { name: "Aumentar quantidade" }));
+    fireEvent.click(within(box).getByRole("button", { name: /Adicionar • / }));
+    expect(within(box).getByRole("button", { name: "Adicionado ✓" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Abrir sacola com 2 item/ })).toBeTruthy();
+  });
+
+  it("item com complemento obrigatório abre o modal em vez de adicionar", () => {
+    const required = {
+      id: "g1",
+      name: "Tamanho",
+      minSelections: 1,
+      maxSelections: 1,
+      addons: [{ id: "a1", name: "Grande", priceCents: 0 }],
+    };
+    const cats = [
+      { id: "c1", name: "Cafés", products: [product("p1", "Espresso", { addonGroups: [required] as unknown as CatalogProduct["addonGroups"] })] },
+    ] as unknown as CatalogCategory[];
+    renderHero({ cats });
+    fireEvent.click(within(screen.getByTestId("quick-order")).getByRole("button", { name: /Adicionar • / }));
+    expect(screen.getByTestId("product-modal").textContent).toBe("Espresso");
+    expect(screen.getByRole("button", { name: /Abrir sacola$/ })).toBeTruthy();
+  });
+
+  it("sem produtos: só Entrega/Retirada e Explorar Cardápio", () => {
+    renderHero({ cats: [] });
+    expect(screen.queryByTestId("quick-order")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Entrega" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Retirada" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Explorar Cardápio" })).toBeTruthy();
+  });
+
+  it("não há campo de busca nem tags de categoria no hero", () => {
+    const { container } = renderHero();
+    expect(container.querySelector('input[type="search"], input[type="text"]')).toBeNull();
+    expect(screen.queryByPlaceholderText(/Buscar/i)).toBeNull();
+    expect(screen.getByTestId("fan")).toBeTruthy();
   });
 });
 
