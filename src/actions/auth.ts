@@ -41,8 +41,8 @@ export async function loginAdmin(
   /* Força bruta: limite por IP e por e-mail (o do e-mail protege contra ataques distribuídos). */
   const ip = getClientIp(await headers());
   const [byIp, byEmail] = await Promise.all([
-    checkRateLimit({ identifier: ip, route: "admin:login-ip", limit: 10, windowSeconds: 300 }),
-    checkRateLimit({ identifier: parsed.data.email, route: "admin:login-email", limit: 5, windowSeconds: 900 }),
+    checkRateLimit({ identifier: ip, route: "admin:login-ip", limit: 10, windowSeconds: 300, failClosed: true }),
+    checkRateLimit({ identifier: parsed.data.email, route: "admin:login-email", limit: 5, windowSeconds: 900, failClosed: true }),
   ]);
   if (!byIp.allowed || !byEmail.allowed) {
     const seconds = Math.max(byIp.allowed ? 0 : byIp.retryAfterSeconds, byEmail.allowed ? 0 : byEmail.retryAfterSeconds);
@@ -106,8 +106,8 @@ export async function requestAdminReset(_prev: RecoverState, formData: FormData)
 
   const ip = getClientIp(await headers());
   const [byIp, byEmail] = await Promise.all([
-    checkRateLimit({ identifier: ip, route: "admin:recover-ip", limit: 5, windowSeconds: 900 }),
-    checkRateLimit({ identifier: parsed.data.email, route: "admin:recover-email", limit: 5, windowSeconds: 3600 }),
+    checkRateLimit({ identifier: ip, route: "admin:recover-ip", limit: 5, windowSeconds: 900, failClosed: true }),
+    checkRateLimit({ identifier: parsed.data.email, route: "admin:recover-email", limit: 5, windowSeconds: 3600, failClosed: true }),
   ]);
   if (!byIp.allowed || !byEmail.allowed) return { step: "REQUEST", email: parsed.data.email, error: "Muitas tentativas. Tente novamente mais tarde." };
 
@@ -127,8 +127,8 @@ export async function confirmAdminReset(_prev: RecoverState, formData: FormData)
 
   const ip = getClientIp(await headers());
   const [byIp, byEmail] = await Promise.all([
-    checkRateLimit({ identifier: ip, route: "admin:recover-confirm-ip", limit: 10, windowSeconds: 900 }),
-    checkRateLimit({ identifier: parsed.data.email, route: "admin:recover-confirm-email", limit: 10, windowSeconds: 900 }),
+    checkRateLimit({ identifier: ip, route: "admin:recover-confirm-ip", limit: 10, windowSeconds: 900, failClosed: true }),
+    checkRateLimit({ identifier: parsed.data.email, route: "admin:recover-confirm-email", limit: 10, windowSeconds: 900, failClosed: true }),
   ]);
   if (!byIp.allowed || !byEmail.allowed) return { step: "CONFIRM", email, error: "Muitas tentativas. Tente novamente em alguns minutos." };
 
