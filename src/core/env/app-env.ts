@@ -21,9 +21,17 @@ const required = (name: string) => z.string({ required_error: `${name} ausente` 
 const baseSchema = z.object({
   DATABASE_URL: required("DATABASE_URL").url("DATABASE_URL não é uma URL"),
   AUTH_SECRET: required("AUTH_SECRET").min(16, "AUTH_SECRET curta demais (use openssl rand -base64 32)"),
+});
+
+/** Em desenvolvimento o processo enxerga as NEXT_PUBLIC_* do .env.local. */
+const developmentSchema = baseSchema.extend({
   NEXT_PUBLIC_APP_URL: required("NEXT_PUBLIC_APP_URL").url("NEXT_PUBLIC_APP_URL não é uma URL"),
 });
 
+/**
+ * Staging/produção (Worker): as NEXT_PUBLIC_* são embutidas no código no BUILD e NÃO existem em process.env em tempo
+ * de execução, então não podem ser exigidas aqui (o workflow as passa no build).
+ */
 const deployedSchema = baseSchema.extend({
   R2_ACCOUNT_ID: required("R2_ACCOUNT_ID"),
   R2_ACCESS_KEY_ID: required("R2_ACCESS_KEY_ID"),
@@ -34,7 +42,6 @@ const deployedSchema = baseSchema.extend({
   ASAAS_API_URL: required("ASAAS_API_URL").url("ASAAS_API_URL não é uma URL"),
   ASAAS_API_KEY: required("ASAAS_API_KEY"),
   TURNSTILE_SECRET_KEY: required("TURNSTILE_SECRET_KEY"),
-  NEXT_PUBLIC_TURNSTILE_SITE_KEY: required("NEXT_PUBLIC_TURNSTILE_SITE_KEY"),
   WHATSAPP_PHONE_NUMBER_ID: required("WHATSAPP_PHONE_NUMBER_ID"),
   WHATSAPP_ACCESS_TOKEN: required("WHATSAPP_ACCESS_TOKEN"),
 });
@@ -47,7 +54,7 @@ export type EnvCheck = { ok: boolean; appEnv: AppEnv; problems: string[] };
  */
 export function checkCriticalEnv(env: EnvLike): EnvCheck {
   const appEnv = resolveAppEnv(env);
-  const schema = appEnv === "development" ? baseSchema : deployedSchema;
+  const schema = appEnv === "development" ? developmentSchema : deployedSchema;
   const parsed = schema.safeParse(env);
   const problems = parsed.success ? [] : parsed.error.issues.map((issue) => issue.message);
 

@@ -43,6 +43,10 @@ describe("checkCriticalEnv", () => {
     const r = checkCriticalEnv({ ...full, APP_ENV: "staging", ASAAS_API_URL: "https://api.asaas.com/v3", R2_BUCKET_NAME: "brasko-media" });
     expect(r.problems).toHaveLength(2);
   });
+  it("Worker (staging) não exige NEXT_PUBLIC_*, que só existem no build", () => {
+    const { NEXT_PUBLIC_APP_URL: _a, NEXT_PUBLIC_TURNSTILE_SITE_KEY: _b, ...runtime } = full;
+    expect(checkCriticalEnv({ ...runtime, APP_ENV: "staging" }).ok).toBe(true);
+  });
   it("development só exige o básico", () => {
     expect(checkCriticalEnv({ DATABASE_URL: full.DATABASE_URL, AUTH_SECRET: full.AUTH_SECRET, NEXT_PUBLIC_APP_URL: "http://localhost:3000" }).ok).toBe(true);
   });
