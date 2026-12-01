@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  heroPlaceholders,
   preparingStage,
   abandonedChatVariants,
   defaultCartCouponText,
@@ -82,5 +83,19 @@ describe("preparingStage (nome da etapa em preparo)", () => {
     expect(preparingStage("PIZZARIA").title).toBe("No Forno");
     expect(preparingStage("RESTAURANTE").title).toBe("Em Preparo");
     expect(preparingStage("CAFETERIA")).toEqual({ title: "Em Preparo", empty: "Nada em preparo agora" });
+  });
+});
+
+describe("heroPlaceholders", () => {
+  it("cada nicho tem exemplos próprios e só a cafeteria fala de café", () => {
+    const h = heroPlaceholders("HAMBURGUERIA");
+    expect(h.badge).toContain("Hamburgueria");
+    expect(`${h.badge} ${h.title} ${h.subtitle}`).not.toMatch(/caf[eé]/i);
+    expect(heroPlaceholders("PIZZARIA").title).toMatch(/pizza/i);
+    expect(heroPlaceholders("CAFETERIA").badge).toContain("Cafeteria");
+  });
+  it("nulo ou lixo cai na hamburgueria", () => {
+    expect(heroPlaceholders(null)).toEqual(heroPlaceholders("HAMBURGUERIA"));
+    expect(heroPlaceholders("X")).toEqual(heroPlaceholders("HAMBURGUERIA"));
   });
 });

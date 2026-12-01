@@ -54,7 +54,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
         <ConfigTabs
           initial={initial}
           panels={{
-            loja: <StoreSettingsForm settings={settings} role={session.role} />,
+            loja: <StoreSettingsForm settings={settings} role={session.role} niche={storeConfig?.tenant.niche} />,
             bot: (
               <>
                 {botMessages ? <BotMessagesForm messages={botMessages} storeName={settings?.name} niche={storeConfig?.tenant.niche} /> : null}
