@@ -101,6 +101,16 @@ export async function createPresignedUpload(
 }
 
 /**
+ * Lê um trecho de um arquivo DIRETO no bucket de mídia (requisição assinada ao endpoint S3), sem passar pelo CDN público.
+ * Usado para conferir o conteúdo de um envio recém-feito: independe de rota, cache ou domínio do CDN.
+ */
+export async function fetchMediaObjectRange(key: string, range: string, signal?: AbortSignal): Promise<Response> {
+  if (!key || key.includes("..") || key.startsWith("/")) throw new Error("Chave de mídia inválida.");
+  const target = `https://${requireEnv("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com/${requireEnv("R2_BUCKET_NAME")}/${key.split("/").map(encodeURIComponent).join("/")}`;
+  return getClient().fetch(target, { method: "GET", headers: { Range: range }, signal });
+}
+
+/**
  * Apaga um arquivo do bucket de mídia (melhor esforço: quem chama não deve falhar por causa disso). O chamador é quem
  * prova que a chave é dele (`ownedAvatarKey`); aqui só se recusa chave vazia ou com "..".
  */

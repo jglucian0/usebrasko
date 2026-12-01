@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const r2 = vi.hoisted(() => ({ range: vi.fn() }));
+vi.mock("./r2", () => ({ fetchMediaObjectRange: r2.range }));
+
 import { IMAGE_NOT_FOUND, IMAGE_NOT_VALID, IMAGE_UNREACHABLE, verifyMediaImage } from "./verify-image";
 
 const URL_OK = "https://cdn.usebrasko.com.br/11111111-1111-4111-8111-111111111111/logo/a.png";
@@ -54,6 +57,16 @@ describe("verifyMediaImage", () => {
       return new Response(new Blob([PNG as BlobPart]), { status: 206 });
     };
     expect(await verifyMediaImage(URL_OK, { fetch: flaky as never })).toEqual({ ok: true });
+  });
+
+  it("sem fetch injetado, lê direto no bucket pela chave (sem passar pelo CDN)", async () => {
+    r2.range.mockReset().mockResolvedValue(new Response(new Blob([PNG as BlobPart]), { status: 206 }));
+    expect(await verifyMediaImage(URL_OK)).toEqual({ ok: true });
+    expect(r2.range.mock.calls[0][0]).toBe("11111111-1111-4111-8111-111111111111/logo/a.png");
+    expect(r2.range.mock.calls[0][1]).toBe("bytes=0-31");
+
+    r2.range.mockReset().mockResolvedValue(new Response("<html>", { status: 206 }));
+    expect(await verifyMediaImage(URL_OK)).toEqual({ ok: false, error: IMAGE_NOT_VALID });
   });
 
   it("endereço que não é do nosso armazenamento não é buscado (outra regra cuida dele)", async () => {

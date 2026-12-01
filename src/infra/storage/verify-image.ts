@@ -1,5 +1,6 @@
 import { IMAGE_SIGNATURE_BYTES, detectImageType } from "@/core/media/image-signature";
-import { isAcceptedMediaUrl } from "@/core/media/urls";
+import { isAcceptedMediaUrl, mediaKeyOf } from "@/core/media/urls";
+import { fetchMediaObjectRange } from "./r2";
 
 export type ImageCheck = { ok: true } | { ok: false; error: string };
 
@@ -43,7 +44,14 @@ export async function verifyMediaImage(url: string, deps: { fetch?: typeof fetch
   if (!accepted) return { ok: true };
 
   const opts = { publicBase: process.env.R2_PUBLIC_URL, extraHosts: process.env.MEDIA_EXTRA_HOSTS };
-  const doFetch = deps.fetch ?? fetch;
+  /* Padrão: lê direto no bucket (assinado), sem depender do CDN público. `deps.fetch` existe para os testes. */
+  const key = mediaKeyOf(url, opts);
+  const doFetch: typeof fetch =
+    deps.fetch ??
+    (key
+      ? ((async (_target: unknown, init?: RequestInit) =>
+          fetchMediaObjectRange(key, String((init?.headers as Record<string, string> | undefined)?.Range ?? ""), init?.signal ?? undefined)) as typeof fetch)
+      : fetch);
 
   /** Uma tentativa. Redirecionamento só é seguido (até 2 vezes) se o destino também for host de mídia aceito. */
   async function attempt(): Promise<ImageCheck> {
