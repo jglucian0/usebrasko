@@ -61,7 +61,9 @@ export function checkCriticalEnv(env: EnvLike): EnvCheck {
   const asaasUrl = env.ASAAS_API_URL ?? "";
   if (asaasUrl) {
     const sandbox = asaasUrl.includes("sandbox");
-    if (appEnv === "production" && sandbox) problems.push("ASAAS_API_URL aponta para o SANDBOX em produção");
+    /* Produção em sandbox só passa com a permissão EXPLÍCITA (fase de testes antes do lançamento); remova no go-live. */
+    const sandboxAllowed = env.ALLOW_ASAAS_SANDBOX === "1";
+    if (appEnv === "production" && sandbox && !sandboxAllowed) problems.push("ASAAS_API_URL aponta para o SANDBOX em produção");
     if (appEnv !== "production" && !sandbox) problems.push(`ASAAS_API_URL aponta para a conta REAL em ${appEnv}`);
   }
   if (appEnv !== "production" && env.R2_BUCKET_NAME === "brasko-media") {

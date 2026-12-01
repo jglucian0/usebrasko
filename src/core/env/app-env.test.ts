@@ -39,6 +39,16 @@ describe("checkCriticalEnv", () => {
     const r = checkCriticalEnv({ ...full, APP_ENV: "production", R2_BUCKET_NAME: "brasko-media" });
     expect(r.problems.some((p) => p.includes("SANDBOX"))).toBe(true);
   });
+  it("produção com Asaas sandbox passa só com ALLOW_ASAAS_SANDBOX=1 (fase de testes)", () => {
+    const base = { ...full, APP_ENV: "production", R2_BUCKET_NAME: "brasko-media" };
+    expect(checkCriticalEnv({ ...base, ALLOW_ASAAS_SANDBOX: "1" }).ok).toBe(true);
+    expect(checkCriticalEnv({ ...base, ALLOW_ASAAS_SANDBOX: "true" }).ok).toBe(false);
+    expect(checkCriticalEnv({ ...base, ALLOW_ASAAS_SANDBOX: "0" }).ok).toBe(false);
+  });
+  it("a permissão de sandbox não afeta as outras travas (variável faltando continua reprovando)", () => {
+    const r = checkCriticalEnv({ ...full, APP_ENV: "production", R2_BUCKET_NAME: "brasko-media", ALLOW_ASAAS_SANDBOX: "1", AUTH_SECRET: "" });
+    expect(r.ok).toBe(false);
+  });
   it("staging com Asaas real e bucket de produção é barrado", () => {
     const r = checkCriticalEnv({ ...full, APP_ENV: "staging", ASAAS_API_URL: "https://api.asaas.com/v3", R2_BUCKET_NAME: "brasko-media" });
     expect(r.problems).toHaveLength(2);
