@@ -83,7 +83,7 @@ export function FailuresView({ report }: { report: FailuresReport }) {
             aria-current={report.period === p ? "page" : undefined}
             className={cn(
               "rounded-lg px-3 py-1.5 text-sm font-semibold transition",
-              report.period === p ? "bg-[#F59E0B] text-[#0B131E]" : "text-slate-600 hover:text-slate-900",
+              report.period === p ? "bg-[#FF5A1F] text-white" : "text-slate-600 hover:text-slate-900",
             )}
           >
             {FAILURE_PERIOD_LABELS[p]}

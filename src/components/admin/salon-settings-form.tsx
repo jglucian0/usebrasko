@@ -170,7 +170,7 @@ export function SalonSettingsForm({ settings, tables }: { settings: DineInSettin
                   aria-pressed={on}
                   disabled={!form.enabled}
                   onClick={() => set("waiterMetrics", on ? form.waiterMetrics.filter((x) => x !== m) : WAITER_METRICS.filter((x) => x === m || form.waiterMetrics.includes(x)))}
-                  className={cn("rounded-full px-3 py-1.5 text-xs font-bold disabled:opacity-60", on ? "bg-amber-500 text-slate-900" : "bg-slate-100 text-slate-600")}
+                  className={cn("rounded-full px-3 py-1.5 text-xs font-bold disabled:opacity-60", on ? "bg-brand text-brand-fg" : "bg-slate-100 text-slate-600")}
                 >
                   {WAITER_METRIC_LABELS[m]}
                 </button>

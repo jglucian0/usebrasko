@@ -7,7 +7,7 @@ import { useActionState, useEffect, useState } from "react";
 import { loginCourier } from "@/actions/courier";
 
 const inputClass =
-  "h-14 w-full rounded-xl border border-white/15 bg-white/5 pl-12 text-lg text-white placeholder:text-white/40 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/40 disabled:opacity-60";
+  "h-14 w-full rounded-xl border border-white/15 bg-white/5 pl-12 text-lg text-white placeholder:text-white/40 focus:border-[#FF7A45] focus:outline-none focus:ring-2 focus:ring-[#FF7A45]/40 disabled:opacity-60";
 
 export function CourierLoginForm({ store }: { store: StoreLogoData }) {
   const [result, formAction, isPending] = useActionState(loginCourier, null);
@@ -67,7 +67,7 @@ export function CourierLoginForm({ store }: { store: StoreLogoData }) {
       <button
         type="submit"
         disabled={isPending}
-        className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#F59E0B] text-lg font-bold text-[#0A2540] disabled:opacity-60"
+        className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#FF5A1F] text-lg font-bold text-white disabled:opacity-60"
       >
         {isPending ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
         Entrar

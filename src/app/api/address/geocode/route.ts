@@ -4,7 +4,8 @@ import { addressGeocodeQuery } from "@/core/schemas/auth";
 import { enforceRateLimit } from "@/infra/security/rate-limit";
 import { parseQuery } from "@/infra/security/validate";
 
-import { normalizeCity, SERVICE_CITY_KEY } from "@/core/delivery/quote";
+import { normalizeCity } from "@/core/delivery/quote";
+import { getRequestDeliveryArea } from "@/infra/tenant/request-delivery-area";
 
 import { photonSearch, UA } from "../_lib";
 
@@ -21,7 +22,7 @@ type NominatimHit = {
 };
 
 /**
- * Geocodifica "número + rua + Maringá + PR" para achar o ponto mais próximo daquela numeração.
+ * Geocodifica "número + rua + cidade da loja" para achar o ponto mais próximo daquela numeração.
  * `precise` indica que a fonte reconheceu o número predial (e não só a rua).
  */
 export async function GET(request: NextRequest) {
@@ -36,13 +37,14 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Informe rua e número." }, { status: 400, headers: NO_STORE });
   }
 
+  const area = await getRequestDeliveryArea();
   /* 1) Nominatim estruturado: reconhece número predial quando o OSM o tem. */
   try {
     const url = new URL("https://nominatim.openstreetmap.org/search");
     url.searchParams.set("format", "jsonv2");
     url.searchParams.set("street", `${number} ${street}`);
-    url.searchParams.set("city", "Maringá");
-    url.searchParams.set("state", "Paraná");
+    url.searchParams.set("city", area.cityName);
+    if (area.uf) url.searchParams.set("state", area.uf === "PR" ? "Paraná" : area.uf);
     url.searchParams.set("country", "Brasil");
     url.searchParams.set("addressdetails", "1");
     url.searchParams.set("limit", "3");
@@ -52,7 +54,7 @@ export async function GET(request: NextRequest) {
       const hits = (await res.json()) as NominatimHit[];
       const inCity = hits.filter((h) => {
         const c = h.address?.city ?? h.address?.town ?? h.address?.village ?? h.address?.municipality ?? "";
-        return normalizeCity(c) === SERVICE_CITY_KEY;
+        return normalizeCity(c) === area.cityKey;
       });
       const best = inCity.find((h) => h.address?.house_number) ?? inCity[0];
       const lat = Number(best?.lat);
@@ -70,8 +72,8 @@ export async function GET(request: NextRequest) {
 
   /* 2) Photon com a numeração na consulta. */
   try {
-    const hits = await photonSearch(`${street} ${number} Maringá PR`, 5);
-    const inCity = hits.filter((h) => normalizeCity(h.city) === SERVICE_CITY_KEY);
+    const hits = await photonSearch(`${street} ${number} ${area.cityName} ${area.uf}`.trim(), 5, area);
+    const inCity = hits.filter((h) => normalizeCity(h.city) === area.cityKey);
     const best = inCity.find((h) => h.number === number) ?? inCity[0];
     if (best) {
       return NextResponse.json({ lat: best.lat, lon: best.lon, precise: best.number === number }, { headers: NO_STORE });

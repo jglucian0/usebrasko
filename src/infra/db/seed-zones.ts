@@ -9,6 +9,7 @@ import { eq } from "drizzle-orm";
 
 import { DELIVERY_ZONES } from "@/core/store/maringa-zones";
 
+import { assertNotProduction } from "./guard";
 import { db } from "./index";
 import { deliveryZones, tenants } from "./schema";
 
@@ -19,6 +20,7 @@ function normalize(value: string): string {
 }
 
 async function main() {
+  assertNotProduction();
   const [tenant] = await db
     .select({ id: tenants.id })
     .from(tenants)

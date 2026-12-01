@@ -18,7 +18,7 @@ export function ConfirmSheet({ title, children, onClose }: { title: string; chil
         aria-modal="true"
         aria-label={title}
         onClick={(e) => e.stopPropagation()}
-        className="mx-auto w-full max-w-md space-y-3 rounded-t-3xl border border-white/10 bg-[#0d1d3a] p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]"
+        className="mx-auto w-full max-w-md space-y-3 rounded-t-3xl border border-white/10 bg-[#1B1F25] p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]"
       >
         <div className="mx-auto h-1.5 w-10 rounded-full bg-white/20" />
         <p className="text-base font-extrabold">{title}</p>

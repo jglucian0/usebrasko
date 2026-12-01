@@ -1,5 +1,5 @@
 import { getStoreStatus } from "@/core/store/opening-hours";
-import { getCachedOperatingSchedule } from "@/lib/cache/store-cache";
+import { getCachedAllOperatingSchedules, getCachedOperatingSchedule } from "@/lib/cache/store-cache";
 import { getTenantRef } from "@/infra/tenant/resolve";
 
 import { CRON_WINDOWS, isWithinBrtWindow } from "./business-hours";
@@ -15,11 +15,31 @@ export async function isJobWithinOperatingWindow(job: JobName, now: Date = new D
     if (ref) {
       const schedule = await getCachedOperatingSchedule(ref.id);
       if (schedule) return isInOperatingWindow(schedule, now, WINDOW_PROFILES[job]);
+    } else {
+      /* Endereço sem loja (painel único, agente de impressão apontado para o app.): vale o expediente de QUALQUER loja,
+         nunca o horário fixo de uma loja só. */
+      const all = await getCachedAllOperatingSchedules();
+      if (all && all.length > 0) return all.some((schedule) => isInOperatingWindow(schedule, now, WINDOW_PROFILES[job]));
     }
   } catch {
     /* sem cache/banco agora: janela fixa */
   }
   return isWithinBrtWindow(now, CRON_WINDOWS[job]);
+}
+
+/**
+ * ALGUMA loja da plataforma precisa do banco acordado agora? É o critério do keep-alive do Neon: fica acordado enquanto
+ * qualquer loja funciona (cada uma no seu horário) e dorme quando nenhuma funciona. Lê só do cache. Se o horário das
+ * lojas não puder ser lido (ou não houver nenhuma), cai na regra de uma loja só (`isJobWithinOperatingWindow`).
+ */
+export async function isAnyStoreWithinOperatingWindow(job: JobName, now: Date = new Date()): Promise<boolean> {
+  try {
+    const schedules = await getCachedAllOperatingSchedules();
+    if (schedules.length > 0) return schedules.some((schedule) => isInOperatingWindow(schedule, now, WINDOW_PROFILES[job]));
+  } catch {
+    /* sem cache/banco agora: regra de uma loja só (que tem a janela fixa de segurança) */
+  }
+  return isJobWithinOperatingWindow(job, now);
 }
 
 /**

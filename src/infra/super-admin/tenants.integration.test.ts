@@ -7,12 +7,13 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTenantSchema, updateTenantSchema } from "@/core/super-admin/tenant-plan";
-import { adminUsers, categories, deliveryZones, products, storeSettings, tenantDomains, tenants } from "@/infra/db/schema";
+import { adminUsers, categories, customers, deliveryZones, orders, payments, products, storeSettings, tenantDomains, tenants } from "@/infra/db/schema";
 import { getTestDb, resetTestDb } from "@/test/pg-harness";
+import { seedOrder, seedPayment, seedProduct } from "@/test/seed";
 
 vi.mock("@/infra/db", async () => (await import("@/test/pg-db-module")).makeModule());
 
-import { createTenantAtomic, listTenantsOverview, updateTenantAsOperator } from "./tenants";
+import { createTenantAtomic, deleteTenantAsOperator, listTenantsOverview, updateTenantAsOperator } from "./tenants";
 
 const base = {
   name: "Burger do Zé",
@@ -88,6 +89,7 @@ describe("updateTenantAsOperator e listagem", () => {
       tenantId,
       name: "Burger do Zé",
       primaryColor: "#112233",
+      niche: "HAMBURGUERIA",
       loyaltyProgramName: "Milhas",
       loyaltyUnitLabel: "milhas",
       loyaltyMode: "BOTH",
@@ -118,6 +120,18 @@ describe("updateTenantAsOperator e listagem", () => {
     expect(row.modules).toEqual({ dineIn: true, marketing: false, erpFinance: true });
   });
 
+  it("o tipo de negócio é gravado na criação, aparece na lista e pode ser trocado depois", async () => {
+    const { db } = await getTestDb();
+    const created = (await createTenantAtomic(input({ niche: "PIZZARIA" }))) as { ok: true; data: { tenantId: string } };
+    const tenantId = created.data.tenantId;
+    expect((await db.select().from(tenants).where(eq(tenants.id, tenantId)))[0].niche).toBe("PIZZARIA");
+    expect((await listTenantsOverview())[0].niche).toBe("PIZZARIA");
+
+    expect((await updateTenantAsOperator(edit(tenantId, { niche: "CAFETERIA" }))).ok).toBe(true);
+    expect((await db.select().from(tenants).where(eq(tenants.id, tenantId)))[0].niche).toBe("CAFETERIA");
+    expect((await listTenantsOverview())[0].niche).toBe("CAFETERIA");
+  });
+
   it("endereço de outra loja é recusado e nada muda", async () => {
     const { db } = await getTestDb();
     const a = (await createTenantAtomic(input({ host: "a.exemplo.com.br" }))) as { ok: true; data: { tenantId: string } };
@@ -127,5 +141,69 @@ describe("updateTenantAsOperator e listagem", () => {
     const [tenantB] = await db.select().from(tenants).where(eq(tenants.id, b.data.tenantId));
     expect(tenantB.name).not.toBe("Mudou");
     expect(await db.select().from(tenantDomains).where(eq(tenantDomains.tenantId, a.data.tenantId))).toHaveLength(1);
+  });
+});
+
+describe("deleteTenantAsOperator", () => {
+  const create = async (slug: string, email: string) => ((await createTenantAtomic(input({ slug, ownerEmail: email, host: `${slug}.exemplo.com.br` }))) as { ok: true; data: { tenantId: string } }).data.tenantId;
+
+  it("exclui a loja vazia e tudo o que é dela, sem tocar nas outras", async () => {
+    const { db } = await getTestDb();
+    const keep = await create("loja-fica", "fica@exemplo.com");
+    const gone = await create("loja-sai", "sai@exemplo.com");
+
+    const result = await deleteTenantAsOperator({ tenantId: gone, confirmSlug: "loja-sai", includeOrders: false, defaultSlug: "padrao" });
+    expect(result).toEqual({ ok: true, data: { slug: "loja-sai" } });
+
+    expect(await db.select().from(tenants).where(eq(tenants.id, gone))).toHaveLength(0);
+    expect(await db.select().from(adminUsers).where(eq(adminUsers.tenantId, gone))).toHaveLength(0);
+    expect(await db.select().from(storeSettings).where(eq(storeSettings.tenantId, gone))).toHaveLength(0);
+    expect(await db.select().from(tenantDomains).where(eq(tenantDomains.tenantId, gone))).toHaveLength(0);
+    // A outra loja segue intacta.
+    expect(await db.select().from(tenants).where(eq(tenants.id, keep))).toHaveLength(1);
+    expect(await db.select().from(adminUsers).where(eq(adminUsers.tenantId, keep))).toHaveLength(1);
+    expect(await db.select().from(tenantDomains).where(eq(tenantDomains.tenantId, keep))).toHaveLength(1);
+  });
+
+  it("recusa a loja padrão, o slug errado e loja com pedidos sem a confirmação extra", async () => {
+    const { db } = await getTestDb();
+    const id = await create("loja-pedidos", "p@exemplo.com");
+    const product = await seedProduct(db, id, "X-Burger");
+    await seedOrder(db, id, { items: [{ productId: product, quantity: 1 }] });
+
+    expect(await deleteTenantAsOperator({ tenantId: id, confirmSlug: "loja-pedidos", includeOrders: false, defaultSlug: "loja-pedidos" })).toMatchObject({ ok: false });
+    expect(await deleteTenantAsOperator({ tenantId: id, confirmSlug: "errado", includeOrders: true, defaultSlug: "padrao" })).toMatchObject({ ok: false, field: "confirmSlug" });
+    expect(await deleteTenantAsOperator({ tenantId: id, confirmSlug: "loja-pedidos", includeOrders: false, defaultSlug: "padrao" })).toMatchObject({ ok: false, field: "includeOrders" });
+    expect(await db.select().from(tenants).where(eq(tenants.id, id))).toHaveLength(1);
+  });
+
+  it("com a confirmação extra apaga também cardápio, clientes, pedidos e pagamentos (a cascata do banco funciona)", async () => {
+    const { db } = await getTestDb();
+    const id = await create("loja-cheia", "cheia@exemplo.com");
+    const product = await seedProduct(db, id, "X-Burger");
+    const order = await seedOrder(db, id, { items: [{ productId: product, quantity: 2 }] });
+    await seedPayment(db, order.id, 6000);
+
+    const result = await deleteTenantAsOperator({ tenantId: id, confirmSlug: "loja-cheia", includeOrders: true, defaultSlug: "padrao" });
+    expect(result.ok).toBe(true);
+    for (const table of [products, categories, customers, orders]) {
+      expect(await db.select().from(table).where(eq(table.tenantId, id))).toHaveLength(0);
+    }
+    expect(await db.select().from(payments).where(eq(payments.orderId, order.id))).toHaveLength(0);
+    expect(await db.select().from(tenants).where(eq(tenants.id, id))).toHaveLength(0);
+  });
+
+  it("a listagem mostra os pedidos de cada loja e marca a loja padrão", async () => {
+    const { db } = await getTestDb();
+    const id = await create("loja-lista", "l@exemplo.com");
+    const product = await seedProduct(db, id, "X");
+    await seedOrder(db, id, { items: [{ productId: product, quantity: 1 }] });
+    process.env.DEFAULT_TENANT_SLUG = "loja-lista";
+    try {
+      const [row] = await listTenantsOverview();
+      expect(row).toMatchObject({ slug: "loja-lista", orderCount: 1, isPlatformDefault: true });
+    } finally {
+      delete process.env.DEFAULT_TENANT_SLUG;
+    }
   });
 });

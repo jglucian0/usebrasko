@@ -16,14 +16,14 @@ const stopIcon = (n: number) =>
     className: "",
     iconSize: [34, 34],
     iconAnchor: [17, 17],
-    html: `<div style="width:34px;height:34px;border-radius:9999px;background:#38bdf8;color:#071329;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font:900 16px system-ui,sans-serif">${n}</div>`,
+    html: `<div style="width:34px;height:34px;border-radius:9999px;background:#38bdf8;color:#0C0E11;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font:900 16px system-ui,sans-serif">${n}</div>`,
   });
 
 const storeIcon = L.divIcon({
   className: "",
   iconSize: [34, 34],
   iconAnchor: [17, 17],
-  html: `<div style="width:34px;height:34px;border-radius:9999px;background:#F59E0B;color:#0A2540;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font:900 15px system-ui,sans-serif">L</div>`,
+  html: `<div style="width:34px;height:34px;border-radius:9999px;background:#FF5A1F;color:#fff;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font:900 15px system-ui,sans-serif">L</div>`,
 });
 
 /** Enquadra a loja e todas as paradas na tela. */

@@ -13,12 +13,14 @@ import {
   setSuperAdminSessionCookie,
 } from "@/infra/auth/super-admin-session";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
-import { createTenantAtomic, updateTenantAsOperator } from "@/infra/super-admin/tenants";
+import { createTenantAtomic, deleteTenantAsOperator, updateTenantAsOperator } from "@/infra/super-admin/tenants";
 import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
 
 import { failure, fromZod, success, type ActionFailure, type ActionResult } from "./result";
 
 /* Área do operador da plataforma. Toda ação confere a sessão de operador ANTES de qualquer outra coisa. */
+
+const deleteSchema = z.object({ tenantId: z.string().uuid(), confirmSlug: z.string().max(60), includeOrders: z.boolean().default(false) });
 
 const INVALID = "E-mail ou senha inválidos.";
 const loginSchema = z.object({ email: z.string().trim().max(160), password: z.string().max(200) });
@@ -75,6 +77,17 @@ export async function updateTenantAction(input: unknown): Promise<ActionResult> 
   if (!parsed.success) return fromZod(parsed.error);
 
   const result = await updateTenantAsOperator(parsed.data);
+  if (!result.ok) return failure(result.error, result.field ? { [result.field]: [result.error] } : undefined);
+  invalidateTenantCaches();
+  return success(null);
+}
+
+export async function deleteTenantAction(input: unknown): Promise<ActionResult> {
+  if (!(await getSuperAdminSession())) return failure("Sessão de operador expirada. Entre de novo.");
+  const parsed = deleteSchema.safeParse(input);
+  if (!parsed.success) return fromZod(parsed.error);
+
+  const result = await deleteTenantAsOperator({ ...parsed.data, defaultSlug: process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer" });
   if (!result.ok) return failure(result.error, result.field ? { [result.field]: [result.error] } : undefined);
   invalidateTenantCaches();
   return success(null);

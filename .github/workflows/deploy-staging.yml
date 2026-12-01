@@ -1,0 +1,63 @@
+name: Deploy Staging
+
+# Push na dev => verificações => deploy em https://dev.usebrasko.com.br (Worker "brasko-staging").
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Um deploy de staging por vez; um push novo cancela o que ainda está verificando.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Secrets e variáveis do GitHub Environment "staging" (Settings > Environments).
+    environment: staging
+    env:
+      APP_ENV: staging
+      # NEXT_PUBLIC_* entram no BUILD (e no CSP): precisam ser os valores de staging.
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+      # CDN do bucket brasko-dev (entra no CSP e no next/image em tempo de build).
+      R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
+      NEXT_PUBLIC_META_PIXEL_ID: ""
+      NEXT_PUBLIC_GA_ID: ""
+      CLOUDFLARE_ENV: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Tipos
+        run: npx tsc --noEmit
+
+      - name: Testes
+        run: npm test -- --maxWorkers=3
+
+      # Roda `next build` por dentro e gera .open-next/ (o que o Worker publica).
+      - name: Build (OpenNext)
+        run: npx opennextjs-cloudflare build
+
+      - name: Deploy no Cloudflare (staging)
+        run: npx wrangler deploy --env staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Conferir o ambiente publicado
+        run: |
+          sleep 10
+          curl --fail --silent --show-error https://dev.usebrasko.com.br/api/health | tee health.json
+          grep -q '"env":"staging"' health.json

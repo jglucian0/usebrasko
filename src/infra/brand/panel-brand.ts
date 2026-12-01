@@ -1,4 +1,5 @@
 import { resolveLoyalty } from "@/core/loyalty/program";
+import { panelLogoFor } from "@/core/brand/panel-logo";
 import { panelUsesOwnBrand } from "@/core/brand/store-brand";
 import type { PanelBrand } from "@/components/admin/panel-brand-context";
 import { getCachedStoreConfig } from "@/lib/cache/store-cache";
@@ -9,7 +10,8 @@ export async function getPanelBrand(tenantId: string): Promise<PanelBrand> {
     const config = await getCachedStoreConfig(tenantId);
     if (!config) return { own: false, storeName: "" };
     return { own: panelUsesOwnBrand(config.tenant.whiteLabel), storeName: config.tenant.name, primaryColor: config.tenant.primaryColor,
-      logoUrl: config.tenant.logoUrl,
+      /* Logo do painel (menu lateral): o próprio, ou o do cardápio enquanto não houver um. */
+      logoUrl: panelLogoFor(config.tenant.panelLogoUrl, config.tenant.logoUrl),
       loyalty: resolveLoyalty({
         name: config.tenant.loyaltyProgramName,
         unitLabel: config.tenant.loyaltyUnitLabel,

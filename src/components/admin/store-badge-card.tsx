@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { buildStoreBadge } from "@/core/admin/store-badge";
+import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/lib/utils";
 
 /** Card da loja conectada, no topo da sidebar: inicial colorida, nome e se está aberta. Só apresenta o que já está carregado. */
@@ -19,17 +20,21 @@ export function StoreBadgeCard({
   wrapAvatar?: (avatar: ReactNode) => ReactNode;
 }) {
   const badge = buildStoreBadge({ name, color, logoUrl, isOpen });
-  const avatar = badge.logoUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img src={badge.logoUrl} alt="" width={36} height={36} className="h-9 w-9 rounded-lg bg-white object-contain" />
-  ) : (
+  /* A inicial colorida é também o plano B: se a logo não carregar, nunca aparece imagem quebrada. */
+  const initial = (
     <span
       aria-hidden
+      data-testid="store-badge-initial"
       className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-extrabold text-white"
       style={{ backgroundColor: badge.color }}
     >
       {badge.initial}
     </span>
+  );
+  const avatar = badge.logoUrl ? (
+    <SafeImage src={badge.logoUrl} alt="" width={36} height={36} className="h-9 w-9 rounded-lg bg-white object-contain" fallback={initial} />
+  ) : (
+    initial
   );
   return (
     <div

@@ -96,6 +96,8 @@ export async function middleware(request: NextRequest) {
   const headers = new Headers(request.headers);
   const host = requestHost;
   headers.set("x-tenant-host", host);
+  /* O not-found do Next não recebe o caminho: este cabeçalho interno deixa a página de erro saber se é painel ou cardápio. */
+  headers.set("x-pathname", pathname);
   headers.set("x-tenant-slug", process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
   /* Headers internos nunca vêm do cliente: só este middleware os define, abaixo, a partir da sessão verificada. */
   for (const name of ["x-tenant-id", "x-admin-user-id", "x-admin-role"]) headers.delete(name);

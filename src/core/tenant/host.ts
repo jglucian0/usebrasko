@@ -72,8 +72,8 @@ export function classifyHost(raw: string | null | undefined, config: HostConfig)
 
   const base = config.baseDomain ? normalizeHost(config.baseDomain) : "";
   if (base) {
-    /* O domínio raiz é o site da plataforma; só em desenvolvimento ("localhost") ele segue sem destino próprio. */
-    if (host === base) return base === "localhost" ? { kind: "UNKNOWN" } : { kind: "PLATFORM_ROOT" };
+    /* O domínio raiz é o site da plataforma. Em desenvolvimento ("localhost") ele é só o endereço local: cai na loja padrão. */
+    if (host === base) return base === "localhost" ? { kind: "DOMAIN", host } : { kind: "PLATFORM_ROOT" };
     if (host.endsWith(`.${base}`)) {
       const label = host.slice(0, -(base.length + 1));
       return isValidTenantSlug(label) ? { kind: "SUBDOMAIN", slug: label } : { kind: "UNKNOWN" };

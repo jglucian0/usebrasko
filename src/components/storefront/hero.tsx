@@ -1,18 +1,72 @@
-import { BadgeCheck, Plane, ShoppingBag } from "lucide-react";
+import {
+  BadgeCheck,
+  Bike,
+  CheckCircle,
+  Coffee,
+  Plane,
+  ShoppingBag,
+} from "lucide-react";
 
 import type { PublicTenant } from "@/actions/storefront";
 import type {
+  CatalogProduct,
   CatalogCategory,
   CatalogDeliveryZone,
 } from "@/core/schemas/product";
 import type { StoreStatus } from "@/core/store/opening-hours";
 
+import { parseHeadline } from "@/core/storefront/headline";
+import { normalizeSearch } from "@/lib/utils";
+
 import { PlaneTrail } from "./brand-marks";
 import { DESTINATIONS, matchDestination } from "./destinations";
 import { DigitalBoardingPass } from "./digital-boarding-pass";
+import { quickCategories } from "./menu-bridge";
 import { HeroCartSpacer } from "./hero-cart-spacer";
 import { HeroSyncProvider } from "./hero-sync";
 import { PassportCarousel, type CarouselCard } from "./passport-carousel";
+import { heroContentFor } from "./heroes/registry";
+import type { HeroContent } from "./heroes/types";
+
+/** Cartões definidos à mão para a loja: cada um liga-se ao primeiro produto disponível cujo nome ou categoria contém o trecho. */
+function buildCustomCards(
+  content: HeroContent,
+  categories: CatalogCategory[],
+): CarouselCard[] {
+  return (content.cards ?? []).map((card) => {
+    const needle = card.productMatch ? normalizeSearch(card.productMatch) : "";
+    let product: CatalogProduct | null = null;
+    let categoryId: string | null = null;
+    if (needle) {
+      for (const category of categories) {
+        product =
+          category.products.find(
+            (p) =>
+              p.isAvailable &&
+              normalizeSearch(`${p.name} ${category.name}`).includes(needle),
+          ) ?? null;
+        if (product) {
+          categoryId = category.id;
+          break;
+        }
+      }
+    }
+    /* Sem produto casado: a categoria de mesmo nome do cartão (ex.: CAFÉS = Cafés). */
+    if (!categoryId) {
+      const title = normalizeSearch(card.destination.cardTitle);
+      categoryId = categories.find((c) => c.products.length > 0 && normalizeSearch(c.name) === title)?.id ?? null;
+    }
+    return {
+      destination: card.destination,
+      imageUrl: product?.imageUrl ?? null,
+      dish: product?.name ?? card.destination.city,
+      product,
+      artworkUrl: card.artworkUrl,
+      categoryId,
+      brand: content.cardBrand,
+    };
+  });
+}
 
 /** Um cartão por destino, preferindo o produto que já tem foto cadastrada. */
 function buildCards(categories: CatalogCategory[]): CarouselCard[] {
@@ -49,11 +103,16 @@ function buildCards(categories: CatalogCategory[]): CarouselCard[] {
   return DESTINATIONS.flatMap((d) => picked.get(d.id) ?? []);
 }
 
-const FEATURES = [
-  { icon: Plane, title: "Voo Direto", subtitle: "Entrega rápida na sua porta" },
-  { icon: ShoppingBag, title: "Embarque Imediato", subtitle: "Retire no balcão sem filas" },
-  { icon: BadgeCheck, title: "Receitas Autorais", subtitle: "Ingredientes típicos selecionados" },
-] as const;
+/** Ícones dos 3 diferenciais, por posição (os textos vêm do conteúdo da loja). */
+const FEATURE_ICONS = [Plane, ShoppingBag, BadgeCheck] as const;
+const FEATURE_ICON_BY_NAME = {
+  plane: Plane,
+  coffee: Coffee,
+  "shopping-bag": ShoppingBag,
+  "badge-check": BadgeCheck,
+  "check-circle": CheckCircle,
+  bike: Bike,
+} as const;
 
 export function Hero({
   tenant,
@@ -66,7 +125,15 @@ export function Hero({
   zones: CatalogDeliveryZone[];
   categories: CatalogCategory[];
 }) {
-  const cards = buildCards(categories);
+  const content = heroContentFor(tenant.slug);
+  const cards = content.cards
+    ? buildCustomCards(content, categories)
+    : buildCards(categories);
+  const headline = parseHeadline(content.headline);
+  const features = content.features.map((feature, i) => ({
+    ...feature,
+    icon: feature.icon ? FEATURE_ICON_BY_NAME[feature.icon] : FEATURE_ICONS[i],
+  }));
 
   return (
     <section className="relative isolate flex min-h-[calc(100svh-5rem)] flex-col max-md:min-h-0 overflow-hidden bg-[#071329]">
@@ -76,11 +143,11 @@ export function Hero({
       <img
         aria-hidden="true"
         alt=""
-        src="/backgorund-hero-828.webp"
-        srcSet="/backgorund-hero-828.webp 828w, /backgorund-hero-1600.webp 1600w, /backgorund-hero.min.webp 2752w"
+        src={content.background.src}
+        srcSet={content.background.srcSet}
         sizes="100vw"
-        width={2752}
-        height={1536}
+        width={content.background.width}
+        height={content.background.height}
         fetchPriority="high"
         decoding="async"
         draggable={false}
@@ -109,38 +176,63 @@ export function Hero({
                 className="pointer-events-none absolute -inset-x-6 -inset-y-4 -z-10 bg-[radial-gradient(ellipse_at_center,rgba(7,19,41,0.7)_0%,rgba(7,19,41,0.35)_45%,transparent_75%)] md:hidden"
               />
               <h1 className="font-poppins text-5xl font-extrabold uppercase leading-[1.08] tracking-tight text-white max-md:text-center max-md:text-2xl max-md:leading-[1.1] sm:text-6xl max-md:sm:text-[28px] md:portrait:text-center lg:landscape:text-[44px] xl:landscape:text-6xl">
-                O <span className="text-[#F59E0B]">MUNDO</span> EM
-                <br />
-                CADA <span className="text-[#F59E0B]">MORDIDA</span>
+                {headline.map((line, i) => (
+                  <span key={i} className="block">
+                    {line.map((segment, j) =>
+                      segment.highlight ? (
+                        <span key={j} className="text-[#F59E0B]">
+                          {segment.text}
+                        </span>
+                      ) : (
+                        segment.text
+                      ),
+                    )}
+                  </span>
+                ))}
               </h1>
 
               <p className="mt-5 max-w-lg text-base leading-relaxed text-[#CBD5E1] md:portrait:mx-auto md:portrait:text-center max-md:mx-auto max-md:mt-1.5 max-md:max-w-xs max-md:text-center max-md:text-xs max-md:leading-snug max-md:text-slate-300">
-                <span className="md:hidden">Hambúrgueres artesanais inspirados em cada país. Escolha seu próximo destino.</span>
-                <span className="hidden md:inline">Hambúrgueres artesanais inspirados na gastronomia de cada país, preparados com ingredientes típicos. Escolha seu próximo destino.</span>
+                <span className="md:hidden">{content.subtitle.short}</span>
+                <span className="hidden md:inline">
+                  {content.subtitle.long}
+                </span>
               </p>
             </div>
 
             <div className="mt-7 max-md:order-3 max-md:mt-0 max-md:w-full md:portrait:order-3 md:portrait:mt-0 md:portrait:w-full md:portrait:max-w-md">
-              <DigitalBoardingPass cards={cards} storeOpen={store.isOpen} />
+              <DigitalBoardingPass
+                quickOrder={content.quickOrder ? quickCategories(categories) : undefined}
+                cards={cards}
+                storeOpen={store.isOpen}
+                route={content.route}
+              />
             </div>
           </div>
 
           {/* Carrossel de passaportes */}
           <div className="relative min-w-0 max-md:order-2 md:portrait:order-2 md:portrait:w-full lg:col-span-6">
-            <PlaneTrail
-              width={140}
-              className="pointer-events-none absolute -left-9 -top-6 hidden text-gold lg:landscape:block"
+            {content.planeTrails !== false ? (
+              <>
+                <PlaneTrail
+                  width={140}
+                  className="pointer-events-none absolute -left-9 -top-6 hidden text-gold lg:landscape:block"
+                />
+                <PlaneTrail
+                  width={100}
+                  className="pointer-events-none absolute -left-[155px] top-[500px] hidden text-gold/70 lg:landscape:block"
+                />
+                <PlaneTrail
+                  width={84}
+                  flip
+                  className="pointer-events-none absolute right-6 top-0 hidden text-gold/80 lg:landscape:block"
+                />
+              </>
+            ) : null}
+            <PassportCarousel
+              cards={cards}
+              title={content.carouselTitle}
+              subtitle={content.carouselSubtitle}
             />
-            <PlaneTrail
-              width={100}
-              className="pointer-events-none absolute -left-[155px] top-[500px] hidden text-gold/70 lg:landscape:block"
-            />
-            <PlaneTrail
-              width={84}
-              flip
-              className="pointer-events-none absolute right-6 top-0 hidden text-gold/80 lg:landscape:block"
-            />
-            <PassportCarousel cards={cards} />
           </div>
         </div>
       </HeroSyncProvider>
@@ -149,7 +241,7 @@ export function Hero({
       <div className="mx-auto w-full max-w-7xl px-4 pb-8 max-md:pb-3 md:px-8 lg:px-10 xl:px-8">
         {/* Mobile: faixa horizontal compacta */}
         <ul className="grid grid-cols-3 gap-2 border-t border-white/10 pt-3 text-center md:hidden">
-          {FEATURES.map(({ icon: Icon, title }) => (
+          {features.map(({ icon: Icon, title }) => (
             <li key={title} className="flex flex-col items-center gap-1">
               <Icon className="h-4 w-4 text-[#F59E0B]" strokeWidth={1.75} />
               <p className="text-[11px] font-medium text-slate-300">{title}</p>
@@ -157,13 +249,14 @@ export function Hero({
           ))}
         </ul>
         <ul className="mx-auto hidden w-auto flex-wrap items-center justify-center gap-5 gap-x-12 text-white md:flex">
-          {FEATURES.map(({ icon: Icon, title, subtitle }) => (
+          {features.map(({ icon: Icon, title, subtitle }) => (
             <li key={title} className="flex items-center gap-3">
-              <Icon className="h-9 w-9 shrink-0 text-[#F59E0B]" strokeWidth={1.5} />
+              <Icon
+                className="h-9 w-9 shrink-0 text-[#F59E0B]"
+                strokeWidth={1.5}
+              />
               <div className="leading-tight">
-                <p className="text-sm font-semibold">
-                  {title}
-                </p>
+                <p className="text-sm font-semibold">{title}</p>
                 <p className="text-xs text-slate-400">{subtitle}</p>
               </div>
             </li>

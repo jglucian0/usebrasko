@@ -32,6 +32,11 @@ describe("createTenantSchema", () => {
     expect(createTenantSchema.parse({ ...base, host: "https://Loja.Exemplo.com.br/" }).host).toBe("loja.exemplo.com.br");
     expect(createTenantSchema.safeParse({ ...base, host: "semponto" }).success).toBe(false);
   });
+  it("tipo de negócio: padrão hamburgueria, aceita os quatro nichos e recusa outro", () => {
+    expect(createTenantSchema.parse(base).niche).toBe("HAMBURGUERIA");
+    for (const niche of ["HAMBURGUERIA", "PIZZARIA", "RESTAURANTE", "CAFETERIA"]) expect(createTenantSchema.parse({ ...base, niche }).niche).toBe(niche);
+    expect(createTenantSchema.safeParse({ ...base, niche: "LANCHONETE" }).success).toBe(false);
+  });
   it("avião só no tema viagem", () => {
     expect(createTenantSchema.safeParse({ ...base, loyaltyIcon: "plane" }).success).toBe(false);
     expect(createTenantSchema.safeParse({ ...base, loyaltyProgramName: "Milhas", loyaltyUnitLabel: "milhas", loyaltyIcon: "plane" }).success).toBe(true);
@@ -48,6 +53,11 @@ describe("buildTenantCreationPlan", () => {
     expect(plan.owner).toMatchObject({ tenantId: "t1", role: "OWNER", email: "ze@exemplo.com", passwordHash: "hash" });
     expect(plan.domain).toMatchObject({ tenantId: "t1", host: "loja.exemplo.com.br", isPrimary: true });
   });
+  it("grava o tipo de negócio da loja", () => {
+    const pizza = buildTenantCreationPlan(createTenantSchema.parse({ ...base, niche: "PIZZARIA" }), { tenantId: "t3", passwordHash: "h" });
+    expect(pizza.tenant.niche).toBe("PIZZARIA");
+    expect(plan.tenant.niche).toBe("HAMBURGUERIA");
+  });
   it("guarda os módulos iniciais e o nome da assistente", () => {
     expect(plan.settings.modules).toEqual({ marketing: true, erpFinance: false });
     expect(plan.settings.dineInSettings.enabled).toBe(false);
@@ -60,7 +70,7 @@ describe("buildTenantCreationPlan", () => {
 });
 
 describe("updateTenantSchema", () => {
-  const edit = { tenantId: "11111111-1111-4111-8111-111111111111", name: "Loja", primaryColor: "#112233", loyaltyProgramName: "Milhas", loyaltyUnitLabel: "milhas", loyaltyMode: "BOTH", loyaltyIcon: "plane" };
+  const edit = { tenantId: "11111111-1111-4111-8111-111111111111", name: "Loja", primaryColor: "#112233", niche: "CAFETERIA", loyaltyProgramName: "Milhas", loyaltyUnitLabel: "milhas", loyaltyMode: "BOTH", loyaltyIcon: "plane" };
   it("senha em branco não troca a senha; senha curta é recusada", () => {
     expect(updateTenantSchema.parse({ ...edit, newOwnerPassword: "" }).newOwnerPassword).toBeUndefined();
     expect(updateTenantSchema.safeParse({ ...edit, newOwnerPassword: "123" }).success).toBe(false);

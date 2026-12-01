@@ -60,7 +60,7 @@ export function InfoTip({ children, label = "Explicação", className }: { child
         type="button"
         aria-label={label}
         aria-describedby={open ? id : undefined}
-        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-400 transition hover:text-amber-600 focus-visible:text-amber-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
+        className="inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-400 transition hover:text-brand focus-visible:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => !pinned && setOpen(false)}
         onFocus={() => setOpen(true)}

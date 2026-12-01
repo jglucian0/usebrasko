@@ -61,7 +61,7 @@ export function OnboardingChecklist({ progress }: { progress: OnboardingProgress
         </button>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-amber-200" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-        <div className="h-full rounded-full bg-amber-500" style={{ width: `${pct}%` }} />
+        <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
       </div>
       {minimized ? null : (
         <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
@@ -70,7 +70,7 @@ export function OnboardingChecklist({ progress }: { progress: OnboardingProgress
               <Link
                 href={step.href}
                 className={cn(
-                  "flex h-full items-start gap-2 rounded-xl border bg-white p-3 text-left transition hover:border-amber-400",
+                  "flex h-full items-start gap-2 rounded-xl border bg-white p-3 text-left transition hover:border-brand",
                   step.done ? "border-emerald-200" : "border-slate-200",
                 )}
               >

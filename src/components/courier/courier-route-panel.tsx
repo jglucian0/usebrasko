@@ -85,7 +85,7 @@ export function RoutePanel({ stops, origin }: { stops: CourierOrderView[]; origi
       )}
       <MapDropdown pins={pins} origin={origin} />
       {pins.length < stops.length ? (
-        <p className="rounded-lg bg-amber-400/10 p-2 text-xs font-semibold text-amber-100">
+        <p className="rounded-lg bg-[#FF7A45]/10 p-2 text-xs font-semibold text-orange-100">
           {stops.length - pins.length === 1 ? "1 parada não tem localização" : `${stops.length - pins.length} paradas não têm localização`} no mapa: o número dela aparece só na lista e o endereço vai no link do Google Maps.
         </p>
       ) : null}
@@ -94,7 +94,7 @@ export function RoutePanel({ stops, origin }: { stops: CourierOrderView[]; origi
           const leg = legs[i];
           return (
             <li key={o.id} className="flex items-center gap-2 rounded-xl bg-white/5 px-2.5 py-2">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-400 text-sm font-black text-[#071329]">{i + 1}</span>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sky-400 text-sm font-black text-[#0C0E11]">{i + 1}</span>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold">
                   #{o.orderNumber} {o.address?.neighborhood ?? o.address?.line}

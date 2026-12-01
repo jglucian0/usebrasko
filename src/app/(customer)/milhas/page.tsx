@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { redirect, notFound } from "next/navigation";
 
 import { getStorefrontData } from "@/actions/storefront";
 import { MilesView } from "@/components/storefront/miles-view";
@@ -16,9 +16,8 @@ export const dynamic = "force-dynamic";
 
 export default async function MilesPage() {
   const [storefront, session] = await Promise.all([getStorefrontData(), getAuthSession()]);
-  if (!storefront) {
-    return <main className="flex min-h-dvh items-center justify-center p-6 text-center text-muted">Loja não encontrada.</main>;
-  }
+  /* Endereço sem loja: 404 contextual (identidade Brasko), não uma frase solta. */
+  if (!storefront) notFound();
   // Sem login: a tela de entrada do Meu Passaporte (depois o cliente volta pelo menu).
   if (!session) redirect("/meus-pedidos");
 

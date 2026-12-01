@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { panelLogoFor } from "@/core/brand/panel-logo";
+
 import { getRequestBrand } from "./get-brand";
 
 export { PLATFORM_SITE_ICONS };
@@ -33,7 +35,9 @@ export async function getSiteIcons(isPanel: boolean): Promise<Icons> {
   const found = await getRequestBrand().catch(() => null);
   if (!found) return PLATFORM_SITE_ICONS;
   if (found.brand.flagship) return FLAGSHIP_SITE_ICONS;
-  if (found.logoUrl) return { icon: [{ url: found.logoUrl }], apple: [{ url: found.logoUrl }] };
+  // Favicon = logo do menu lateral do painel (com o do cardápio como reserva); o logo do cardápio em si não muda.
+  const icon = panelLogoFor(found.panelLogoUrl, found.logoUrl);
+  if (icon) return { icon: [{ url: icon }], apple: [{ url: icon }] };
   return PLATFORM_SITE_ICONS;
 }
 

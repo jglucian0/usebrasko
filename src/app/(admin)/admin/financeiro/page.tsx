@@ -165,7 +165,7 @@ export default async function AdminFinancePage({
                     aria-current={p === period ? "page" : undefined}
                     className={cn(
                       "rounded-lg px-3 py-1.5 text-sm font-semibold transition",
-                      p === period ? "bg-[#F59E0B] text-[#0B131E]" : "text-slate-600 hover:text-slate-900",
+                      p === period ? "bg-[#FF5A1F] text-white" : "text-slate-600 hover:text-slate-900",
                     )}
                   >
                     {FINANCE_PERIOD_LABELS[p]}
@@ -270,7 +270,7 @@ export default async function AdminFinancePage({
                   <li key={product.name} className="space-y-1.5 px-4 py-3">
                     <div className="flex items-baseline justify-between gap-3">
                       <p className="min-w-0 truncate text-sm font-semibold">
-                        <span className="mr-2 text-amber-600">{index + 1}º</span>
+                        <span className="mr-2 text-brand">{index + 1}º</span>
                         {product.name}
                       </p>
                       <p className="shrink-0 text-sm tabular-nums">
@@ -280,7 +280,7 @@ export default async function AdminFinancePage({
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-slate-100">
                       <div
-                        className="h-full rounded-full bg-amber-500"
+                        className="h-full rounded-full bg-brand"
                         style={{ width: `${(product.quantity / maxQty) * 100}%` }}
                       />
                     </div>

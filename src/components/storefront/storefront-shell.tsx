@@ -1,6 +1,6 @@
 "use client";
 
-import { ShoppingBag, Ticket, UserCheck, UtensilsCrossed, X } from "lucide-react";
+import { ClipboardList, ShoppingBag, Ticket, UserCheck, UtensilsCrossed, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -224,7 +224,13 @@ function BottomTabBar({ loyaltyName, loyaltyIcon, flagship }: { loyaltyName?: st
       >
         {indicator(onOrders)}
         <span className="relative">
-          {firstName ? <UserCheck size={20} strokeWidth={1.75} /> : <Ticket size={20} strokeWidth={1.75} />}
+          {firstName ? (
+            <UserCheck size={20} strokeWidth={1.75} />
+          ) : flagship ? (
+            <Ticket size={20} strokeWidth={1.75} />
+          ) : (
+            <ClipboardList size={20} strokeWidth={1.75} />
+          )}
           {hasActiveOrder ? (
             <span className="absolute -right-1 -top-0.5 flex h-2 w-2" aria-label="Pedido em andamento">
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
@@ -253,6 +259,7 @@ export function StorefrontShell({
   store,
   showCartBar = true,
   categories = [],
+  hideHeader = false,
   children,
 }: {
   tenant: PublicTenant;
@@ -260,6 +267,8 @@ export function StorefrontShell({
   showCartBar?: boolean;
   /** Cardápio, usado pelo carrinho para editar itens e sugerir bebidas/acompanhamentos. */
   categories?: CatalogCategory[];
+  /** Vitrine das lojas white-label: o cabeçalho próprio (capa com Entrar/Sacola) substitui a barra superior. */
+  hideHeader?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -268,7 +277,7 @@ export function StorefrontShell({
       <OverlayProvider>
       <div style={brandStyle(tenant.primaryColor)} className="min-h-dvh bg-[#071329]">
         <PaymentCartReset tenantId={tenant.id} />
-        <Header tenant={tenant} store={store} />
+        {hideHeader ? null : <Header tenant={tenant} store={store} />}
         <main>{children}</main>
         <Footer tenant={tenant} />
         {showCartBar ? <FloatingCartBar categories={categories} /> : null}

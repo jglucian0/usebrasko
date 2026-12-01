@@ -89,7 +89,7 @@ export function RatingCard({ report }: { report: RatingReport }) {
                 <div key={star} className="flex items-center gap-2 text-sm">
                   <span className="w-6 text-slate-600">{star}★</span>
                   <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
-                    <div className="h-full rounded-full bg-amber-400" style={{ width: `${(n / max) * 100}%` }} />
+                    <div className="h-full rounded-full bg-brand" style={{ width: `${(n / max) * 100}%` }} />
                   </div>
                   <span className="w-6 text-right text-slate-500">{n}</span>
                 </div>

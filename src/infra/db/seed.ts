@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 
 import { DELIVERY_ZONES } from "@/core/store/maringa-zones";
 
+import { assertNotProduction } from "./guard";
 import { db } from "./index";
 import { MENU } from "./seed-menu";
 import {
@@ -33,6 +34,7 @@ const openingHours: OpeningHours = {
 };
 
 async function main() {
+  assertNotProduction();
   const existing = await db
     .select({ id: tenants.id })
     .from(tenants)

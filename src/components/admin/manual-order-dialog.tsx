@@ -8,7 +8,7 @@ import type { CatalogCategoryWithStatus } from "@/infra/db/queries";
 import { cn, formatCents, normalizeSearch } from "@/lib/utils";
 
 const field =
-  "h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#071329] focus:outline-none focus:ring-2 focus:ring-brand/60";
+  "h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#121417] focus:outline-none focus:ring-2 focus:ring-brand/60";
 
 type Channel = "COUNTER" | "WHATSAPP";
 type DeliveryType = "DELIVERY" | "PICKUP";
@@ -36,7 +36,7 @@ function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cn(
             "min-w-0 flex-1 rounded-md px-2 py-1.5 sm:px-3 text-sm font-semibold transition",
-            value === o.value ? "bg-[#071329] text-white shadow-sm" : "text-slate-600 hover:text-slate-900",
+            value === o.value ? "bg-[#121417] text-white shadow-sm" : "text-slate-600 hover:text-slate-900",
           )}
         >
           {o.label}
@@ -200,7 +200,7 @@ export function ManualOrderDialog({
                         type="button"
                         aria-label={`Adicionar ${p.name}`}
                         onClick={() => change(p.id, 1)}
-                        className="grid h-8 w-8 place-items-center rounded-lg bg-[#071329] text-white hover:bg-slate-800"
+                        className="grid h-8 w-8 place-items-center rounded-lg bg-[#121417] text-white hover:bg-slate-800"
                       >
                         <Plus className="h-4 w-4" />
                       </button>
@@ -294,7 +294,7 @@ export function ManualOrderDialog({
                 type="button"
                 onClick={submit}
                 disabled={isPending}
-                className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-brand px-3 text-xs font-extrabold sm:px-5 sm:text-sm text-[#071329] hover:brightness-105 disabled:opacity-60"
+                className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-xl bg-brand px-3 text-xs font-extrabold sm:px-5 sm:text-sm text-brand-fg hover:brightness-105 disabled:opacity-60"
               >
                 {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Lançar na cozinha

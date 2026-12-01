@@ -61,6 +61,14 @@ const MIGRATIONS = [
   "admin-avatar",
   "whatsapp-channels",
   "loyalty-governance",
+  "admin-phone",
+  "panel-logo",
+  "storefront-hero",
+  "niche",
+  "store-theme",
+  "links-page",
+  "customer-portal",
+  "cash-register",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

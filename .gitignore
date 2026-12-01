@@ -12,6 +12,7 @@ CLAUDE.md
 CLOUDFLARE.md
 .claudeignore
 commit-pass.md
+.dev.vars.example
 
 # Build / cache
 build/

@@ -37,9 +37,9 @@ export function ModuleGuideCard({ guide, assistant }: { guide: ModuleGuide; assi
           <p className="text-xs text-slate-600">{guide.intro}</p>
           <ol className="mt-2 grid gap-1.5 sm:grid-cols-3">
             {guide.steps.map((step, i) => (
-              <li key={step.href}>
-                <Link href={step.href} className="flex h-full items-start gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-semibold hover:border-amber-400">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500 text-[11px] font-bold text-white">{i + 1}</span>
+              <li key={step.title}>
+                <Link href={step.href} className="flex h-full items-start gap-2 rounded-xl border border-slate-200 bg-white p-2.5 text-xs font-semibold hover:border-brand">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand text-[11px] font-bold text-white">{i + 1}</span>
                   <span className="min-w-0 flex-1">{step.title}</span>
                   <ArrowRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                 </Link>

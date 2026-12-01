@@ -7,6 +7,8 @@ import { addressSearchQuery } from "@/core/schemas/auth";
 import { enforceRateLimit } from "@/infra/security/rate-limit";
 import { parseQuery } from "@/infra/security/validate";
 
+import { getRequestDeliveryArea } from "@/infra/tenant/request-delivery-area";
+
 import { photonSearch, UA } from "../_lib";
 
 export const dynamic = "force-dynamic";
@@ -106,7 +108,8 @@ export async function GET(request: NextRequest) {
 
     /* O número digitado sai da consulta (ruas casam melhor sem ele) e volta anexado às sugestões. */
     const { text, number: extractedNumber } = extractAddressNumber(q);
-    const found = await photonSearch(`${text} Maringá PR`, 6);
+    const area = await getRequestDeliveryArea();
+    const found = await photonSearch(`${text} ${area.cityName} ${area.uf}`.trim(), 6, area);
 
     const results = extractedNumber
       ? found.map((s) =>

@@ -160,7 +160,7 @@ export function PaymentConnectionForm({ state, defaultEmail = "" }: { state: Pay
               <FormField label="E-mail para avisos do Asaas" className="flex-1">
                 <Input className={inputCls} type="email" value={alertEmail} onChange={(e) => setAlertEmail(e.target.value)} />
               </FormField>
-              <Button type="button" onClick={retry} disabled={isPending || !alertEmail} className="h-11 bg-amber-500 font-bold text-slate-900 hover:bg-amber-400">
+              <Button type="button" onClick={retry} disabled={isPending || !alertEmail} className="h-11 bg-brand font-bold text-brand-fg hover:bg-brand">
                 {isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null} Tentar de novo
               </Button>
             </div>
@@ -181,7 +181,7 @@ export function PaymentConnectionForm({ state, defaultEmail = "" }: { state: Pay
             <CopyField label="Endereço (URL)" value={manual.url} />
             <CopyField label="Token de autenticação" value={manual.token} />
             <p className="text-xs font-semibold text-amber-900">Copie o token agora: ele não será mostrado de novo. Se perder, é só clicar em &quot;Tentar de novo&quot; para gerar outro.</p>
-            <Button type="button" onClick={confirmManual} disabled={isPending} className="h-11 bg-amber-500 font-bold text-slate-900 hover:bg-amber-400">
+            <Button type="button" onClick={confirmManual} disabled={isPending} className="h-11 bg-brand font-bold text-brand-fg hover:bg-brand">
               Já cadastrei
             </Button>
           </div>
@@ -198,8 +198,8 @@ export function PaymentConnectionForm({ state, defaultEmail = "" }: { state: Pay
             <fieldset className="grid gap-2 sm:grid-cols-2">
               <legend className="mb-1 text-sm font-medium text-slate-700">Essa chave é de qual conta?</legend>
               {(["PRODUCTION", "SANDBOX"] as const).map((env) => (
-                <label key={env} className={cn("flex cursor-pointer items-center gap-2 rounded-xl border-2 p-3 text-sm font-semibold", environment === env ? "border-amber-500 bg-amber-50" : "border-slate-200")}>
-                  <input type="radio" name="asaas-env" checked={environment === env} onChange={() => setEnvironment(env)} className="accent-amber-500" />
+                <label key={env} className={cn("flex cursor-pointer items-center gap-2 rounded-xl border-2 p-3 text-sm font-semibold", environment === env ? "border-brand bg-amber-50" : "border-slate-200")}>
+                  <input type="radio" name="asaas-env" checked={environment === env} onChange={() => setEnvironment(env)} className="accent-brand" />
                   {ASAAS_ENVIRONMENT_LABEL[env]}
                 </label>
               ))}
@@ -219,7 +219,7 @@ export function PaymentConnectionForm({ state, defaultEmail = "" }: { state: Pay
             ) : null}
 
             <div className="flex flex-wrap gap-2">
-              <Button type="button" onClick={connect} disabled={isPending || apiKey.trim().length < 30 || !alertEmail} className="h-11 bg-amber-500 px-6 font-bold text-slate-900 hover:bg-amber-400">
+              <Button type="button" onClick={connect} disabled={isPending || apiKey.trim().length < 30 || !alertEmail} className="h-11 bg-brand px-6 font-bold text-brand-fg hover:bg-brand">
                 {isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
                 Conectar e ativar
               </Button>

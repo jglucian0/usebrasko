@@ -54,7 +54,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           tabs={
             <nav aria-label="Seções do estoque" className="flex w-fit max-w-full overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 [scrollbar-width:none]">
               {TABS.map((t) => (
-                <Link key={t.id} href={`/admin/estoque?aba=${t.id}`} aria-current={t.id === tab ? "page" : undefined} className={cn("shrink-0 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition", t.id === tab ? "bg-[#F59E0B] text-[#0B131E]" : "text-slate-600 hover:text-slate-900")}>
+                <Link key={t.id} href={`/admin/estoque?aba=${t.id}`} aria-current={t.id === tab ? "page" : undefined} className={cn("shrink-0 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition", t.id === tab ? "bg-[#FF5A1F] text-white" : "text-slate-600 hover:text-slate-900")}>
                   {t.label}
                 </Link>
               ))}

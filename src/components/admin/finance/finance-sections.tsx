@@ -57,7 +57,7 @@ export function FinanceNav({ active, month, regime, modules }: { active: Finance
           aria-current={tab.id === active ? "page" : undefined}
           className={cn(
             "shrink-0 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition",
-            tab.id === active ? "bg-[#F59E0B] text-[#0B131E]" : "text-slate-600 hover:text-slate-900",
+            tab.id === active ? "bg-[#FF5A1F] text-white" : "text-slate-600 hover:text-slate-900",
           )}
         >
           {tab.label}

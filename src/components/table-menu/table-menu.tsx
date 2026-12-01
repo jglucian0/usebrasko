@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, CheckCircle2, ChevronDown, ChevronUp, Minus, Plus, Receipt, ShoppingBag, Trash2 } from "lucide-react";
+import { BellRing, CheckCircle2, X, ChevronDown, ChevronUp, Minus, Plus, Receipt, ShoppingBag, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { requestWaiterFromQr, submitQrOrder } from "@/actions/table-qr";
@@ -38,6 +38,8 @@ function TableMenuInner({ tenant, store, categories, token, tableLabel, hasOpenS
   const [open, setOpen] = useState(hasOpenSession);
   const [requested, setRequested] = useState<"CALL" | "BILL" | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
+  /** Painel "Chamar garçom / Pedir a conta", aberto tocando no nome da mesa (sem precisar pedir algo antes). */
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const empty = !hydrated || count === 0;
   const blocked = !open && !canOpenTable;
@@ -94,7 +96,7 @@ function TableMenuInner({ tenant, store, categories, token, tableLabel, hasOpenS
           Pedido #{sent} da mesa {tableLabel} já está na cozinha. O garçom traz até você. A conta fica aberta e você paga no fim.
         </p>
         <div className="mt-2 flex w-full max-w-xs flex-col gap-2">
-          <button type="button" onClick={() => setSent(null)} className="h-12 rounded-2xl bg-amber-500 font-bold text-slate-900">
+          <button type="button" onClick={() => setSent(null)} className="h-12 rounded-2xl bg-brand font-bold text-brand-fg">
             Pedir mais alguma coisa
           </button>
           {callEnabled ? <RequestButtons requested={requested} error={requestError} onRequest={request} /> : null}
@@ -107,8 +109,46 @@ function TableMenuInner({ tenant, store, categories, token, tableLabel, hasOpenS
     <div style={brandStyle(tenant.primaryColor)} className="min-h-dvh bg-[#071329]">
       <header className="flex h-16 items-center justify-between border-b border-white/10 bg-[#071329] px-4">
         <StoreLogo store={{ name: tenant.name, logoUrl: tenant.logoUrl, flagship: tenant.brand.flagship }} />
-        <span className="rounded-xl bg-amber-500 px-3 py-1.5 text-sm font-extrabold text-slate-900">Mesa {tableLabel}</span>
+        {callEnabled ? (
+          <button
+            type="button"
+            onClick={() => setHelpOpen(true)}
+            aria-haspopup="dialog"
+            aria-label={`Mesa ${tableLabel}: chamar garçom ou pedir a conta`}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-sm font-extrabold text-brand-fg transition active:scale-95"
+          >
+            <BellRing className="h-4 w-4" /> Mesa {tableLabel}
+          </button>
+        ) : (
+          <span className="rounded-xl bg-brand px-3 py-1.5 text-sm font-extrabold text-brand-fg">Mesa {tableLabel}</span>
+        )}
       </header>
+
+      {helpOpen ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60" onClick={() => setHelpOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Mesa ${tableLabel}`}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-3 rounded-t-3xl bg-[#121417] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-white"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold">Mesa {tableLabel}</h2>
+              <button type="button" aria-label="Fechar" onClick={() => setHelpOpen(false)} className="rounded-full p-1.5 text-white/70 hover:bg-white/10">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            {open ? (
+              <RequestButtons requested={requested} error={requestError} onRequest={request} dark />
+            ) : (
+              <p className="rounded-xl bg-white/10 p-3 text-sm text-white/80">
+                A conta desta mesa ainda não foi aberta. Faça o primeiro pedido ou chame um atendente pessoalmente.
+              </p>
+            )}
+          </div>
+        </div>
+      ) : null}
 
       <main className="pb-44">
         {blocked ? (

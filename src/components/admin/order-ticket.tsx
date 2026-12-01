@@ -275,7 +275,7 @@ export function OrderTicketDialog({
                 key={w}
                 type="button"
                 onClick={() => chooseWidth(w)}
-                className={w === width ? "bg-brand px-3 py-1.5 text-black" : "px-3 py-1.5 text-muted hover:bg-surface-2"}
+                className={w === width ? "bg-brand px-3 py-1.5 text-brand-fg" : "px-3 py-1.5 text-muted hover:bg-surface-2"}
               >
                 {w}mm
               </button>

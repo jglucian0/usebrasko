@@ -14,7 +14,7 @@ import type { ParsedNfe } from "@/core/fiscal/nfe-xml-parser";
 import { BASE_UNIT_LABELS, convertPurchaseQty, formatBaseQty, suggestFactor, type BaseUnit } from "@/core/inventory/units";
 import { cn, formatCents } from "@/lib/utils";
 
-const selectCls = "h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500";
+const selectCls = "h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand";
 const inputCls = "h-10 border-slate-300 bg-white text-slate-900";
 
 type IngredientOpt = { id: string; name: string; baseUnit: BaseUnit };
@@ -142,8 +142,8 @@ export function NfeImporter({ ingredients }: { ingredients: IngredientOpt[] }) {
 
   return (
     <div className="space-y-5">
-      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-white p-8 text-center hover:border-amber-400">
-        <FileUp className="h-8 w-8 text-amber-600" />
+      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-white p-8 text-center hover:border-brand">
+        <FileUp className="h-8 w-8 text-brand" />
         <span className="font-semibold">{pending && !nfe ? "Lendo a nota…" : "Escolha o XML da NF-e de compra"}</span>
         <span className="text-xs text-slate-500">É o arquivo .xml que o fornecedor envia (não o PDF/DANFE). Nada é gravado antes de você confirmar.</span>
         <input type="file" accept=".xml,text/xml,application/xml" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} />
@@ -202,7 +202,7 @@ export function NfeImporter({ ingredients }: { ingredients: IngredientOpt[] }) {
                           ))}
                         </select>
                         <label className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
-                          <input type="checkbox" checked={row?.ignore ?? false} onChange={(e) => update(item.lineNumber, { ignore: e.target.checked })} className="accent-amber-500" />
+                          <input type="checkbox" checked={row?.ignore ?? false} onChange={(e) => update(item.lineNumber, { ignore: e.target.checked })} className="accent-brand" />
                           Não é estoque (frete, serviço…)
                         </label>
                       </td>
@@ -220,7 +220,7 @@ export function NfeImporter({ ingredients }: { ingredients: IngredientOpt[] }) {
                             {preview?.alloc.get(item.lineNumber) !== undefined ? <span className="block font-normal text-slate-500">custo {formatCents(preview.alloc.get(item.lineNumber) ?? 0)}</span> : null}
                           </span>
                         ) : (
-                          <span className="font-medium text-amber-700">{status.message}</span>
+                          <span className="font-medium text-brand">{status.message}</span>
                         )}
                       </td>
                     </tr>
@@ -233,7 +233,7 @@ export function NfeImporter({ ingredients }: { ingredients: IngredientOpt[] }) {
           <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
             <h3 className="font-extrabold">Pagamento da compra</h3>
             <label className="flex items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="h-4 w-4 accent-amber-500" />
+              <input type="checkbox" checked={paid} onChange={(e) => setPaid(e.target.checked)} className="h-4 w-4 accent-brand" />
               Já foi pago
             </label>
             {paid ? (
@@ -253,7 +253,7 @@ export function NfeImporter({ ingredients }: { ingredients: IngredientOpt[] }) {
             <Button type="button" onClick={confirm} disabled={pending || !allReady || alreadyImported}>
               {pending ? "Importando…" : `Confirmar importação (${formatCents(nfe.totalCents)})`}
             </Button>
-            {!allReady && !alreadyImported ? <p className="text-xs text-amber-700">Vincule todos os itens (ou marque como &quot;não é estoque&quot;) para confirmar.</p> : null}
+            {!allReady && !alreadyImported ? <p className="text-xs text-brand">Vincule todos os itens (ou marque como &quot;não é estoque&quot;) para confirmar.</p> : null}
           </section>
         </>
       ) : null}

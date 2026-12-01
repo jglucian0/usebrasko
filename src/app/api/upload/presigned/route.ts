@@ -35,6 +35,8 @@ export async function POST(request: NextRequest) {
       contentType: parsed.data.contentType,
       sizeBytes: parsed.data.sizeBytes,
       folder: parsed.data.folder,
+      /* O dono da foto de perfil é SEMPRE o usuário da sessão: o corpo da requisição não escolhe. */
+      userId: session.userId,
     });
     return NextResponse.json(upload, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

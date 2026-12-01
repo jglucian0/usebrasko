@@ -100,10 +100,10 @@ export function CourierScan({ busy, error, onSubmit, onClose }: { busy: boolean;
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col gap-4 overflow-y-auto bg-[#071329]/95 p-4 pt-[calc(env(safe-area-inset-top)+1rem)]">
+    <div className="fixed inset-0 z-50 flex flex-col gap-4 overflow-y-auto bg-[#0C0E11]/95 p-4 pt-[calc(env(safe-area-inset-top)+1rem)]">
       <div className="mx-auto flex w-full max-w-md items-center justify-between">
         <p className="flex items-center gap-2 text-lg font-extrabold">
-          <ScanLine className="h-5 w-5 text-amber-300" /> Bipar comanda
+          <ScanLine className="h-5 w-5 text-orange-300" /> Bipar comanda
         </p>
         <button type="button" onClick={onClose} aria-label="Fechar" className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10">
           <X className="h-5 w-5" />
@@ -112,9 +112,9 @@ export function CourierScan({ busy, error, onSubmit, onClose }: { busy: boolean;
 
       <div className="mx-auto w-full max-w-md space-y-4">
         {typeof camera === "object" ? (
-          <p className="rounded-xl border border-amber-400/50 bg-amber-400/10 p-3 text-sm font-semibold text-amber-100">{camera.error} Você pode digitar o código abaixo.</p>
+          <p className="rounded-xl border border-[#FF7A45]/50 bg-[#FF7A45]/10 p-3 text-sm font-semibold text-orange-100">{camera.error} Você pode digitar o código abaixo.</p>
         ) : (
-          <div className="relative aspect-square overflow-hidden rounded-2xl border-2 border-amber-400/70 bg-black">
+          <div className="relative aspect-square overflow-hidden rounded-2xl border-2 border-[#FF7A45]/70 bg-black">
             <video ref={videoRef} muted playsInline autoPlay className="h-full w-full object-cover" />
             {camera === "loading" ? <p className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-white/70">Abrindo a câmera… se aparecer o pedido de permissão, toque em Permitir.</p> : null}
           </div>
@@ -139,7 +139,7 @@ export function CourierScan({ busy, error, onSubmit, onClose }: { busy: boolean;
             placeholder="Ex.: 123"
             className="h-14 w-full rounded-xl border border-white/20 bg-white/10 px-4 text-center text-2xl font-black tracking-widest text-white placeholder:text-white/30"
           />
-          <button type="submit" disabled={busy || !code.trim()} className={cn("flex h-14 w-full items-center justify-center rounded-xl bg-[#F59E0B] text-base font-bold text-[#0A2540] disabled:opacity-50")}>
+          <button type="submit" disabled={busy || !code.trim()} className={cn("flex h-14 w-full items-center justify-center rounded-xl bg-[#FF5A1F] text-base font-bold text-white disabled:opacity-50")}>
             Assumir entrega
           </button>
         </form>

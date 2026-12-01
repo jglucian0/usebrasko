@@ -4,8 +4,9 @@
 
 :root {
   --brand-rgb: 245 166 35;
+  --brand-fg: 0 0 0; /* texto sobre a cor da marca */
   /* Tokens da vitrine (azul royal). O painel /admin sobrescreve nos escopos abaixo. */
-  --c-background: 3 37 122;
+  --c-background: 23 17 7;
   --c-surface: 4 32 104;
   --c-surface-2: 10 50 148;
   --c-border: 27 68 168;
@@ -22,6 +23,8 @@
   --c-border: 226 232 240; /* slate-200 */
   --c-foreground: 15 23 42; /* slate-900 */
   --c-muted: 100 116 139; /* slate-500 */
+  --brand-rgb: 255 90 31;
+  --brand-fg: 255 255 255;
   color-scheme: light;
 }
 
@@ -106,8 +109,6 @@ body {
       4px 6px;
   }
 }
-
-
 
 /* Impressão da comanda térmica: só o ticket aparece (sem menus nem fundos escuros). */
 @media print {

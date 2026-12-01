@@ -4,10 +4,8 @@ import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { toWebp } from "@/lib/image-to-webp";
-
-const MAX_BYTES = 5 * 1024 * 1024;
-const ACCEPTED = ["image/jpeg", "image/png", "image/webp", "image/avif"];
+import { SafeImage } from "@/components/ui/safe-image";
+import { ACCEPTED_IMAGE_TYPES, uploadImage } from "@/lib/upload-image";
 
 /** Upload direto ao Cloudflare R2 via Presigned URL (o bucket precisa de CORS liberando PUT). */
 export function ImageUpload({
@@ -26,38 +24,12 @@ export function ImageUpload({
   async function handleFile(original: File) {
     setError(null);
 
-    if (!ACCEPTED.includes(original.type)) {
-      setError("Use uma imagem JPG, PNG, WEBP ou AVIF.");
-      return;
-    }
-    if (original.size > MAX_BYTES) {
-      setError("A imagem deve ter no máximo 5MB.");
-      return;
-    }
-
     setUploading(true);
     try {
-      /* Converte para WebP no navegador (menor e mais rápido); se não der, sobe o original. */
-      const file = await toWebp(original);
-      const presign = await fetch("/api/upload/presigned", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ contentType: file.type, sizeBytes: file.size, folder }),
-      });
-      if (!presign.ok) throw new Error("presign");
-
-      const { uploadUrl, publicUrl } = (await presign.json()) as { uploadUrl: string; publicUrl: string };
-
-      const upload = await fetch(uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": file.type },
-        body: file,
-      });
-      if (!upload.ok) throw new Error("upload");
-
-      onChange(publicUrl);
-    } catch {
-      setError("Falha no upload da imagem. Verifique a configuração do R2 e tente novamente.");
+      /* Mesmo caminho do painel: reduz e converte para WebP, envia e CONFERE que a imagem abre antes de aceitar. */
+      onChange(await uploadImage(original, folder));
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Não foi possível enviar a imagem. Tente de novo.");
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -69,8 +41,7 @@ export function ImageUpload({
       <div className="flex items-center gap-3">
         <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-surface-2">
           {value ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={value} alt="Pré-visualização" className="h-full w-full object-cover" />
+            <SafeImage src={value} alt="Pré-visualização" className="h-full w-full object-cover" fallback={<ImagePlus className="h-6 w-6 text-muted" />} />
           ) : (
             <ImagePlus className="h-6 w-6 text-muted" />
           )}
@@ -89,7 +60,7 @@ export function ImageUpload({
         <input
           ref={inputRef}
           type="file"
-          accept={ACCEPTED.join(",")}
+          accept={ACCEPTED_IMAGE_TYPES.join(",")}
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];

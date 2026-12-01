@@ -6,7 +6,8 @@ import { after } from "next/server";
 import { z } from "zod";
 
 import { calculateCart, type CartCoupon } from "@/core/cart/calculate-cart";
-import { calculateDeliveryQuote, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
+import { deliveryAreaFor, type DeliveryArea } from "@/core/delivery/area";
+import { calculateDeliveryQuote, fallbackZoneFor, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
 import { effectiveMinOrderCents } from "@/core/store/min-order";
 import { onlyDigits } from "@/core/validation/document";
 import { OTHER_ZONE_NAME } from "@/core/store/maringa-zones";
@@ -48,7 +49,8 @@ import { loadStoreSettings } from "@/infra/db/store-settings";
 import { recordTimelineEvent } from "@/infra/db/timeline";
 import { getTenantRef } from "@/infra/tenant/resolve";
 import { buildStoreBrand, type StoreBrand } from "@/core/brand/store-brand";
-import { getCachedDeliveryZones, getCachedMenu, getCachedStoreConfig } from "@/lib/cache/store-cache";
+import { cashbackDiscountCents } from "@/core/miles/ledger";
+import { getCachedDeliveryZones, getCachedMenu, getCachedStoreConfig, getModulesOrAll } from "@/lib/cache/store-cache";
 
 import { failure, fromZod, success, type ActionFailure, type ActionResult } from "./result";
 import { isPickupOnly } from "@/infra/onboarding/status";
@@ -66,6 +68,14 @@ export type PublicTenant = {
   slug: string;
   phoneWhatsapp: string | null;
   logoUrl: string | null;
+  /** Vitrine: Instagram e tema/textos do hero (nulo = padrão). */
+  instagramHandle?: string | null;
+  heroTheme?: string | null;
+  heroBadgeText?: string | null;
+  heroTitle?: string | null;
+  heroSubtitle?: string | null;
+  /** Endereço de exibição (modal "Ver info"). */
+  address?: string | null;
   primaryColor: string;
   minOrderCents: number;
   openingHours: OpeningHours;
@@ -73,6 +83,16 @@ export type PublicTenant = {
   /** Programa de fidelidade definido pela plataforma (nome e ícone das abas do site). */
   loyaltyProgramName?: string;
   loyaltyIcon?: string;
+  loyaltyUnitLabel?: string;
+  loyaltyMode?: string;
+  niche?: string;
+  /** Tema da área do cliente e coleção de carimbos (governados no /super-admin). */
+  customerPortalTheme?: string;
+  enableStampsCollection?: boolean;
+  /** Módulo de marketing/fidelidade ligado na loja (decide se a área do cliente mostra o card de fidelidade). */
+  moduleMarketing?: boolean;
+  /** Área de entrega da loja (cidade, ponto de partida, raio e faixas): o navegador calcula a prévia do frete com ela. */
+  deliveryArea: DeliveryArea;
 };
 
 export type StorefrontData = {
@@ -121,6 +141,8 @@ export type CustomerOrdersData = {
     milesPerReal: number;
     /** Menor meta de troca ainda não alcançada (recompensa ou cashback); null = já pode trocar tudo. */
     nextTarget: number | null;
+    /** Saldo convertido em desconto (centavos), para lojas com mecânica de cashback. */
+    cashbackCents: number;
   } | null;
 };
 
@@ -132,10 +154,11 @@ export async function getStorefrontData(): Promise<StorefrontData | null> {
   const ref = await getTenantRef();
   if (!ref) return null;
 
-  const [categories, config, zones] = await Promise.all([
+  const [categories, config, zones, modules] = await Promise.all([
     getCachedMenu(ref.id),
     getCachedStoreConfig(ref.id),
     getCachedDeliveryZones(ref.id),
+    getModulesOrAll(ref.id),
   ]);
   if (!config) return null;
 
@@ -148,14 +171,18 @@ export async function getStorefrontData(): Promise<StorefrontData | null> {
   return {
     tenant: {
       ...config.tenant,
+      moduleMarketing: modules.marketing,
+      address: config.settings.address ?? null,
       brand: buildStoreBrand({
         name: config.tenant.name,
         slug: config.tenant.slug,
         address: config.settings.address ?? null,
+        instagramHandle: config.tenant.instagramHandle,
         flagship: config.tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"),
       }),
       openingHours: config.settings.openingHours,
       estimatedDeliveryMinutes: config.settings.estimatedDeliveryMinutes,
+      deliveryArea: deliveryAreaFor(config.tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"), config.settings.deliveryRules),
     },
     categories,
     zones,
@@ -258,11 +285,12 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
   if (data.deliveryType === "DELIVERY") {
     /* Loja que escolheu "apenas retirada" na ativação nunca aceita entrega (o servidor decide, não o navegador). */
     if (await isPickupOnly(tenant.id)) return failure("Esta loja atende apenas retirada no balcão.");
-    const quote = calculateDeliveryQuote(data.lat ?? NaN, data.lon ?? NaN, data.city ?? "");
+    const area = deliveryAreaFor(tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"), settings.deliveryRules);
+    const quote = calculateDeliveryQuote(data.lat ?? NaN, data.lon ?? NaN, data.city ?? "", area);
     if (!quote.deliverable) return failure(quote.message);
 
     const zones = await loadDeliveryZones(tenant.id, { includeInactive: true });
-    const base = resolveDeliveryZone(zones, data.neighborhood, OTHER_ZONE_NAME);
+    const base = resolveDeliveryZone(zones, data.neighborhood, OTHER_ZONE_NAME) ?? fallbackZoneFor(area, data.neighborhood, settings.estimatedDeliveryMinutes);
     if (!base) return failure("Não foi possível atender este endereço no momento.");
     zone = withQuotedFee(base, quote.feeCents);
   }
@@ -330,7 +358,7 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
       number: data.number ?? "",
       complement: data.complement ?? null,
       reference: data.reference ?? null,
-      deliveryZoneId: zone.id,
+      deliveryZoneId: zone.id || null,
       latitude: data.lat ?? null,
       longitude: data.lon ?? null,
       city: data.city ?? null,
@@ -349,7 +377,7 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
 
     const alreadySaved = existingAddresses.some(
       (a) =>
-        a.zoneId === zone!.id &&
+        (a.zoneId ?? "") === zone!.id &&
         a.street.toLowerCase() === addressSnapshot!.street.toLowerCase() &&
         a.number.toLowerCase() === addressSnapshot!.number.toLowerCase(),
     );
@@ -358,7 +386,7 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
       await db.insert(customerAddresses).values({
         tenantId: tenant.id,
         customerId: customer.id,
-        deliveryZoneId: zone.id,
+        deliveryZoneId: zone.id || null,
         street: addressSnapshot.street,
         number: addressSnapshot.number,
         complement: addressSnapshot.complement,
@@ -662,6 +690,7 @@ export async function getCustomerOrders(): Promise<CustomerOrdersData | null> {
       available: account.balance.available,
       milesPerReal: account.config.milesPerReal,
       nextTarget: targets.length > 0 ? Math.min(...targets) : null,
+      cashbackCents: cashbackDiscountCents(account.balance.available, account.config.cashbackMilesPerReal),
     };
   } catch {
     miles = null;

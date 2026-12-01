@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { TAX_REGIMES, TAX_REGIME_LABELS, effectiveRateFromRbt12, isValidCsosn, type TaxRegime, type TaxSettings } from "@/core/tax/das";
 import { formatCents } from "@/lib/utils";
 
-const selectCls = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500";
+const selectCls = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand";
 const inputCls = "border-slate-300 bg-white text-slate-900";
 const cardCls = "space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm";
 

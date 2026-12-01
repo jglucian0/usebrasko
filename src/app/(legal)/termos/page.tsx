@@ -26,7 +26,7 @@ const buildSections = (C: LegalContact): LegalSection[] => [
         Estes termos regulam o uso do site do <strong>{C.company}</strong> ({C.cnpj ? `CNPJ ${C.cnpj}` : null}
         {C.cnpj && C.city ? ", " : null}
         {C.city}). Por ele você
-        consulta o cardápio, faz pedidos para entrega ou retirada e acompanha o andamento em “Meu Passaporte”.
+        consulta o cardápio, faz pedidos para entrega ou retirada e acompanha o andamento em “{C.accountArea}”.
       </p>
     ),
   },
@@ -144,7 +144,7 @@ export default async function TermsPage() {
       eyebrow="Condições de uso"
       title="Termos de Uso"
       highlight="Uso"
-      intro="As regras simples para você aproveitar o cardápio, fazer pedidos e acompanhar tudo pelo Meu Passaporte."
+      intro={`As regras simples para você aproveitar o cardápio, fazer pedidos e acompanhar tudo pelo ${contact.accountArea}.`}
       summary={
         <p>
           Use um número de WhatsApp <strong>seu</strong>, confira o endereço antes de finalizar e lembre que os

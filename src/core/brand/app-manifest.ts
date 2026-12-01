@@ -46,8 +46,8 @@ export function buildAppManifest(kind: AppKind, brand: StoreBrand, logoUrl: stri
     scope: dir,
     display: "standalone",
     orientation: "portrait",
-    background_color: "#071329",
-    theme_color: "#071329",
+    background_color: "#0C0E11",
+    theme_color: "#0C0E11",
     icons,
   };
 }

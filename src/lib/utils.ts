@@ -15,8 +15,17 @@ export function hexToRgbChannels(hex: string): string {
   return `${parseInt(match[1], 16)} ${parseInt(match[2], 16)} ${parseInt(match[3], 16)}`;
 }
 
+/** Texto legível sobre a cor da marca: preto em cor clara, branco em cor escura. */
+export function brandForegroundChannels(hex: string): string {
+  const [r, g, b] = hexToRgbChannels(hex).split(" ").map(Number);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? "0 0 0" : "255 255 255";
+}
+
 export function brandStyle(hex: string): CSSProperties {
-  return { ["--brand-rgb" as string]: hexToRgbChannels(hex) } as CSSProperties;
+  return {
+    ["--brand-rgb" as string]: hexToRgbChannels(hex),
+    ["--brand-fg" as string]: brandForegroundChannels(hex),
+  } as CSSProperties;
 }
 
 export function formatPhone(value: string): string {

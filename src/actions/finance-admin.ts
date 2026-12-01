@@ -14,6 +14,7 @@ import {
   inventorySchema,
   manualEntrySchema,
   openShiftSchema,
+  supplySchema,
   reopenMonthSchema,
   updateEntrySchema,
   withdrawalSchema,
@@ -22,11 +23,11 @@ import {
 import { getActiveAdminSession } from "@/infra/auth/active-session";
 import type { AdminSession } from "@/infra/auth/session";
 import { db } from "@/infra/db";
-import { cashDrawerShifts, chartOfAccounts, financeSettings, financialEntries } from "@/infra/db/schema";
-import { loadDrawer, type DrawerView } from "@/infra/finance/drawer";
+import { cashDrawerShifts, cashDrawerSupplies, chartOfAccounts, financeSettings, financialEntries } from "@/infra/db/schema";
+import { findOpenShiftDate, loadDrawer, loadShiftHistory, type DrawerView, type ShiftHistoryRow } from "@/infra/finance/drawer";
 import { saveClosingStock } from "@/infra/finance/dre-service";
 import { assertPeriodsOpen, closeMonth, reopenMonth } from "@/infra/finance/closing";
-import { invalidateDreCache, monthsAffected } from "@/infra/finance/ledger";
+import { invalidateDreCache, loadAccounts, monthsAffected } from "@/infra/finance/ledger";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
 
@@ -253,7 +254,13 @@ export async function openShift(input: unknown): Promise<ActionResult<{ saved: t
     if (shift?.closedAt) return failure("O caixa deste dia já foi fechado.");
     await db
       .insert(cashDrawerShifts)
-      .values({ tenantId: session.tenantId, shiftDate: parsed.data.date, openingCents: parsed.data.openingCents })
+      .values({
+        tenantId: session.tenantId,
+        shiftDate: parsed.data.date,
+        openingCents: parsed.data.openingCents,
+        notes: parsed.data.notes ?? null,
+        openedByName: session.name,
+      })
       .onConflictDoUpdate({
         target: [cashDrawerShifts.tenantId, cashDrawerShifts.shiftDate],
         set: { openingCents: parsed.data.openingCents },
@@ -268,11 +275,62 @@ export async function closeShift(input: unknown): Promise<ActionResult<{ saved: 
     if (!parsed.success) return fromZod(parsed.error);
     const rows = await db
       .update(cashDrawerShifts)
-      .set({ countedCents: parsed.data.countedCents, notes: parsed.data.notes, closedAt: new Date() })
+      .set({ countedCents: parsed.data.countedCents, notes: parsed.data.notes, closedAt: new Date(), closedByName: session.name })
       .where(and(eq(cashDrawerShifts.tenantId, session.tenantId), eq(cashDrawerShifts.shiftDate, parsed.data.date)))
       .returning({ id: cashDrawerShifts.id });
     if (rows.length === 0) return failure("Abra o caixa do dia antes de fechar.");
     return success({ saved: true as const });
+  });
+}
+
+export type CashRegisterView = {
+  drawer: DrawerView;
+  /** Há turno aberto agora (o do dia ou um que atravessou a meia-noite). */
+  isOpen: boolean;
+  operatorName: string;
+  expenseAccounts: { id: string; code: string; name: string }[];
+  defaultAccountId: string | null;
+  history: ShiftHistoryRow[];
+};
+
+/** Estado do caixa para o modal da tela de Pedidos. Lido SOB DEMANDA (clique/Atualizar), nunca por polling. */
+export async function getCashRegister(): Promise<CashRegisterView | null> {
+  const session = await getActiveAdminSession();
+  if (!session || session.role !== "OWNER") return null;
+  const openDate = await findOpenShiftDate(session.tenantId);
+  const [drawer, accounts, history] = await Promise.all([
+    loadDrawer(session.tenantId, openDate ?? storeDate(new Date())),
+    loadAccounts(session.tenantId),
+    loadShiftHistory(session.tenantId, 10),
+  ]);
+  const expenseAccounts = accounts.filter((a) => a.nature === "DEBIT" && a.active).map((a) => ({ id: a.id, code: a.code, name: a.name }));
+  return {
+    drawer,
+    isOpen: drawer.shift !== null && !drawer.shift.closed,
+    operatorName: session.name,
+    expenseAccounts,
+    defaultAccountId: (expenseAccounts.find((a) => a.code === "5.06") ?? expenseAccounts[0])?.id ?? null,
+    history,
+  };
+}
+
+/** Suprimento: dinheiro colocado na gaveta com o turno aberto. */
+export async function addSupply(input: unknown): Promise<ActionResult<{ id: string }>> {
+  return guardOwner(async (session) => {
+    const parsed = supplySchema.safeParse(input);
+    if (!parsed.success) return fromZod(parsed.error);
+    const [shift] = await db
+      .select({ id: cashDrawerShifts.id, closedAt: cashDrawerShifts.closedAt })
+      .from(cashDrawerShifts)
+      .where(and(eq(cashDrawerShifts.id, parsed.data.shiftId), eq(cashDrawerShifts.tenantId, session.tenantId)))
+      .limit(1);
+    if (!shift) return failure("Caixa não encontrado.");
+    if (shift.closedAt) return failure("O caixa já foi fechado.");
+    const [row] = await db
+      .insert(cashDrawerSupplies)
+      .values({ tenantId: session.tenantId, shiftId: shift.id, amountCents: parsed.data.amountCents, reason: parsed.data.reason, createdByName: session.name })
+      .returning({ id: cashDrawerSupplies.id });
+    return success({ id: row.id });
   });
 }
 

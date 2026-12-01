@@ -37,6 +37,11 @@ export const storeSettingsSchema = z.object({
   phoneWhatsapp: phoneSchema.nullish(),
   address: z.string().trim().max(200).nullish(),
   logoUrl: z.string().url().nullish(),
+  /** Vitrine (opcionais: ausente = não mexe no que está salvo; vazio = volta ao texto padrão). */
+  instagramHandle: z.string().trim().max(60).nullish(),
+  heroBadgeText: z.string().trim().max(60).nullish(),
+  heroTitle: z.string().trim().max(80).nullish(),
+  heroSubtitle: z.string().trim().max(200).nullish(),
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida (#RRGGBB)."),
   minOrderCents: centsSchema,
   autoAcceptOrders: z.boolean(),

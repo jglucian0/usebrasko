@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import { AdminProfileProvider } from "@/components/admin/admin-profile-context";
 import { ModulesProvider } from "@/components/admin/modules-context";
 import { PanelBrandProvider } from "@/components/admin/panel-brand-context";
+import { StorefrontOriginProvider } from "@/components/admin/storefront-origin-context";
+import { getStorefrontOrigin } from "@/infra/tenant/storefront-origin";
 import { PLATFORM_SITE_ICONS } from "@/infra/brand/icons";
 import { getPanelBrand } from "@/infra/brand/panel-brand";
 import { getAdminSession } from "@/infra/auth/session";
@@ -25,10 +27,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const session = await getAdminSession().catch(() => null);
   const modules = session ? await getModulesOrAll(session.tenantId) : ALL_MODULES;
   const panelBrand = session ? await getPanelBrand(session.tenantId) : { own: false, storeName: "" };
+  const storefront = session ? await getStorefrontOrigin(session.tenantId) : null;
   return (
     <PanelBrandProvider brand={panelBrand}>
       <AdminProfileProvider profile={{ avatarUrl: session?.avatarUrl ?? null }}>
-        <ModulesProvider modules={modules}>{children}</ModulesProvider>
+        <StorefrontOriginProvider origin={storefront}>
+          <ModulesProvider modules={modules}>{children}</ModulesProvider>
+        </StorefrontOriginProvider>
       </AdminProfileProvider>
     </PanelBrandProvider>
   );

@@ -33,7 +33,7 @@ export function TabBar<T extends string>({
           onClick={() => onChange(tab.id)}
           className={cn(
             "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition",
-            value === tab.id ? "bg-[#F59E0B] text-[#0B131E]" : "text-slate-600 hover:text-slate-900",
+            value === tab.id ? "bg-[#FF5A1F] text-white" : "text-slate-600 hover:text-slate-900",
           )}
         >
           {tab.icon}

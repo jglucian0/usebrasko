@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useStorefrontOrigin } from "./storefront-origin-context";
 import { buildCampaignLink, CAMPAIGN_SOURCES, slugify } from "@/lib/campaign-link";
 
 import { FormField } from "./form-field";
@@ -27,8 +28,9 @@ export function CampaignLinks({ coupons }: { coupons: CampaignCoupon[] }) {
   const [copied, setCopied] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
 
-  // O endereço do site é o do próprio painel (mesmo domínio).
-  useEffect(() => setOrigin(window.location.origin), []);
+  // Endereço público do cardápio da loja (no painel único o endereço do navegador é o da plataforma, não o da loja).
+  const storefront = useStorefrontOrigin();
+  useEffect(() => setOrigin(storefront ?? window.location.origin), [storefront]);
 
   const source = CAMPAIGN_SOURCES.find((s) => s.id === sourceId) ?? CAMPAIGN_SOURCES[0];
   const link = useMemo(() => {

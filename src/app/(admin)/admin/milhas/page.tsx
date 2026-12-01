@@ -22,7 +22,7 @@ export default async function AdminMilesPage() {
   return (
     <AdminShell userName={session.name} role={session.role}>
       <LoyaltyHeader program={program} />
-      {data ? <MilesManager data={data} unit={program.unitLabel} /> : <p className="py-16 text-center text-sm text-slate-500">Indisponível.</p>}
+      {data ? <MilesManager data={data} unit={program.unitLabel} icon={program.icon} /> : <p className="py-16 text-center text-sm text-slate-500">Indisponível.</p>}
     </AdminShell>
   );
 }

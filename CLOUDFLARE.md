@@ -55,3 +55,18 @@ Migração da mídia (`scripts/migrate-r2-to-brasko.ts`, idempotente, só lê o 
 
 `RESEND_FROM="Brasko <nao-responda@usebrasko.com.br>"` e `RESEND_API_KEY`. O domínio `usebrasko.com.br` precisa estar verificado no Resend
 (registros SPF/DKIM no DNS da zona). Os e-mails da plataforma não carregam links com domínio de loja.
+
+## Variáveis x secrets (evita o aviso "conflict with existing remote secrets")
+
+`PLATFORM_BASE_DOMAIN` e `PLATFORM_PANEL_HOST` NÃO são segredos: ficam em `wrangler.jsonc` > `vars` (versionadas) e **não** devem constar no
+`.env.production.local` usado no `wrangler secret bulk`. Se o mesmo nome existir como var e como secret, o deploy avisa e troca o secret pela var.
+O mesmo vale para `APP_URL`. Se o aviso aparecer, apague a linha do `.env.production.local` (o próximo deploy já substitui o secret remoto pela var).
+
+## CORS do bucket `brasko-media` (upload de fotos)
+
+O navegador envia a foto direto ao R2 (PUT em URL assinada), então o bucket precisa liberar a origem do painel. Regra atual
+(`npx wrangler r2 bucket cors list brasko-media`): `https://app.usebrasko.com.br`, `https://usebrasko.com.br`, `https://*.usebrasko.com.br`,
+`https://passaporteburguer.com.br`, `https://www.passaporteburguer.com.br` e os de desenvolvimento; método `PUT`, cabeçalho `Content-Type`.
+**Todo domínio próprio de cliente que abra o painel precisa entrar nessa lista**, senão o upload de foto falha com erro de CORS.
+Para alterar, monte um JSON `{"rules":[{"allowed":{"origins":[...],"methods":["PUT"],"headers":["Content-Type"]},"maxAgeSeconds":3600}]}` e rode
+`npx wrangler r2 bucket cors set brasko-media --file arquivo.json`.

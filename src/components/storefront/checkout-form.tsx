@@ -15,6 +15,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
+import { DEFAULT_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
 import { createOrder, registerCartIntent, syncCartSnapshot, validateCoupon } from "@/actions/storefront";
 import { COUPON_COOKIE, sanitizeCouponCode } from "@/lib/campaign-link";
 import { trackInitiateCheckout } from "@/lib/track";
@@ -24,6 +25,7 @@ import { Switch } from "@/components/ui/switch";
 import { calculateCart, type CartCoupon } from "@/core/cart/calculate-cart";
 import {
   calculateDeliveryQuote,
+  fallbackZoneFor,
   normalizeCity,
   resolveDeliveryZone,
   withQuotedFee,
@@ -40,6 +42,7 @@ import type { ConfirmedAddress } from "./address-book";
 import { AddressPicker } from "./address-picker";
 import { PhoneLookup } from "./phone-lookup";
 import { CUSTOMER_PREFILL_KEY, lineTotal, ORDER_PLACED_FLAG } from "./cart-storage";
+import { readReceiveMode } from "./receive-mode";
 
 /** UUID v4 da tentativa de checkout (idempotência no servidor). */
 function newIdempotencyKey(): string {
@@ -107,7 +110,16 @@ export function CheckoutForm({
   prefill,
   storeAddress,
   storeMapsQuery,
+  flagship = true,
+  area = DEFAULT_DELIVERY_AREA,
+  etaMinutes = 40,
 }: {
+  /** Tempo médio de entrega da loja (min), usado na zona virtual de loja sem bairros cadastrados. */
+  etaMinutes?: number;
+  /** Área de entrega da loja. */
+  area?: DeliveryArea;
+  /** Loja de marca própria: mantém o vocabulário de "passaporte" no login. */
+  flagship?: boolean;
   /** Endereço da loja para retirada/salão (nulo = não mostra) e a consulta do Google Maps. */
   storeAddress: string | null;
   storeMapsQuery: string;
@@ -136,6 +148,11 @@ export function CheckoutForm({
   const [phone, setPhone] = useState(formatPhone(customer?.phone ?? ""));
   const [authOpen, setAuthOpen] = useState(false);
   const [receive, setReceive] = useState<Receive>("DELIVERY");
+  /* Escolha Entrega/Retirada feita no hero da vitrine: vale como ponto de partida. */
+  useEffect(() => {
+    const preferred = readReceiveMode(tenantId);
+    if (preferred) setReceive(preferred);
+  }, [tenantId]);
   const [address, setAddress] = useState<ConfirmedAddress | null>(null);
   const [payChoice, setPayChoice] = useState<PayChoice>("PIX");
   const [changeFor, setChangeFor] = useState("");
@@ -209,12 +226,12 @@ export function CheckoutForm({
 
   /* Frete por distância: o servidor recalcula o mesmo valor ao criar o pedido. */
   const quote = useMemo(
-    () => (address ? calculateDeliveryQuote(address.lat, address.lon, address.city) : null),
-    [address],
+    () => (address ? calculateDeliveryQuote(address.lat, address.lon, address.city, area) : null),
+    [address, area],
   );
   const baseZone = useMemo(
-    () => resolveDeliveryZone(zones, address?.neighborhood, OTHER_ZONE_NAME),
-    [zones, address],
+    () => resolveDeliveryZone(zones, address?.neighborhood, OTHER_ZONE_NAME) ?? fallbackZoneFor(area, address?.neighborhood, etaMinutes),
+    [zones, address, area, etaMinutes],
   );
   const zone = useMemo(
     () => (baseZone && quote?.deliverable ? withQuotedFee(baseZone, quote.feeCents) : null),
@@ -644,6 +661,7 @@ export function CheckoutForm({
                     defaultAddress={prefill?.lastAddress ?? null}
                     value={address}
                     onChange={setAddress}
+                    area={area}
                     estimatedMinutes={zone?.estimatedMinutes ?? null}
                   />
                 </section>
@@ -1048,6 +1066,7 @@ export function CheckoutForm({
           <div className="overflow-y-auto">
             {authOpen ? (
               <PhoneLookup
+                flagship={flagship}
                 embedded
                 autoStart={{ phone, name, cpf: documentValue }}
                 onAuthenticated={() => {

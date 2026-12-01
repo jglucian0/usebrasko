@@ -108,3 +108,33 @@ export function nextOpeningAt(openingHours: OpeningHours, now: Date = new Date()
   }
   return null;
 }
+
+/**
+ * Próximo instante em que a loja MUDA de estado (abre ou fecha) seguindo só o horário semanal, a partir de `now`.
+ * É o que deixa o painel virar "Aberta"/"Fechada" sozinho, na hora certa, sem ficar consultando o servidor.
+ * Nulo quando o horário nunca muda (nenhum dia habilitado, ou aberta 24 h). Ignora o override manual: quem chama só
+ * usa isto no modo automático.
+ */
+export function nextStatusChange(openingHours: OpeningHours, now: Date = new Date(), timeZone: string = DEFAULT_TIME_ZONE): Date | null {
+  const startOfMinute = Math.floor(now.getTime() / 60_000) * 60_000;
+  const current = getStoreStatus({ openingHours, isOpenOverride: null, now, timeZone }).isOpen;
+  const { day, minutes } = getLocalClock(now, timeZone);
+
+  // Fronteiras (abre/fecha) dos próximos 8 dias, em minutos a partir do começo do minuto atual. Brasil sem horário de verão.
+  const deltas: number[] = [];
+  for (let offset = 0; offset <= 8; offset++) {
+    const d = openingHours[dayKey(day + offset)];
+    if (!d?.enabled) continue;
+    const open = toMinutes(d.open);
+    const close = toMinutes(d.close);
+    if (open === close) continue;
+    const base = offset * 1440 - minutes;
+    deltas.push(base + open, base + (close < open ? close + 1440 : close));
+  }
+
+  for (const delta of deltas.filter((n) => n > 0).sort((a, b) => a - b)) {
+    const at = new Date(startOfMinute + delta * 60_000);
+    if (getStoreStatus({ openingHours, isOpenOverride: null, now: at, timeZone }).isOpen !== current) return at;
+  }
+  return null;
+}

@@ -46,7 +46,7 @@ export function CouponsView({ coupons, products }: { coupons: AdminCoupon[]; pro
         }
         actions={
           view === "promo" && !creating ? (
-            <Button className="bg-[#F59E0B] text-[#0B131E] hover:bg-[#d98a09]" onClick={() => setCreating(true)}>
+            <Button className="bg-[#FF5A1F] text-white hover:bg-[#E04A12]" onClick={() => setCreating(true)}>
               <Plus className="h-4 w-4" /> Novo Cupom
             </Button>
           ) : null

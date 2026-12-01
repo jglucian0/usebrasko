@@ -60,7 +60,7 @@ function PaymentBlock({ order }: { order: CourierOrderView }) {
   }
   return (
     <div className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2.5">
-      <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#F59E0B]">
+      <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#FF5A1F]">
         {s.cash ? <Banknote className="h-3.5 w-3.5" /> : <CreditCard className="h-3.5 w-3.5" />} Cobrar na entrega
       </p>
       <p className="text-3xl font-black leading-tight text-white">{formatCents(s.cents)}</p>
@@ -109,7 +109,7 @@ function DeliveryCard({
 
   if (!order.mine) {
     return (
-      <article className="space-y-3 rounded-2xl border border-white/10 bg-[#0F1A2E] p-4">
+      <article className="space-y-3 rounded-2xl border border-white/10 bg-[#171A1F] p-4">
         <header className="flex items-center justify-between gap-3">
           <p className="text-lg font-black">#{order.orderNumber}</p>
           <span className="text-xs font-semibold text-white/60">{waitLabel}</span>
@@ -121,7 +121,7 @@ function DeliveryCard({
         ) : null}
         {a ? (
           <div className="space-y-0.5">
-            {a.neighborhood ? <p className="text-xl font-black text-[#F59E0B]">{a.neighborhood}</p> : null}
+            {a.neighborhood ? <p className="text-xl font-black text-[#FF5A1F]">{a.neighborhood}</p> : null}
             <p className="text-base font-semibold [overflow-wrap:anywhere]">{a.line}</p>
           </div>
         ) : null}
@@ -129,7 +129,7 @@ function DeliveryCard({
           {distanceKm !== null ? <span>~{distanceKm.toFixed(1).replace(".", ",")} km da loja</span> : null}
           <span className="font-semibold text-white/90">{pay.short}</span>
         </p>
-        <button type="button" disabled={pending} onClick={onClaim} className={cn(btn, "h-14 w-full bg-[#F59E0B] text-base text-[#0A2540]")}>
+        <button type="button" disabled={pending} onClick={onClaim} className={cn(btn, "h-14 w-full bg-[#FF5A1F] text-base text-white")}>
           <Bike className="h-5 w-5" /> Aceitar entrega
         </button>
       </article>
@@ -137,7 +137,7 @@ function DeliveryCard({
   }
 
   return (
-    <article className="rounded-2xl border border-white/10 bg-[#0F1A2E] p-4">
+    <article className="rounded-2xl border border-white/10 bg-[#171A1F] p-4">
       <div className="space-y-4">
         <header className="flex items-center gap-2">
           <p className="text-xl font-black">#{order.orderNumber}</p>
@@ -167,7 +167,7 @@ function DeliveryCard({
             {a.complement ? <p className="text-sm text-white/70">Compl.: {a.complement}</p> : null}
             {a.reference ? <p className="text-sm text-white/70">Ref.: {a.reference}</p> : null}
             {order.mapsUrl || order.wazeUrl ? (
-              <button type="button" onClick={() => setSheet("route")} className={cn(btn, "mt-2 h-12 w-full bg-[#F59E0B] text-[#0A2540]")}>
+              <button type="button" onClick={() => setSheet("route")} className={cn(btn, "mt-2 h-12 w-full bg-[#FF5A1F] text-white")}>
                 <Navigation className="h-4 w-4" /> Ir para o endereço
               </button>
             ) : null}
@@ -216,7 +216,7 @@ function DeliveryCard({
       </div>
 
       {/* Zona do polegar: fica grudada na base da tela enquanto o card está visível. */}
-      <div className="sticky bottom-0 z-20 -mx-4 -mb-4 mt-4 rounded-b-2xl border-t border-white/10 bg-[#0F1A2E] px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3">
+      <div className="sticky bottom-0 z-20 -mx-4 -mb-4 mt-4 rounded-b-2xl border-t border-white/10 bg-[#171A1F] px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3">
         <SwipeToConfirm label={pay.kind === "paid" ? "Deslize para finalizar entrega" : "Deslize: recebi e entreguei"} disabled={pending} onConfirm={onComplete} />
       </div>
 
@@ -465,7 +465,7 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
 
   return (
     <main className="mx-auto max-w-md space-y-3 px-4 pb-[calc(env(safe-area-inset-bottom)+2.5rem)]" onPointerDown={unlockAudio}>
-      <header className="sticky top-0 z-30 -mx-4 flex h-auto items-center gap-2 border-b border-white/10 bg-[#060E1F] px-4 pb-2 pt-[calc(max(env(safe-area-inset-top),2rem)+2.375rem)]">
+      <header className="sticky top-0 z-30 -mx-4 flex h-auto items-center gap-2 border-b border-white/10 bg-[#0C0E11] px-4 pb-2 pt-[calc(max(env(safe-area-inset-top),2rem)+2.375rem)]">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-extrabold">Olá, {name.split(" ")[0]}</p>
           <p className="truncate text-[11px] text-white/60">
@@ -511,7 +511,7 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
 
       {shift && storeClosed && tab !== "settlement" ? <p className="rounded-xl border border-white/15 bg-white/5 p-3 text-sm font-semibold text-white/80">A loja está fora do expediente (atualização automática).</p> : null}
       {shift && !connected ? (
-        <p className="flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-400/10 p-3 text-sm font-semibold text-amber-100">
+        <p className="flex items-center gap-2 rounded-xl border border-[#FF7A45]/50 bg-[#FF7A45]/10 p-3 text-sm font-semibold text-orange-100">
           <WifiOff className="h-4 w-4" /> Sem conexão. As informações podem estar desatualizadas.
         </p>
       ) : null}
@@ -521,7 +521,7 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
         </p>
       ) : null}
 
-      <div role="tablist" className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-[#0F1A2E] p-1">
+      <div role="tablist" className="grid grid-cols-3 gap-1 rounded-xl border border-white/10 bg-[#171A1F] p-1">
         {(
           [
             { id: "mine", label: `Minhas (${mineOrders.length})` },
@@ -535,7 +535,7 @@ export function CourierApp({ name, initial, initialOnline, pushKey, origin }: { 
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={cn("h-11 rounded-lg text-sm font-bold transition", tab === t.id ? "bg-[#F59E0B] text-[#0A2540]" : "text-white/70")}
+            className={cn("h-11 rounded-lg text-sm font-bold transition", tab === t.id ? "bg-[#FF5A1F] text-white" : "text-white/70")}
           >
             {t.label}
           </button>

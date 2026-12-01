@@ -82,7 +82,7 @@ export function DispatchBoard({ data }: { data: DispatchData }) {
                       </span>
                     ) : null}
                   </span>
-                  <span className={cn("shrink-0 rounded-md px-2 py-1 text-[11px] font-bold", o.courierName ? "bg-emerald-500/15 text-emerald-600" : "bg-amber-500/15 text-amber-600")}>
+                  <span className={cn("shrink-0 rounded-md px-2 py-1 text-[11px] font-bold", o.courierName ? "bg-emerald-500/15 text-emerald-600" : "bg-brand/15 text-brand")}>
                     {o.courierName ? `Com ${o.courierName}` : "Sem entregador"}
                   </span>
                 </label>
@@ -105,7 +105,7 @@ export function DispatchBoard({ data }: { data: DispatchData }) {
               type="button"
               disabled={pending || selected.size === 0 || !courierId}
               onClick={assign}
-              className="h-11 rounded-xl bg-amber-500 px-5 text-sm font-bold text-slate-900 disabled:opacity-50"
+              className="h-11 rounded-xl bg-brand px-5 text-sm font-bold text-brand-fg disabled:opacity-50"
             >
               Atribuir {selected.size > 0 ? `(${selected.size})` : ""}
             </button>

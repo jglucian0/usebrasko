@@ -1,5 +1,7 @@
 import { AwsClient } from "aws4fetch";
 
+import { AVATAR_MAX_BYTES, AVATAR_TYPES, avatarKey } from "@/core/admin/profile";
+
 export const ALLOWED_IMAGE_TYPES = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -25,6 +27,8 @@ export type CreatePresignedUploadInput = {
   contentType: string;
   sizeBytes: number;
   folder?: "products" | "logo" | "avatar";
+  /** Usuário dono da foto de perfil. Vem SEMPRE da sessão no servidor; obrigatório quando a pasta é "avatar". */
+  userId?: string;
 };
 
 let client: AwsClient | null = null;
@@ -63,7 +67,15 @@ export async function createPresignedUpload(
   }
 
   const extension = ALLOWED_IMAGE_TYPES[input.contentType];
-  const key = `${input.tenantId}/${input.folder ?? "products"}/${crypto.randomUUID()}.${extension}`;
+  if (input.folder === "avatar") {
+    if (!input.userId) throw new Error("Foto de perfil exige o usuário da sessão.");
+    if (!AVATAR_TYPES.includes(input.contentType)) throw new Error("Use uma foto PNG, JPG ou WebP.");
+    if (input.sizeBytes > AVATAR_MAX_BYTES) throw new Error("A foto de perfil deve ter no máximo 2MB.");
+  }
+  const key =
+    input.folder === "avatar" && input.userId
+      ? avatarKey(input.tenantId, input.userId, extension)
+      : `${input.tenantId}/${input.folder ?? "products"}/${crypto.randomUUID()}.${extension}`;
 
   const target = new URL(
     `https://${requireEnv("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com/${requireEnv("R2_BUCKET_NAME")}/${key}`,
@@ -86,4 +98,19 @@ export async function createPresignedUpload(
     contentType: input.contentType,
     expiresInSeconds: PRESIGN_EXPIRES_SECONDS,
   };
+}
+
+/**
+ * Apaga um arquivo do bucket de mídia (melhor esforço: quem chama não deve falhar por causa disso). O chamador é quem
+ * prova que a chave é dele (`ownedAvatarKey`); aqui só se recusa chave vazia ou com "..".
+ */
+export async function deleteMediaObject(key: string): Promise<boolean> {
+  if (!key || key.includes("..") || key.startsWith("/")) return false;
+  try {
+    const target = `https://${requireEnv("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com/${requireEnv("R2_BUCKET_NAME")}/${key.split("/").map(encodeURIComponent).join("/")}`;
+    const response = await getClient().fetch(target, { method: "DELETE" });
+    return response.ok || response.status === 404;
+  } catch {
+    return false;
+  }
 }
