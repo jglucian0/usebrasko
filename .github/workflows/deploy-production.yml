@@ -44,6 +44,10 @@ jobs:
 
       - name: Build (OpenNext)
         run: npx opennextjs-cloudflare build
+        env:
+          # Só para o `next build` conseguir importar o módulo do banco (ele lança erro sem a variável). O build não
+          # consulta o banco; o Worker publicado usa o DATABASE_URL real dos secrets do Cloudflare.
+          DATABASE_URL: postgresql://build:build@localhost.invalid/build
 
       # Este projeto NÃO usa `drizzle-kit migrate` (não há pasta drizzle/): o banco evolui por scripts
       # idempotentes src/infra/db/migrate-*.ts, orquestrados por scripts/migrate-all.mjs. Como são idempotentes e só

@@ -49,6 +49,10 @@ jobs:
       # Roda `next build` por dentro e gera .open-next/ (o que o Worker publica).
       - name: Build (OpenNext)
         run: npx opennextjs-cloudflare build
+        env:
+          # Só para o `next build` conseguir importar o módulo do banco (ele lança erro sem a variável). O build não
+          # consulta o banco; o Worker publicado usa o DATABASE_URL real dos secrets do Cloudflare.
+          DATABASE_URL: postgresql://build:build@localhost.invalid/build
 
       - name: Deploy no Cloudflare (staging)
         run: npx wrangler deploy --env staging
