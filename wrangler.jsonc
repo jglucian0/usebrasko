@@ -68,6 +68,9 @@
 		// Os crons (worker.ts) chamam /api/cron/* neste endereço. Precisa resolver a loja padrão (cai no horário dela):
 		// o subdomínio automático da Passaporte resolve pelo slug e já está coberto pela rota *.usebrasko.com.br/*.
 		"APP_ENV": "production",
+		// TEMPORÁRIO (fase de testes): permite o Asaas SANDBOX em produção sem reprovar o /api/health. REMOVA no lançamento
+		// (e troque ASAAS_API_URL/ASAAS_API_KEY pelos reais); sem esta linha a checagem volta a barrar sandbox em produção.
+		"ALLOW_ASAAS_SANDBOX": "1",
 		"APP_URL": "https://passaporteburguer.usebrasko.com.br",
 		// Roteamento por endereço (core/tenant/host.ts): lojas em <slug>.usebrasko.com.br e painel único em app.
 		"PLATFORM_BASE_DOMAIN": "usebrasko.com.br",
