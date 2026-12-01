@@ -18,7 +18,7 @@ describe("verifyMediaImage", () => {
     const spy = vi.fn(respond(PNG));
     expect(await verifyMediaImage(URL_OK, { fetch: spy as never })).toEqual({ ok: true });
     const init = spy.mock.calls[0][1] as RequestInit;
-    expect(init.redirect).toBe("error");
+    expect(init.redirect).toBe("manual");
     expect((init.headers as Record<string, string>).Range).toBe("bytes=0-31");
   });
 
@@ -37,6 +37,23 @@ describe("verifyMediaImage", () => {
     };
     expect(await verifyMediaImage(URL_OK, { fetch: boom as never })).toEqual({ ok: false, error: IMAGE_UNREACHABLE });
     expect(await verifyMediaImage(URL_OK, { fetch: respond("", 500) as never })).toEqual({ ok: false, error: IMAGE_UNREACHABLE });
+  });
+
+  it("segue redirecionamento para outro host de mídia aceito, mas não para fora", async () => {
+    const to = (location: string) => async () => new Response(null, { status: 301, headers: { location } });
+    let n = 0;
+    const hop = async () => (n++ === 0 ? await to("https://cdn.usebrasko.com.br/b.png")() : new Response(new Blob([PNG as BlobPart]), { status: 206 }));
+    expect(await verifyMediaImage(URL_OK, { fetch: hop as never })).toEqual({ ok: true });
+    expect(await verifyMediaImage(URL_OK, { fetch: to("https://evil.example/x.png") as never })).toEqual({ ok: false, error: IMAGE_UNREACHABLE });
+  });
+
+  it("tenta de novo após falha de rede passageira", async () => {
+    let n = 0;
+    const flaky = async () => {
+      if (n++ === 0) throw new Error("timeout");
+      return new Response(new Blob([PNG as BlobPart]), { status: 206 });
+    };
+    expect(await verifyMediaImage(URL_OK, { fetch: flaky as never })).toEqual({ ok: true });
   });
 
   it("endereço que não é do nosso armazenamento não é buscado (outra regra cuida dele)", async () => {

@@ -3,7 +3,9 @@ import { isAcceptedMediaUrl } from "@/core/media/urls";
 
 export type ImageCheck = { ok: true } | { ok: false; error: string };
 
-const TIMEOUT_MS = 4000;
+const TIMEOUT_MS = 5000;
+const ATTEMPTS = 2;
+const MAX_REDIRECTS = 2;
 
 export const IMAGE_NOT_VALID = "O arquivo enviado não é uma imagem válida (use JPG, PNG, WebP ou AVIF). Envie de novo.";
 export const IMAGE_NOT_FOUND = "Não encontrei a imagem enviada. Envie de novo.";
@@ -40,17 +42,51 @@ export async function verifyMediaImage(url: string, deps: { fetch?: typeof fetch
   const accepted = isAcceptedMediaUrl(url, { publicBase: process.env.R2_PUBLIC_URL, extraHosts: process.env.MEDIA_EXTRA_HOSTS });
   if (!accepted) return { ok: true };
 
-  try {
-    const response = await (deps.fetch ?? fetch)(url, {
-      method: "GET",
-      headers: { Range: `bytes=0-${IMAGE_SIGNATURE_BYTES - 1}` },
-      redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (response.status === 404 || response.status === 403) return { ok: false, error: IMAGE_NOT_FOUND };
-    if (!response.ok) return { ok: false, error: IMAGE_UNREACHABLE };
-    return detectImageType(await readHead(response)) ? { ok: true } : { ok: false, error: IMAGE_NOT_VALID };
-  } catch {
+  const opts = { publicBase: process.env.R2_PUBLIC_URL, extraHosts: process.env.MEDIA_EXTRA_HOSTS };
+  const doFetch = deps.fetch ?? fetch;
+
+  /** Uma tentativa. Redirecionamento só é seguido (até 2 vezes) se o destino também for host de mídia aceito. */
+  async function attempt(): Promise<ImageCheck> {
+    let target = url;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      const response = await doFetch(target, {
+        method: "GET",
+        headers: { Range: `bytes=0-${IMAGE_SIGNATURE_BYTES - 1}` },
+        redirect: "manual",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (response.status >= 300 && response.status < 400) {
+        const next = response.headers.get("location");
+        const resolved = next ? new URL(next, target).toString() : null;
+        await response.body?.cancel().catch(() => undefined);
+        if (!resolved || !isAcceptedMediaUrl(resolved, opts)) {
+          console.warn(`[verify-image] redirecionamento recusado (${response.status}) de ${target}`);
+          return { ok: false, error: IMAGE_UNREACHABLE };
+        }
+        target = resolved;
+        continue;
+      }
+      if (response.status === 404 || response.status === 403) return { ok: false, error: IMAGE_NOT_FOUND };
+      if (!response.ok) {
+        console.warn(`[verify-image] resposta ${response.status} de ${target}`);
+        return { ok: false, error: IMAGE_UNREACHABLE };
+      }
+      return detectImageType(await readHead(response)) ? { ok: true } : { ok: false, error: IMAGE_NOT_VALID };
+    }
+    console.warn(`[verify-image] redirecionamentos demais em ${url}`);
     return { ok: false, error: IMAGE_UNREACHABLE };
   }
+
+  let last: ImageCheck = { ok: false, error: IMAGE_UNREACHABLE };
+  for (let i = 0; i < ATTEMPTS; i++) {
+    try {
+      last = await attempt();
+    } catch (error) {
+      console.warn(`[verify-image] falha ao buscar ${url}: ${error instanceof Error ? error.message : String(error)}`);
+      last = { ok: false, error: IMAGE_UNREACHABLE };
+    }
+    /* Só vale repetir quando foi indisponibilidade (propagação do bucket, rede lenta); veredito de conteúdo é final. */
+    if (last.ok || last.error !== IMAGE_UNREACHABLE) return last;
+  }
+  return last;
 }
