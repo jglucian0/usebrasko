@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SuperAdminLoginPage() {
   if (await getSuperAdminSession()) redirect("/super-admin");
-  const configured = superAdminConfigured({ SUPER_ADMIN_EMAILS: process.env.SUPER_ADMIN_EMAILS, SUPER_ADMIN_SECRET: process.env.SUPER_ADMIN_SECRET });
+  const configured = superAdminConfigured({ SUPER_ADMIN_USERS: process.env.SUPER_ADMIN_USERS });
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[#121417] p-4">
       <SuperAdminLoginForm configured={configured} />

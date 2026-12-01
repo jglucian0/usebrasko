@@ -58,6 +58,38 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
   const [baseAddress, setBaseAddress] = useState(saved.baseAddress);
   const [basePoint, setBasePoint] = useState<{ lat: number; lon: number } | null>(saved.baseLat !== null && saved.baseLon !== null ? { lat: saved.baseLat, lon: saved.baseLon } : null);
   const [picking, setPicking] = useState(false);
+  /* Onde o mapa abre quando a loja ainda não tem ponto: o endereço digitado, dentro da cidade (ou o centro da cidade). */
+  const [mapStart, setMapStart] = useState<{ lat: number; lon: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locateNote, setLocateNote] = useState<string | null>(null);
+
+  async function locate(): Promise<{ lat: number; lon: number } | null> {
+    setLocating(true);
+    setLocateNote(null);
+    try {
+      const res = await fetch(`/api/admin/locate?address=${encodeURIComponent(baseAddress)}&city=${encodeURIComponent(city)}`, { cache: "no-store" });
+      const data = (await res.json().catch(() => ({}))) as { place?: { lat: number; lon: number; precision: "ADDRESS" | "CITY" } | null; error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Não foi possível localizar agora.");
+      if (!data.place) {
+        setLocateNote("Não encontrei essa cidade. Confira o nome do município.");
+        return null;
+      }
+      setLocateNote(data.place.precision === "ADDRESS" ? "Endereço encontrado na cidade. Ajuste o pino se precisar." : "Não achei esse endereço na cidade: o mapa abriu no centro dela. Arraste até a loja.");
+      const point = { lat: data.place.lat, lon: data.place.lon };
+      setMapStart(point);
+      return point;
+    } catch (e) {
+      setLocateNote(e instanceof Error ? e.message : "Não foi possível localizar agora.");
+      return null;
+    } finally {
+      setLocating(false);
+    }
+  }
+
+  async function openMap() {
+    if (!basePoint) await locate();
+    setPicking(true);
+  }
   const [bands, setBands] = useState<BandDraft[]>(saved.bands);
   const isDirty = isFormDirty({ restrictToCity, city, radius, baseAddress, baseLat: basePoint?.lat ?? null, baseLon: basePoint?.lon ?? null, bands }, saved);
 
@@ -166,8 +198,8 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
               {picking ? (
                 <AddressMap
                   storeMode
-                  lat={basePoint?.lat ?? STORE_ORIGIN.lat}
-                  lon={basePoint?.lon ?? STORE_ORIGIN.lon}
+                  lat={mapStart?.lat ?? basePoint?.lat ?? STORE_ORIGIN.lat}
+                  lon={mapStart?.lon ?? basePoint?.lon ?? STORE_ORIGIN.lon}
                   city={city}
                   onConfirm={(lat, lon) => {
                     setBasePoint({ lat, lon });
@@ -176,10 +208,16 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
                   onCancel={() => setPicking(false)}
                 />
               ) : (
-                <Button type="button" variant="outline" onClick={() => setPicking(true)} className="border-slate-300 bg-white text-slate-900">
-                  <MapPin className="mr-1.5 h-4 w-4" /> {basePoint ? "Ajustar no mapa" : "Marcar no mapa"}
+                <Button type="button" variant="outline" onClick={() => void openMap()} disabled={locating} className="border-slate-300 bg-white text-slate-900">
+                  <MapPin className="mr-1.5 h-4 w-4" /> {locating ? "Localizando…" : basePoint ? "Ajustar no mapa" : "Marcar no mapa"}
                 </Button>
               )}
+              {picking ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => void locate()} disabled={locating} className="border-slate-300 bg-white text-slate-900">
+                  {locating ? "Localizando…" : "Buscar este endereço no mapa"}
+                </Button>
+              ) : null}
+              {locateNote ? <p className="text-xs text-slate-600">{locateNote}</p> : null}
             </div>
           </div>
         </section>

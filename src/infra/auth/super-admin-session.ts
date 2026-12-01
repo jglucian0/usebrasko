@@ -7,7 +7,7 @@ import { sign, verify } from "./session";
 
 /**
  * Sessão do operador da plataforma. Token de tipo próprio (`superadmin`) e cookie próprio: nunca vale como sessão de
- * lojista (`verifyAdminToken` só aceita `admin`) nem o contrário. Sair da lista `SUPER_ADMIN_EMAILS` derruba o acesso
+ * lojista (`verifyAdminToken` só aceita `admin`) nem o contrário. Sair da lista `SUPER_ADMIN_USERS` derruba o acesso
  * na hora, porque a lista é conferida a cada verificação.
  */
 export const SUPER_ADMIN_COOKIE = process.env.NODE_ENV === "production" ? "__Host-super_admin_token" : "super_admin_token";
@@ -22,8 +22,8 @@ export function signSuperAdminToken(email: string): Promise<string> {
 export async function verifySuperAdminToken(token: string | undefined): Promise<SuperAdminSession | null> {
   const payload = await verify("superadmin", token);
   if (!payload) return null;
-  const env = { SUPER_ADMIN_EMAILS: process.env.SUPER_ADMIN_EMAILS, SUPER_ADMIN_SECRET: process.env.SUPER_ADMIN_SECRET };
-  if (!superAdminConfigured(env) || !isSuperAdminEmail(payload.sub, env.SUPER_ADMIN_EMAILS)) return null;
+  const env = { SUPER_ADMIN_USERS: process.env.SUPER_ADMIN_USERS };
+  if (!superAdminConfigured(env) || !isSuperAdminEmail(payload.sub, env.SUPER_ADMIN_USERS)) return null;
   return { email: payload.sub as string };
 }
 

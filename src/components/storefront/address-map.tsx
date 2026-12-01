@@ -4,12 +4,27 @@ import "leaflet/dist/leaflet.css";
 
 import type { Map as LeafletMap } from "leaflet";
 import { MapPin } from "lucide-react";
-import { useRef, useState } from "react";
-import { MapContainer, useMapEvents } from "react-leaflet";
+import { useEffect, useRef, useState } from "react";
+import { MapContainer, useMap, useMapEvents } from "react-leaflet";
 
 import { MapViewToggle, SmartTileLayer, useMapView } from "@/components/maps/smart-tile-layer";
+import { DEFAULT_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
 import { calculateDeliveryQuote } from "@/core/delivery/quote";
 import { formatCents } from "@/lib/utils";
+
+/** Leva o mapa para o novo ponto quando quem usa troca o endereço/cidade (o MapContainer só lê o centro inicial). */
+function Recenter({ lat, lon }: { lat: number; lon: number }) {
+  const map = useMap();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    map.setView([lat, lon], Math.max(map.getZoom(), 16));
+  }, [lat, lon, map]);
+  return null;
+}
 
 function CenterWatcher({ onCenter }: { onCenter: (lat: number, lon: number) => void }) {
   useMapEvents({
@@ -33,7 +48,10 @@ export default function AddressMap({
   onCancel,
   storeMode = false,
   heightClass = "h-64",
+  area = DEFAULT_DELIVERY_AREA,
 }: {
+  /** Área de entrega da loja para a prévia do frete (sem ela, a de Maringá). */
+  area?: DeliveryArea;
   lat: number;
   lon: number;
   city: string;
@@ -47,7 +65,7 @@ export default function AddressMap({
   const mapView = useMapView();
   const mapRef = useRef<LeafletMap | null>(null);
   const [center, setCenter] = useState({ lat, lon });
-  const quote = calculateDeliveryQuote(center.lat, center.lon, city);
+  const quote = calculateDeliveryQuote(center.lat, center.lon, city, area);
 
   function confirm() {
     const c = mapRef.current?.getCenter();
@@ -68,6 +86,7 @@ export default function AddressMap({
           className="h-full w-full"
         >
           <SmartTileLayer view={mapView.view} onSatelliteUnavailable={mapView.onSatelliteUnavailable} />
+          <Recenter lat={lat} lon={lon} />
           <CenterWatcher onCenter={(la, lo) => setCenter({ lat: la, lon: lo })} />
         </MapContainer>
         <MapViewToggle view={mapView.view} onChange={mapView.setView} notice={mapView.notice} />

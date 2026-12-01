@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 
 import { getCheckoutCustomer, getStorefrontData } from "@/actions/storefront";
 import { CheckoutForm } from "@/components/storefront/checkout-form";
@@ -12,19 +13,17 @@ export const dynamic = "force-dynamic";
 export default async function CheckoutPage() {
   const [data, customer] = await Promise.all([getStorefrontData(), getCheckoutCustomer()]);
 
-  if (!data) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center p-6 text-center text-muted">
-        Loja não encontrada.
-      </main>
-    );
-  }
+  /* Endereço sem loja: 404 contextual (identidade Brasko), não uma frase solta. */
+  if (!data) notFound();
 
   const catalog = data.categories.flatMap((c) => c.products);
 
   return (
     <StorefrontShell tenant={data.tenant} store={data.store} showCartBar={false} categories={data.categories}>
       <CheckoutForm
+        flagship={data.tenant.brand.flagship}
+        area={data.tenant.deliveryArea}
+        etaMinutes={data.tenant.estimatedDeliveryMinutes}
         storeAddress={data.tenant.brand.address}
         storeMapsQuery={data.tenant.brand.mapsQuery}
         catalog={catalog}

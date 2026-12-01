@@ -1,9 +1,10 @@
-/** Pedido mínimo para ENTREGA, sobre o subtotal dos produtos (sem taxa). Retirada não tem mínimo. */
-export const MIN_DELIVERY_ORDER_CENTS = 3300;
-
-/** O painel pode apenas elevar o mínimo acima de R$ 33,00. */
+/**
+ * Pedido mínimo para ENTREGA, sobre o subtotal dos produtos (sem taxa). Retirada não tem mínimo.
+ * O valor é o cadastrado por cada loja (Configurações). Não existe piso global: antes havia R$ 33,00 fixo para todas as
+ * lojas, o que ignorava o valor que o dono configurava (a Passaporte já tem R$ 33,00 cadastrado, então não muda).
+ */
 export function effectiveMinOrderCents(tenantMinCents: number): number {
-  return Math.max(MIN_DELIVERY_ORDER_CENTS, tenantMinCents);
+  return Number.isFinite(tenantMinCents) && tenantMinCents > 0 ? Math.round(tenantMinCents) : 0;
 }
 
 export function minOrderMessage(minCents: number, missingCents: number): string {

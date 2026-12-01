@@ -7,7 +7,7 @@ import { ALL_MODULES, resolveModules, type StoreModules } from "@/core/store/mod
 import type { OpeningHours } from "@/core/store/opening-hours";
 import { db } from "@/infra/db";
 import { loadCatalog, loadDeliveryZones, type CatalogCategoryWithStatus } from "@/infra/db/queries";
-import { storeSettings, tenants } from "@/infra/db/schema";
+import { storeSettings, tenants, type DeliveryRules } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 
 import type { OperatingSchedule } from "@/lib/cron/operating-window";
@@ -26,12 +26,23 @@ export type CachedTenant = {
   slug: string;
   phoneWhatsapp: string | null;
   logoUrl: string | null;
+  panelLogoUrl: string | null;
+  instagramHandle: string | null;
+  heroTheme: string | null;
+  heroBadgeText: string | null;
+  heroTitle: string | null;
+  heroSubtitle: string | null;
   primaryColor: string;
   whiteLabel: boolean;
   loyaltyProgramName: string;
   loyaltyUnitLabel: string;
   loyaltyMode: string;
   loyaltyIcon: string;
+  niche: string;
+  customerPortalTheme: string;
+  enableStampsCollection: boolean;
+  /** Tema do site do cliente (cru do banco; use resolveStoreTheme). */
+  theme: unknown;
   minOrderCents: number;
 };
 
@@ -42,6 +53,10 @@ export type CachedStoreConfig = {
     isOpenOverride: boolean | null;
     estimatedDeliveryMinutes: number;
     address: string | null;
+    /** Página de links crua (use resolveLinksPage). */
+    linksPage: unknown;
+    /** Regras de entrega da loja (cidade, ponto, raio e faixas). */
+    deliveryRules: DeliveryRules;
   };
 };
 
@@ -64,12 +79,22 @@ export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfi
           slug: tenants.slug,
           phoneWhatsapp: tenants.phoneWhatsapp,
           logoUrl: tenants.logoUrl,
+          panelLogoUrl: tenants.panelLogoUrl,
+          instagramHandle: tenants.instagramHandle,
+          heroTheme: tenants.heroTheme,
+          heroBadgeText: tenants.heroBadgeText,
+          heroTitle: tenants.heroTitle,
+          heroSubtitle: tenants.heroSubtitle,
           primaryColor: tenants.primaryColor,
           whiteLabel: tenants.whiteLabel,
           loyaltyProgramName: tenants.loyaltyProgramName,
           loyaltyUnitLabel: tenants.loyaltyUnitLabel,
           loyaltyMode: tenants.loyaltyMode,
           loyaltyIcon: tenants.loyaltyIcon,
+          niche: tenants.niche,
+          customerPortalTheme: tenants.customerPortalTheme,
+          enableStampsCollection: tenants.enableStampsCollection,
+          theme: tenants.theme,
           minOrderCents: tenants.minOrderCents,
         })
         .from(tenants)
@@ -87,6 +112,8 @@ export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfi
           isOpenOverride: settings.isOpenOverride,
           estimatedDeliveryMinutes: settings.estimatedDeliveryMinutes,
           address: settings.address,
+          linksPage: settings.linksPage,
+          deliveryRules: settings.deliveryRules,
         },
       };
     },
@@ -103,6 +130,29 @@ export function getCachedOperatingSchedule(tenantId: string): Promise<OperatingS
       return settings ? { openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride } : null;
     },
     ["operating-schedule", tenantId],
+    { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.operatingSchedule },
+  )();
+}
+
+/**
+ * Horário de funcionamento de TODAS as lojas (só horário + override, sem dados de negócio), em cache. É o que o keep-alive
+ * do Neon usa para ficar acordado enquanto QUALQUER loja funciona e dormir quando nenhuma funciona (uma consulta por dia;
+ * criar ou editar loja invalida a tag `store-config`).
+ */
+export function getCachedAllOperatingSchedules(): Promise<OperatingSchedule[]> {
+  return unstable_cache(
+    async (): Promise<OperatingSchedule[]> => {
+      const rows = await db
+        .select({
+          tenantHours: tenants.openingHours,
+          hours: storeSettings.openingHours,
+          isOpenOverride: storeSettings.isOpenOverride,
+        })
+        .from(tenants)
+        .leftJoin(storeSettings, eq(storeSettings.tenantId, tenants.id));
+      return rows.map((r) => ({ openingHours: r.hours ?? r.tenantHours, isOpenOverride: r.isOpenOverride ?? null }));
+    },
+    ["all-operating-schedules"],
     { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.operatingSchedule },
   )();
 }

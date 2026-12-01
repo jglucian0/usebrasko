@@ -47,7 +47,7 @@ export function StickySaveBar({
             </p>
           ) : (
             <p className="flex items-center gap-2 text-sm font-medium text-slate-700">
-              <span className="h-2 w-2 rounded-full bg-[#F59E0B]" aria-hidden />
+              <span className="h-2 w-2 rounded-full bg-[#FF5A1F]" aria-hidden />
               {message}
             </p>
           )}

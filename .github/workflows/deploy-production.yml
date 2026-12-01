@@ -1,0 +1,73 @@
+name: Deploy Production
+
+# Push na main (só por Pull Request, ver docs/DEPLOY_E_AMBIENTES.md) => verificações => migrações => deploy.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Nunca dois deploys de produção ao mesmo tempo, e nunca cancela um já em andamento (migração no meio).
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # Secrets do Environment "production" (pode exigir aprovação manual: Settings > Environments).
+    environment: production
+    env:
+      APP_ENV: production
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+      R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
+      NEXT_PUBLIC_META_PIXEL_ID: ${{ vars.NEXT_PUBLIC_META_PIXEL_ID }}
+      NEXT_PUBLIC_GA_ID: ${{ vars.NEXT_PUBLIC_GA_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Tipos
+        run: npx tsc --noEmit
+
+      - name: Testes
+        run: npm test -- --maxWorkers=3
+
+      - name: Build (OpenNext)
+        run: npx opennextjs-cloudflare build
+        env:
+          # Só para o `next build` conseguir importar o módulo do banco (ele lança erro sem a variável). O build não
+          # consulta o banco; o Worker publicado usa o DATABASE_URL real dos secrets do Cloudflare.
+          DATABASE_URL: postgresql://build:build@localhost.invalid/build
+
+      # Este projeto NÃO usa `drizzle-kit migrate` (não há pasta drizzle/): o banco evolui por scripts
+      # idempotentes src/infra/db/migrate-*.ts, orquestrados por scripts/migrate-all.mjs. Como são idempotentes e só
+      # acrescentam colunas/tabelas, rodar ANTES do deploy é seguro (a versão antiga continua funcionando).
+      - name: Migrações do banco de produção
+        run: |
+          printf 'DATABASE_URL=%s\nAPP_ENV=production\n' "$NEON_DATABASE_URL_PROD" > .env.production.local
+          npm run db:migrate:prod
+          rm -f .env.production.local
+        env:
+          NEON_DATABASE_URL_PROD: ${{ secrets.NEON_DATABASE_URL_PROD }}
+
+      - name: Deploy no Cloudflare (produção)
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Conferir o ambiente publicado
+        run: |
+          sleep 10
+          curl --fail --silent --show-error --max-time 20 --retry 5 --retry-delay 10 --retry-all-errors https://app.usebrasko.com.br/api/health | tee health.json
+          grep -q '"env":"production"' health.json

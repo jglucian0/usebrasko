@@ -7,6 +7,7 @@ import { advanceOrder, claimOrderPrint } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { summarizeColumn, tabLabel } from "@/core/orders/kds-summary";
+import { preparingStage } from "@/core/store/niche";
 import { getNextStatus } from "@/core/orders/state-machine";
 import type { OrderStatus } from "@/core/schemas/common";
 import { DEFAULT_PRINT_SETTINGS, printReasonFor, type PrintSettings } from "@/core/store/print-settings";
@@ -17,7 +18,10 @@ import type { AdminOrderView } from "@/infra/db/admin-orders";
 import { useAdminPolling } from "./admin-polling";
 import { createBell, ensureNotificationPermission, notifyNewOrders, startTitleFlash, type Bell as OrderBell } from "./order-bell";
 import { usePanelBrand } from "./panel-brand-context";
+import { TableCallsBanner } from "./kds-table-calls";
+import type { TableCall } from "@/infra/tables/tables";
 import { OrderTimelineDialog, SaiposAdjustBanner } from "./financial-alerts";
+import { CashRegisterDialog } from "./cash-register-dialog";
 import { HistoryDrawer, matchesOrderQuery } from "./history-drawer";
 import { ManualOrderDialog } from "./manual-order-dialog";
 import { KdsOrderCard } from "./kds-order-card";
@@ -68,7 +72,7 @@ const COLUMNS: Column[] = [
   { id: "dispatch", title: "Em Rota / Pronto", shortTitle: "Em Rota", statuses: ["OUT_FOR_DELIVERY", "READY_FOR_PICKUP"], accent: "border-t-violet-500", badge: "bg-violet-100 text-violet-800", icon: Bike, emptyText: "Nenhum pedido em rota, pronto ou p/ servir" },
 ];
 
-type OrdersResponse = { orders: AdminOrderView[]; serverTime: string; humanHandoffs?: number };
+type OrdersResponse = { orders: AdminOrderView[]; serverTime: string; humanHandoffs?: number; tableCalls?: TableCall[] };
 
 export function KdsBoard({
   initialOrders,
@@ -79,9 +83,15 @@ export function KdsBoard({
   menu,
   headerExtra,
   canReconcile = false,
+  cashRegisterOpen,
   printSettings = DEFAULT_PRINT_SETTINGS,
   printAgentOnline = false,
+  niche,
 }: {
+  /** Estado do caixa ao carregar a página (só o proprietário o vê). Indefinido = sem botão "Caixa". */
+  cashRegisterOpen?: boolean;
+  /** Nicho da loja: nomeia a etapa de preparo (Na Chapa / No Forno / Em Preparo). */
+  niche?: string;
   storePhone?: string | null;
   /** Tempo médio configurado da loja (min), usado na previsão impressa na comanda. */
   etaMinutes?: number;
@@ -112,6 +122,9 @@ export function KdsBoard({
   /** Conversas do WhatsApp que o bot não consegue atender (pausado/escalado): precisam de uma pessoa. */
   const [handoffs, setHandoffs] = useState(0);
   const handoffsRef = useRef(0);
+  /** Mesas (QR) que chamaram o garçom ou pediram a conta. */
+  const [tableCalls, setTableCalls] = useState<TableCall[]>([]);
+  const callsRef = useRef<Set<string>>(new Set());
   const [creating, setCreating] = useState(false);
   const [printing, setPrinting] = useState<AdminOrderView | null>(null);
   const [timelineOrder, setTimelineOrder] = useState<AdminOrderView | null>(null);
@@ -179,6 +192,11 @@ export function KdsBoard({
       // Aviso de atendimento humano pendente (bot escalou): contador no botão e o mesmo sininho quando aumenta.
       const humanHandoffs = data.humanHandoffs ?? 0;
       if (humanHandoffs > handoffsRef.current && soundOnRef.current) alertNewOrders(1);
+      const calls = data.tableCalls ?? [];
+      const keys = new Set(calls.map((c) => `${c.tableId}:${c.at}`));
+      if (calls.some((c) => !callsRef.current.has(`${c.tableId}:${c.at}`)) && soundOnRef.current) alertNewOrders(1);
+      callsRef.current = keys;
+      setTableCalls(calls);
       handoffsRef.current = humanHandoffs;
       setHandoffs(humanHandoffs);
     } catch {
@@ -198,8 +216,8 @@ export function KdsBoard({
         return;
       }
       if (!response.ok) throw new Error("ping failed");
-      const ping = (await response.json()) as { total?: number; newOrders?: number; lastUpdatedAt?: string | null; humanHandoffs?: number };
-      const signature = `${ping.total}|${ping.newOrders}|${ping.lastUpdatedAt}|${ping.humanHandoffs}`;
+      const ping = (await response.json()) as { total?: number; newOrders?: number; lastUpdatedAt?: string | null; humanHandoffs?: number; tableCalls?: string };
+      const signature = `${ping.total}|${ping.newOrders}|${ping.lastUpdatedAt}|${ping.humanHandoffs}|${ping.tableCalls ?? ""}`;
       const stale = Date.now() - lastFullRef.current > FULL_REFRESH_MS;
       if (signature !== lastSigRef.current || stale) {
         lastSigRef.current = signature;
@@ -425,9 +443,10 @@ export function KdsBoard({
 
   const history = orders.filter((o) => o.status === "DELIVERED" || o.status === "CANCELED");
 
-  const visibleColumns = COLUMNS.filter(
-    (column) => !column.onlyWhenFilled || orders.some((o) => column.statuses.includes(o.status)),
-  );
+  const stage = preparingStage(niche);
+  const visibleColumns = COLUMNS.map((column) =>
+    column.id === "preparing" ? { ...column, title: stage.title, shortTitle: stage.title, emptyText: stage.empty } : column,
+  ).filter((column) => !column.onlyWhenFilled || orders.some((o) => column.statuses.includes(o.status)));
 
   /** Pedidos da coluna respeitando o filtro de tipo e a busca (a soma e a contagem usam a mesma lista que o quadro mostra). */
   const ordersOf = (column: Column) =>
@@ -574,12 +593,15 @@ export function KdsBoard({
               </span>
             ) : null}
           </button>
-          <Button className="h-10 bg-[#F59E0B] text-[#0B131E] hover:bg-[#d98a09]" onClick={() => setCreating(true)}>
+          {cashRegisterOpen !== undefined ? <CashRegisterDialog initialOpen={cashRegisterOpen} storeName={storeName} /> : null}
+          <Button className="h-10 bg-[#FF5A1F] text-white hover:bg-[#E04A12]" onClick={() => setCreating(true)}>
             <Plus className="h-4 w-4" /> Novo Pedido
           </Button>
           {headerExtra}
         </div>
       </div>
+
+      <TableCallsBanner calls={tableCalls} onChanged={() => void refresh()} />
 
       <SaiposAdjustBanner orders={orders} canReconcile={canReconcile} onChanged={() => void refresh()} />
 

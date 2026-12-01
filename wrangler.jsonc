@@ -37,6 +37,14 @@
 			// Mídia pública (fotos, logos, avatares): servida por cdn.usebrasko.com.br. O nome do binding não mudou.
 			"bucket_name": "brasko-media",
 			"binding": "brasko-media"
+		},
+		{
+			"bucket_name": "brasko-dev",
+			"binding": "brasko_dev"
+		},
+		{
+			"bucket_name": "brasko-dev-reports",
+			"binding": "brasko_dev_reports"
 		}
 	],
 	// Tag cache do OpenNext (revalidateTag). Classe exportada pelo worker.ts.
@@ -57,7 +65,10 @@
 		}
 	],
 	"vars": {
-		"APP_URL": "https://passaporteburguer.com.br",
+		// Os crons (worker.ts) chamam /api/cron/* neste endereço. Precisa resolver a loja padrão (cai no horário dela):
+		// o subdomínio automático da Passaporte resolve pelo slug e já está coberto pela rota *.usebrasko.com.br/*.
+		"APP_ENV": "production",
+		"APP_URL": "https://passaporteburguer.usebrasko.com.br",
 		// Roteamento por endereço (core/tenant/host.ts): lojas em <slug>.usebrasko.com.br e painel único em app.
 		"PLATFORM_BASE_DOMAIN": "usebrasko.com.br",
 		"PLATFORM_PANEL_HOST": "app.usebrasko.com.br"
@@ -65,10 +76,82 @@
 	// Substitui os crons da Vercel (worker.ts chama /api/cron/* com CRON_SECRET; defina APP_URL como var)
 	"triggers": {
 		"crons": [
-			"*/2 18-23,0-6 * * *",
-			"*/5 13-23,0-6 * * *",
-			"*/4 18-23,0-6 * * *",
+			"*/2 9-23,0-5 * * *",
+			"*/5 9-23,0-5 * * *",
+			"*/4 9-23,0-5 * * *",
 			"0 2 * * *"
 		]
+	},
+	// ---------------------------------------------------------------------------------------------------------
+	// STAGING (homologação): `npx wrangler deploy --env staging` publica o Worker "brasko-staging".
+	// O wrangler NÃO herda vars, buckets, Durable Objects nem migrations entre ambientes: tudo é redefinido aqui,
+	// com recursos PRÓPRIOS (nada de teste encosta em produção). Segredos: ver docs/DEPLOY_E_AMBIENTES.md.
+	// Crie antes: npx wrangler r2 bucket create brasko-dev  &&  npx wrangler r2 bucket create brasko-dev-reports
+	// ---------------------------------------------------------------------------------------------------------
+	"env": {
+		"staging": {
+			"workers_dev": false,
+			"preview_urls": false,
+			// Domínio da homologação (Custom Domain cria o DNS sozinho) + as lojas de teste em <slug>.dev.usebrasko.com.br
+			// (o curinga de segundo nível exige certificado Advanced Certificate Manager; ver o guia).
+			"routes": [
+				{
+					"pattern": "dev.usebrasko.com.br",
+					"custom_domain": true
+				},
+				{
+					"pattern": "app.dev.usebrasko.com.br",
+					"custom_domain": true
+				},
+				{
+					"pattern": "dev.usebrasko.com.br/*",
+						"zone_name": "usebrasko.com.br"
+					},
+					// Rota EXATA: na Cloudflare as rotas ganham dos Custom Domains, e a de produção "*.usebrasko.com.br/*" também
+					// casa com "dev.usebrasko.com.br". Esta, mais específica, leva o endereço para o staging.
+					{
+						"pattern": "*.dev.usebrasko.com.br/*",
+					"zone_name": "usebrasko.com.br"
+				}
+			],
+			"r2_buckets": [
+				{
+					"binding": "NEXT_INC_CACHE_R2_BUCKET",
+					"bucket_name": "brasko-dev-reports"
+				},
+				{
+					"binding": "brasko-media",
+					"bucket_name": "brasko-dev"
+				}
+			],
+			"durable_objects": {
+				"bindings": [
+					{
+						"name": "NEXT_TAG_CACHE_DO_SHARDED",
+						"class_name": "DOShardedTagCache"
+					}
+				]
+			},
+			"migrations": [
+				{
+					"tag": "v1",
+					"new_sqlite_classes": [
+						"DOShardedTagCache"
+					]
+				}
+			],
+			"vars": {
+				"APP_ENV": "staging",
+				"APP_URL": "https://dev.usebrasko.com.br",
+				"PLATFORM_BASE_DOMAIN": "dev.usebrasko.com.br",
+				"PLATFORM_PANEL_HOST": "app.dev.usebrasko.com.br",
+				"NOINDEX_HOSTS": "dev.usebrasko.com.br,app.dev.usebrasko.com.br"
+			},
+			// Sem crons em staging: não acordam o Neon nem disparam WhatsApp sozinhos. Para testar um job, chame
+			// /api/cron/<job> à mão com o CRON_SECRET de staging.
+			"triggers": {
+				"crons": []
+			}
+		}
 	}
 }

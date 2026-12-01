@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNull, max, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
 
 import { calculateCart } from "@/core/cart/calculate-cart";
 import type { CartItemInput } from "@/core/schemas/cart";
@@ -1010,4 +1010,20 @@ export async function requestBillOnce(
     .set({ billRequestedAt: new Date() })
     .where(and(eq(diningTables.id, tableId), eq(diningTables.tenantId, tenantId), isNull(diningTables.billRequestedAt)));
   return { ok: true, firstTime: asked.length === 0, sessionId };
+}
+
+export type TableCall = { tableId: string; label: string; call: boolean; bill: boolean; at: string };
+
+/** Mesas com chamado ativo ("Chamar garçom" / "Pedir a conta"), para o aviso no painel de Pedidos. */
+export async function loadTableCalls(tenantId: string): Promise<TableCall[]> {
+  const rows = await db
+    .select({ id: diningTables.id, label: diningTables.label, callAt: diningTables.callWaiterAt, billAt: diningTables.billRequestedAt })
+    .from(diningTables)
+    .where(and(eq(diningTables.tenantId, tenantId), or(isNotNull(diningTables.callWaiterAt), isNotNull(diningTables.billRequestedAt))));
+  return rows
+    .map((r) => {
+      const times = [r.callAt, r.billAt].filter((d): d is Date => !!d).map((d) => d.getTime());
+      return { tableId: r.id, label: r.label, call: !!r.callAt, bill: !!r.billAt, at: new Date(Math.max(...times)).toISOString() };
+    })
+    .sort((a, b) => a.at.localeCompare(b.at));
 }

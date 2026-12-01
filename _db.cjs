@@ -1,0 +1,13 @@
+const fs=require("fs");
+let f="src/infra/db/schema.ts",s=fs.readFileSync(f,"utf8");const crlf=s.includes("\r\n");s=s.replace(/\r\n/g,"\n");
+const a=`    avatarUrl: text("avatar_url"),\n    /** Versão da sessão`;
+if(!s.includes(a)) throw new Error("schema anchor");
+s=s.replace(a,`    avatarUrl: text("avatar_url"),\n    /** Telefone/WhatsApp do usuário (só dígitos, com DDD); opcional. */\n    phone: text("phone"),\n    /** Versão da sessão`);
+if(crlf)s=s.replace(/\n/g,"\r\n");fs.writeFileSync(f,s);
+let p=fs.readFileSync("package.json","utf8");
+p=p.replace(/(\s*)"db:migrate-admin-avatar": (.*),/,(m,sp,v)=>`${sp}"db:migrate-admin-avatar": ${v},${sp}"db:migrate-admin-phone": "tsx --env-file=.env.local src/infra/db/migrate-admin-phone.ts",`);
+fs.writeFileSync("package.json",p);
+let m=fs.readFileSync("scripts/migrate-all.mjs","utf8");
+m=m.replace(`  "loyalty-governance",\n];`,`  "loyalty-governance",\n  "admin-phone",\n];`);
+fs.writeFileSync("scripts/migrate-all.mjs",m);
+console.log(m.includes('"admin-phone"')?"migrate-all ok":"migrate-all NÃO alterado");

@@ -65,7 +65,7 @@ describe("classifyHost", () => {
     const dev = { baseDomain: "localhost", panelHost: "app.localhost" };
     expect(classifyHost("app.localhost:3000", dev)).toEqual({ kind: "PANEL" });
     expect(classifyHost("loja1.localhost:3000", dev)).toEqual({ kind: "SUBDOMAIN", slug: "loja1" });
-    expect(classifyHost("localhost:3000", dev)).toEqual({ kind: "UNKNOWN" }); // desenvolvimento: sem redirecionar
+    expect(classifyHost("localhost:3000", dev)).toEqual({ kind: "DOMAIN", host: "localhost" }); // desenvolvimento: loja padrão, sem redirecionar
   });
 });
 

@@ -360,7 +360,7 @@ export function AvailabilityBoard({
   }
 
   const previewButton = (
-    <Button type="button" variant="outline" className="border-slate-200 text-slate-700 xl:hidden" onClick={() => setPreviewOpen(true)}>
+    <Button type="button" variant="outline" className="border-slate-200 text-slate-700 2xl:hidden" onClick={() => setPreviewOpen(true)}>
       <Smartphone className="h-4 w-4" /> Pré-visualizar celular
     </Button>
   );
@@ -389,7 +389,7 @@ export function AvailabilityBoard({
     <div className="space-y-5">
       <PageHeader title="Cardápio" description="Pause itens em falta com 1 clique — reflete na loja na hora." actions={actions} />
 
-      <div className="grid items-start gap-5 xl:grid-cols-[240px_1fr_340px]">
+      <div className="grid items-start gap-5 xl:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[240px_minmax(0,1fr)_340px]">
         {/* Coluna 1: categorias (no celular vira uma faixa rolável) */}
         <aside className="space-y-3 xl:sticky xl:top-20" aria-label="Categorias">
           <div role="tablist" aria-label="Filtrar por categoria" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:thin] xl:hidden">
@@ -476,7 +476,7 @@ export function AvailabilityBoard({
           {visible.map((category) => (
             <section key={category.id} className="rounded-2xl border border-slate-200 bg-white shadow-sm">
               <h2 className="border-b border-slate-200/80 px-4 py-3 font-extrabold text-slate-900">{category.name}</h2>
-              <ul className="grid gap-3 p-4">
+              <ul className="grid grid-cols-[minmax(0,1fr)] gap-3 p-4">
                 {category.products.map((product) => (
                   <ProductRow key={product.id} product={product} category={category.name} canEdit={isOwner} />
                 ))}
@@ -486,14 +486,14 @@ export function AvailabilityBoard({
         </div>
 
         {/* Coluna 3: preview ao vivo (só no desktop largo; no celular abre por botão) */}
-        <aside className="sticky top-20 hidden xl:block" aria-label="Prévia no celular">
+        <aside className="sticky top-20 hidden 2xl:block" aria-label="Prévia no celular">
           <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wider text-slate-400">Como o cliente vê</p>
           <MenuPhonePreview store={store} categories={previewMenu} selectedCategoryId={previewSelected} />
         </aside>
       </div>
 
       {previewOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 xl:hidden" role="dialog" aria-modal="true" aria-label="Pré-visualização no celular">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 2xl:hidden" role="dialog" aria-modal="true" aria-label="Pré-visualização no celular">
           <div className="relative max-h-full overflow-y-auto">
             <button
               type="button"

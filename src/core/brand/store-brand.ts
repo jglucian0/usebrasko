@@ -9,6 +9,8 @@ export type StoreBrandInput = {
   name: string;
   slug: string;
   address: string | null;
+  /** @ do Instagram cadastrado pela loja (tenants.instagram_handle); a marca própria usa o texto fixo. */
+  instagramHandle?: string | null;
   /** true = loja de marca própria (textos editoriais fixos). */
   flagship: boolean;
 };
@@ -68,6 +70,8 @@ function cleanAddress(address: string | null): string | null {
   return text ? text : null;
 }
 
+import { instagramUrl } from "@/core/storefront/hero";
+
 export function buildStoreBrand(input: StoreBrandInput): StoreBrand {
   const name = input.name.trim() || "Loja";
   const address = cleanAddress(input.address);
@@ -103,7 +107,7 @@ export function buildStoreBrand(input: StoreBrandInput): StoreBrand {
     ogAlt: `${name} — cardápio online e delivery`,
     slogan: null,
     about: `Faça seu pedido online no ${name}: entrega ou retirada, com acompanhamento em tempo real.`,
-    instagramUrl: null,
+    instagramUrl: instagramUrl(input.instagramHandle),
     address,
     mapsQuery: address ? `${name} ${address}` : name,
     legalCompany: name,
@@ -147,6 +151,8 @@ export type LegalContact = {
   instagram: string | null;
   /** WhatsApp da loja (só dígitos, com DDI); nulo = sem botão. */
   whatsapp: string | null;
+  /** Nome da área do cliente nos textos: "Meu Passaporte" na marca própria, "Meus pedidos" nas demais. */
+  accountArea: string;
 };
 
 export function legalContactFromBrand(brand: StoreBrand, whatsapp: string | null | undefined): LegalContact {
@@ -157,5 +163,6 @@ export function legalContactFromBrand(brand: StoreBrand, whatsapp: string | null
     city: cityFromAddress(brand.address),
     instagram: brand.instagramUrl,
     whatsapp: digits ? (digits.startsWith("55") ? digits : `55${digits}`) : null,
+    accountArea: brand.flagship ? "Meu Passaporte" : "Meus pedidos",
   };
 }

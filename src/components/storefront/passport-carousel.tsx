@@ -10,6 +10,7 @@ import { scrollToElement } from "@/lib/smooth-scroll";
 import { ApprovedStamp, CircleStamp } from "./brand-marks";
 import { cardImageLoading } from "./card-image-priority";
 import { PASSPORT_SELECT_EVENT, type Destination } from "./destinations";
+import { requestMenuCategory } from "./menu-bridge";
 import { useHeroSync } from "./hero-sync";
 import { ImageFrame } from "./image-placeholder";
 import { PassportStamp } from "./passport-stamp";
@@ -20,9 +21,25 @@ export type CarouselCard = {
   dish: string;
   /** Produto exibido no cartão; permite pedir direto pelo cartão de embarque. */
   product: CatalogProduct | null;
+  /** Imagem pronta do cartão da loja (sobrepõe a arte padrão do destino). */
+  artworkUrl?: string | null;
+  /** Categoria do cardápio para onde o clique no cartão leva (âncora). Sem ela, filtra pelo destino (Passaporte). */
+  categoryId?: string | null;
+  /** Selos do cartão desenhado (padrão: Passaporte Burguer). */
+  brand?: { word: string; stampTop: string; stampBottom: string; showStamps?: boolean };
 };
 
 const AUTOPLAY_MS = 4500;
+
+/** Com menos cartões que isto o leque duplica a lista, para sempre haver cartões em espera e nenhum atravessar o palco. */
+export const MIN_RING_SLOTS = 6;
+
+/** Lista do anel: repete os cartões até ter ao menos MIN_RING_SLOTS (cada cópia com a própria chave). */
+export function ringOf<T>(items: T[]): T[] {
+  if (items.length < 2 || items.length >= MIN_RING_SLOTS) return items;
+  const copies = Math.ceil(MIN_RING_SLOTS / items.length);
+  return Array.from({ length: copies }, () => items).flat();
+}
 
 type Slot = -1 | 0 | 1 | 2;
 
@@ -48,6 +65,14 @@ function slotOfIndex(i: number, index: number, count: number): Slot {
   return 2;
 }
 
+function selectCard(card: CarouselCard) {
+  if (card.categoryId) {
+    requestMenuCategory(card.categoryId);
+    return;
+  }
+  selectDestination(card.destination.id);
+}
+
 function selectDestination(id: string) {
   window.dispatchEvent(new CustomEvent(PASSPORT_SELECT_EVENT, { detail: id }));
   scrollToElement(document.getElementById("cardapio"));
@@ -68,14 +93,15 @@ const CARD_IMAGES: Record<string, string> = {
 function PassportCard({ card, active, slot }: { card: CarouselCard; active: boolean; slot: Slot }) {
   const { destination } = card;
   const imageLoading = cardImageLoading(slot);
-  const artwork = CARD_IMAGES[destination.id];
+  const artwork = card.artworkUrl ?? CARD_IMAGES[destination.id];
+  const brand = card.brand ?? { word: "Passaporte", stampTop: "PASSAPORTE", stampBottom: "BURGUER" };
 
   if (artwork) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={artwork}
-        alt={`Cartão de embarque ${destination.cardTitle}: hambúrguer artesanal ${card.dish} do Passaporte Burguer`}
+        alt={`Cartão ${destination.cardTitle}: ${card.dish}`}
         width={509}
         height={801}
         loading={imageLoading.loading}
@@ -100,23 +126,27 @@ function PassportCard({ card, active, slot }: { card: CarouselCard; active: bool
       {/* Faixa superior: marca d'água + carimbos, na cor do destino */}
       <div className="relative z-10 shrink-0 pt-3" style={{ color: destination.accent }}>
         <p className="text-center font-display text-[10px] font-semibold uppercase tracking-[0.4em] text-ink/30">
-          Passaporte
+          {brand.word}
         </p>
-        <ApprovedStamp
-          key={active ? "on" : "off"}
-          width={70}
-          className={cn(
-            "absolute -left-2 top-4 -rotate-12 drop-shadow-sm",
-            active && "animate-stamp-in",
-          )}
-        />
-        <CircleStamp
-          id={`card-dest-${destination.id}`}
-          topText="PASSAPORTE"
-          bottomText="BURGUER"
-          size={52}
-          className="absolute -right-2 top-2 rotate-[14deg] drop-shadow-sm"
-        />
+        {brand.showStamps !== false ? (
+          <>
+            <ApprovedStamp
+              key={active ? "on" : "off"}
+              width={70}
+              className={cn(
+                "absolute -left-2 top-4 -rotate-12 drop-shadow-sm",
+                active && "animate-stamp-in",
+              )}
+            />
+            <CircleStamp
+              id={`card-dest-${destination.id}`}
+              topText={brand.stampTop}
+              bottomText={brand.stampBottom}
+              size={52}
+              className="absolute -right-2 top-2 rotate-[14deg] drop-shadow-sm"
+            />
+          </>
+        ) : null}
       </div>
 
       {/* Foto do lanche: domina o cartão. Placeholder até existir image_url. */}
@@ -154,13 +184,25 @@ function PassportCard({ card, active, slot }: { card: CarouselCard; active: bool
  * Carrossel em leque: setas, arraste e clique nos cartões laterais trazem o
  * destino para o centro. Clicar no cartão central filtra o cardápio.
  */
-export function PassportCarousel({ cards }: { cards: CarouselCard[] }) {
+export function PassportCarousel({ cards, title = "Destinos", subtitle = "(Hambúrgueres)" }: { cards: CarouselCard[]; title?: string; subtitle?: string }) {
   const count = cards.length;
   const { index, setIndex } = useHeroSync();
   const pointerStart = useRef<number | null>(null);
   const swiped = useRef(false);
   const prevSlots = useRef<Record<string, Slot>>({});
   const wrapped = useRef<Set<string>>(new Set());
+
+  /* Anel virtual (poucos cartões): posição "desenrolada" que só avança/recua, para o cartão que sai ir para trás em vez de saltar de lado. */
+  const ring = ringOf(cards);
+  const virtual = ring.length !== count;
+  const pos = useRef(index);
+  const lastIndex = useRef(index);
+  if (index !== lastIndex.current) {
+    let d = (((index - lastIndex.current) % count) + count) % count;
+    if (d > count / 2) d -= count;
+    pos.current += d;
+    lastIndex.current = index;
+  }
 
   useLayoutEffect(() => {
     prevSlots.current = Object.fromEntries(
@@ -183,7 +225,7 @@ export function PassportCarousel({ cards }: { cards: CarouselCard[] }) {
   // Cartão que pularia de -1 para +1 (ou o inverso) atravessaria o palco por
   // cima do central. Esse cartão não desliza: troca de lugar e entra com fade.
   const nextWrapped = new Set<string>();
-  cards.forEach((c, i) => {
+  if (!virtual) cards.forEach((c, i) => {
     const before = prevSlots.current[c.destination.id];
     const now = slotOfIndex(i, index, count);
     if (before !== undefined && before !== now && Math.abs(before - now) === 2 && before !== 2 && now !== 2) {
@@ -194,7 +236,7 @@ export function PassportCarousel({ cards }: { cards: CarouselCard[] }) {
 
   const go = (delta: number) => setIndex((i) => (i + delta + count) % count);
 
-  const slotOf = (i: number): Slot => slotOfIndex(i, index, count);
+  const slotOf = (i: number): Slot => (virtual ? slotOfIndex(i, ((pos.current % ring.length) + ring.length) % ring.length, ring.length) : slotOfIndex(i, index, count));
 
   return (
     <div
@@ -216,8 +258,8 @@ export function PassportCarousel({ cards }: { cards: CarouselCard[] }) {
           <ArrowLeft className="h-7 w-7" strokeWidth={2.5} />
         </button>
         <div className="text-center leading-tight">
-          <p className="font-display text-2xl font-semibold text-white">Destinos</p>
-          <p className="text-sm text-slate-300">(Hambúrgueres)</p>
+          <p className="font-display text-2xl font-semibold text-white">{title}</p>
+          <p className="text-sm text-slate-300">{subtitle}</p>
         </div>
         <button
           type="button"
@@ -253,14 +295,14 @@ export function PassportCarousel({ cards }: { cards: CarouselCard[] }) {
         </div>
 
         <div className="absolute inset-0 flex items-center justify-center">
-          {cards.map((card, i) => {
+          {ring.map((card, i) => {
             const slot = slotOf(i);
             const isCenter = slot === 0;
             const isWrapping = wrapped.current.has(card.destination.id);
 
             return (
               <div
-                key={card.destination.id}
+                key={virtual ? `${card.destination.id}-${i}` : card.destination.id}
                 role="button"
                 tabIndex={slot === 2 ? -1 : 0}
                 aria-hidden={slot === 2}
@@ -271,14 +313,14 @@ export function PassportCarousel({ cards }: { cards: CarouselCard[] }) {
                 }
                 onClick={() => {
                   if (swiped.current) return;
-                  if (isCenter) selectDestination(card.destination.id);
-                  else setIndex(i);
+                  if (isCenter) selectCard(card);
+                  else setIndex(i % count);
                 }}
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" && e.key !== " ") return;
                   e.preventDefault();
-                  if (isCenter) selectDestination(card.destination.id);
-                  else setIndex(i);
+                  if (isCenter) selectCard(card);
+                  else setIndex(i % count);
                 }}
                 className={cn(
                   "absolute w-[220px] cursor-pointer will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold max-md:h-[clamp(205px,32svh,280px)] max-md:w-[calc(clamp(205px,32svh,280px)*0.635)] max-md:overflow-hidden max-md:rounded-xl sm:w-[235px] max-md:sm:w-[calc(clamp(205px,32svh,280px)*0.635)]",

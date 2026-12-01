@@ -17,7 +17,7 @@ const GRID_BG: React.CSSProperties = {
 /** Sempre Brasko: a recuperação de senha é da plataforma, mesmo nas lojas com marca própria. */
 export default function RecoverPasswordPage() {
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#071329] p-4" style={GRID_BG}>
+    <main className="flex min-h-dvh items-center justify-center bg-[#121417] p-4" style={GRID_BG}>
       <RecoverForm />
     </main>
   );

@@ -27,7 +27,7 @@ export function SuperAdminLoginForm({ configured }: { configured: boolean }) {
 
       {!configured ? (
         <p role="alert" className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm text-amber-200">
-          Área não configurada: defina SUPER_ADMIN_EMAILS e SUPER_ADMIN_SECRET no ambiente.
+          Área não configurada: defina SUPER_ADMIN_USERS no ambiente (gere cada entrada com npm run super-admin:hash).
         </p>
       ) : null}
 

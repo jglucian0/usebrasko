@@ -3,7 +3,8 @@ import { and, asc, desc, eq, gt, inArray, lte, or } from "drizzle-orm";
 import { sendFailureOutcome } from "@/core/failures/send-failure";
 import { describeCartForTemplate, restoreSavedCart, type RestoredLine } from "@/core/cart/saved-cart";
 import { couponCodeFor, formatCouponDeadline, reopenTemplateParams } from "@/core/marketing/campaign";
-import { DEFAULT_ATTENDANT_NAME, DEFAULT_STORE_LABEL, DEFAULT_CART_COUPON_TEXT, DEFAULT_CART_TEXT, randomDelayMs, renderBotText } from "@/core/store/bot-messages";
+import { DEFAULT_ATTENDANT_NAME, DEFAULT_STORE_LABEL, randomDelayMs, renderBotText } from "@/core/store/bot-messages";
+import { abandonedChatVariants, defaultCartCouponText, defaultCartText, reopenVariants } from "@/core/store/niche";
 import { getStoreStatus, nextOpeningAt } from "@/core/store/opening-hours";
 import { isStoreOpenWithMargin } from "@/lib/cron/guard";
 import { isOpenWithMargin } from "@/lib/cron/operating-window";
@@ -37,24 +38,16 @@ export function sameDaySaoPaulo(a: Date, b: Date): boolean {
 }
 
 /** Variações (humanizado): a primeira é o texto aprovado pela loja. */
-export function reopenMessage(firstName: string | null, variant: number, attendant: string = DEFAULT_ATTENDANT_NAME, store: string = DEFAULT_STORE_LABEL): string {
+export function reopenMessage(firstName: string | null, variant: number, attendant: string = DEFAULT_ATTENDANT_NAME, store: string = DEFAULT_STORE_LABEL, niche?: string | null): string {
   const name = firstName ? ` ${firstName}` : "";
-  const variants = [
-    `Oi${name}! Aqui é a ${attendant} da ${store} 😄 Vi que você passou por aqui há pouco, mas seu pedido ainda não chegou pra gente. Bora matar essa fome?`,
-    `Oi${name}! Já abrimos aqui na ${store} 🍔 Você tinha falado com a gente e a chapa já está quente. Quer dar uma olhada no cardápio?`,
-    `E aí${name}! Passando pra avisar que a ${store} já está aberta 😋 Bora escolher o lanche de hoje?`,
-  ];
+  const variants = reopenVariants(niche, { name, attendant, store });
   return variants[((variant % variants.length) + variants.length) % variants.length];
 }
 
 /** Cliente puxou conversa com a loja ABERTA e não fechou pedido: variações do convite (só dentro das 24 h, texto livre). */
-export function abandonedChatMessage(firstName: string | null, variant: number): string {
+export function abandonedChatMessage(firstName: string | null, variant: number, niche?: string | null): string {
   const name = firstName ? ` ${firstName}` : "";
-  const variants = [
-    `Oi${name}! Ficou alguma dúvida? Se quiser, monta o pedido rapidinho pelo cardápio aqui embaixo 🍔`,
-    `E aí${name}, ainda bateu fome? A chapa está quente e o cardápio está aqui pra você escolher 😋`,
-    `Oi${name}! Passando pra ver se deu tudo certo. Quando quiser pedir, é só tocar no botão abaixo 😉`,
-  ];
+  const variants = abandonedChatVariants(niche, name);
   return variants[((variant % variants.length) + variants.length) % variants.length];
 }
 
@@ -371,7 +364,8 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
   if (!status.isOpen) return summary; // fechada: os itens continuam na fila
 
   const bm = settings.botMessages;
-  const [tenantRow] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  const [tenantRow] = await db.select({ name: tenants.name, niche: tenants.niche }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  const niche = tenantRow?.niche;
   const storeName = tenantRow?.name?.trim() || DEFAULT_STORE_LABEL;
   const earlyOpenThreshold = new Date(now.getTime() + bm.reopenDelayMaxMin * 60_000 + 60_000);
 
@@ -532,7 +526,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
               ? await createCartCoupon(tenantId, item.phone, bm.cartCouponPercent, bm.cartCouponValidHours, now)
               : null;
           couponId = coupon?.id ?? null;
-          const raw = bm.cartText.trim() || (coupon ? DEFAULT_CART_COUPON_TEXT : DEFAULT_CART_TEXT);
+          const raw = bm.cartText.trim() || (coupon ? defaultCartCouponText(niche) : defaultCartText(niche));
           const body = renderBotText(raw, {
             nome: firstName,
             atendente: bm.attendantName,
@@ -553,8 +547,8 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           const body = custom
             ? renderBotText(custom, { nome: firstName, atendente: bm.attendantName, loja: storeName })
             : isAbandoned
-              ? abandonedChatMessage(firstName, variant)
-              : reopenMessage(firstName, variant, bm.attendantName, storeName);
+              ? abandonedChatMessage(firstName, variant, niche)
+              : reopenMessage(firstName, variant, bm.attendantName, storeName, niche);
           const { url } = generateQuickMenuLink(item.phone, MENU_LINK_MINUTES);
           await send.cta(item.phone, body, isAbandoned ? "Ver cardápio" : "Cardápio Rápido", url);
           await db
@@ -565,7 +559,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           await send.template(item.phone, template.name, template.language, reopenTemplateParams(firstName ?? "amigo(a)", bm.attendantName));
           await db
             .insert(whatsappMessages)
-            .values({ phone: item.phone, role: "assistant", content: reopenMessage(firstName, 0, bm.attendantName, storeName), mediaType: "text" })
+            .values({ phone: item.phone, role: "assistant", content: reopenMessage(firstName, 0, bm.attendantName, storeName, niche), mediaType: "text" })
             .catch(() => undefined);
         }
         summary.sent++;

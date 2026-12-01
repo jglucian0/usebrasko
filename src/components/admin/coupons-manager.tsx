@@ -222,7 +222,7 @@ function CouponForm({ onDone, products, coupon }: { onDone: () => void; products
                 aria-pressed={type === t}
                 className={cn(
                   "flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition",
-                  type === t ? "bg-brand text-black" : "text-muted",
+                  type === t ? "bg-brand text-brand-fg" : "text-muted",
                 )}
               >
                 {t === "PERCENT" ? "Percentual (%)" : "Valor fixo (R$)"}
@@ -292,7 +292,7 @@ function CouponForm({ onDone, products, coupon }: { onDone: () => void; products
                 onClick={() => setWeekdays((prev) => (on ? prev.filter((d) => d !== day) : [...prev, day]))}
                 className={cn(
                   "rounded-lg border px-3 py-1.5 text-sm font-semibold capitalize transition",
-                  on ? "border-brand bg-brand text-black" : "border-slate-200 bg-white text-slate-600",
+                  on ? "border-brand bg-brand text-brand-fg" : "border-slate-200 bg-white text-slate-600",
                 )}
               >
                 {label}
@@ -428,7 +428,7 @@ function PersonalCoupons({ coupons }: { coupons: AdminCoupon[] }) {
             onClick={() => setOrigin(o)}
             className={cn(
               "rounded-lg border px-3 py-1.5 text-sm font-semibold transition",
-              origin === o ? "border-brand bg-brand text-black" : "border-slate-200 bg-white text-slate-600",
+              origin === o ? "border-brand bg-brand text-brand-fg" : "border-slate-200 bg-white text-slate-600",
             )}
           >
             {o === "ALL" ? "Todos" : ORIGIN_LABELS[o]}

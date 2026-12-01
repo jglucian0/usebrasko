@@ -125,6 +125,16 @@ export const tenants = pgTable(
     customDomain: text("custom_domain"),
     phoneWhatsapp: text("phone_whatsapp"),
     logoUrl: text("logo_url"),
+    /** Logo do PAINEL (menu lateral), separado do logo do cardápio; nulo = o painel usa o logo do cardápio. */
+    panelLogoUrl: text("panel_logo_url"),
+    /** Vitrine: @ do Instagram e textos do hero. `hero_theme` nulo = hero original (PASSPORT_TRAVEL); STANDARD_SHOWCASE = vitrine nova. */
+    instagramHandle: text("instagram_handle"),
+    heroTheme: text("hero_theme"),
+    heroBadgeText: text("hero_badge_text"),
+    heroTitle: text("hero_title"),
+    heroSubtitle: text("hero_subtitle"),
+    /** Tema visual do SITE DO CLIENTE da loja ({accent, dark, ink?, accentDeep?}, core/brand/store-theme.ts); nulo = visual padrão. */
+    theme: jsonb("theme"),
     /** Plano "marca própria": painel, login, erro e apps da equipe com o nome da loja (sem Brasko). O cardápio é sempre da loja. */
     whiteLabel: boolean("white_label").notNull().default(false),
     primaryColor: text("primary_color").notNull().default("#f5a623"),
@@ -135,6 +145,12 @@ export const tenants = pgTable(
     loyaltyMode: text("loyalty_mode").notNull().default("CASHBACK"),
     /** star | coins | gift | plane (avião só no tema viagem) */
     loyaltyIcon: text("loyalty_icon").notNull().default("coins"),
+    /** Nicho (HAMBURGUERIA | PIZZARIA | RESTAURANTE | CAFETERIA): vocabulário dos textos padrão do bot. Definido pelo operador. */
+    niche: text("niche").notNull().default("HAMBURGUERIA"),
+    /** Tema da área do cliente (STANDARD | PASSPORT_TRAVEL), definido pelo operador (core/customer/portal.ts). */
+    customerPortalTheme: text("customer_portal_theme").notNull().default("STANDARD"),
+    /** Coleção de carimbos na área do cliente (só no tema de viagem). */
+    enableStampsCollection: boolean("enable_stamps_collection").notNull().default(false),
     minOrderCents: integer("min_order_cents").notNull().default(0),
     isManuallyClosed: boolean("is_manually_closed").notNull().default(false),
     openingHours: jsonb("opening_hours").$type<OpeningHours>().notNull(),
@@ -202,6 +218,8 @@ export const storeSettings = pgTable(
     dineInSettings: jsonb("dine_in_settings").$type<Partial<DineInSettings>>(),
     /** Módulos opcionais do painel (marketing, gestão avançada); nulo = só o núcleo. O salão fica em `dineInSettings.enabled`. */
     modules: jsonb("modules").$type<StoredModules>(),
+    /** Página de links (/links): foto e lista de links editáveis; nulo = links automáticos da loja. */
+    linksPage: jsonb("links_page"),
     /** Ativação guiada (`/admin/ativacao`): estado e escolhas; nulo = loja nova com ativação pendente. */
     onboarding: jsonb("onboarding").$type<Partial<OnboardingState>>(),
     /** Identidade da assistente do painel (nome e avatar); nulo = Malu. */
@@ -235,6 +253,8 @@ export const adminUsers = pgTable(
     isActive: boolean("is_active").notNull().default(true),
     /** Foto de perfil (URL pública no R2); nulo = só a inicial do nome. */
     avatarUrl: text("avatar_url"),
+    /** Telefone/WhatsApp do usuário (só dígitos, com DDD); opcional. */
+    phone: text("phone"),
     /** Versão da sessão: o JWT carrega este número; incrementar revoga todos os tokens emitidos antes. */
     tokenVersion: integer("token_version").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1587,8 +1607,30 @@ export const cashDrawerShifts = pgTable(
     notes: text("notes"),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Quem abriu/fechou o turno (nome gravado na hora; `db:migrate-cash-register`). */
+    openedByName: text("opened_by_name"),
+    closedByName: text("closed_by_name"),
   },
   (t) => [uniqueIndex("cash_drawer_tenant_date_uq").on(t.tenantId, t.shiftDate)],
+);
+
+/** Suprimentos (entradas manuais de dinheiro) de um turno de caixa. A sangria é um lançamento `CASH_DRAWER` no razão. */
+export const cashDrawerSupplies = pgTable(
+  "cash_drawer_supplies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    shiftId: uuid("shift_id")
+      .notNull()
+      .references(() => cashDrawerShifts.id, { onDelete: "cascade" }),
+    amountCents: integer("amount_cents").notNull(),
+    reason: text("reason").notNull(),
+    createdByName: text("created_by_name"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("cash_drawer_supplies_shift_idx").on(t.tenantId, t.shiftId)],
 );
 
 /** Parâmetros financeiros da loja (alíquota de imposto e taxas estimadas dos meios de pagamento). */

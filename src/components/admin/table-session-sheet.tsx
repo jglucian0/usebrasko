@@ -367,7 +367,7 @@ function AccountTab({
                     },
                   )
                 }
-                className="h-10 rounded-lg bg-amber-600 px-4 text-sm font-bold text-white disabled:opacity-50"
+                className="h-10 rounded-lg bg-brand px-4 text-sm font-bold text-white disabled:opacity-50"
               >
                 Transferir
               </button>
@@ -492,7 +492,7 @@ function NewOrderTab({
                   <span className="w-5 text-center text-sm font-bold">{cart[p.id]}</span>
                 </>
               ) : null}
-              <button type="button" onClick={() => change(p.id, 1)} className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500 text-slate-900" aria-label="Mais">
+              <button type="button" onClick={() => change(p.id, 1)} className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-brand-fg" aria-label="Mais">
                 <Plus className="h-4 w-4" />
               </button>
             </div>
@@ -516,7 +516,7 @@ function NewOrderTab({
             },
           )
         }
-        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 text-sm font-extrabold text-slate-900 disabled:opacity-50"
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand text-sm font-extrabold text-brand-fg disabled:opacity-50"
       >
         <Send className="h-4 w-4" /> Enviar para a cozinha {lines.length > 0 ? `• ${formatCents(total)}` : ""}
       </button>
@@ -617,7 +617,7 @@ function CloseTab({
             ))}
           </div>
         ) : null}
-        <p className={cn("text-sm font-bold", missing > 0 ? "text-amber-700" : "text-emerald-700")}>
+        <p className={cn("text-sm font-bold", missing > 0 ? "text-brand" : "text-emerald-700")}>
           {missing > 0 ? `Falta ${formatCents(missing)}` : paid > bill.totalCents ? `Troco ${formatCents(paid - bill.totalCents)}` : "Conta paga"}
         </p>
       </div>
@@ -703,7 +703,7 @@ function SplitByItems({
                         type="button"
                         aria-pressed={on}
                         onClick={() => toggle(item.id, p)}
-                        className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-bold", on ? "bg-amber-500 text-slate-900" : "bg-slate-100 text-slate-500")}
+                        className={cn("h-8 min-w-8 rounded-lg px-2 text-xs font-bold", on ? "bg-brand text-brand-fg" : "bg-slate-100 text-slate-500")}
                       >
                         {p + 1}
                       </button>

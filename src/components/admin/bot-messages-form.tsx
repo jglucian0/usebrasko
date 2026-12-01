@@ -8,15 +8,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
-  DEFAULT_CART_COUPON_TEXT,
-  DEFAULT_CART_TEXT,
   DEFAULT_CLOSED_TEXT,
-  DEFAULT_RATING_TEXT,
-  DEFAULT_REOPEN_TEXT,
   DEFAULT_ATTENDANT_NAME,
   previewBotText,
   type BotMessages,
 } from "@/core/store/bot-messages";
+
+import { defaultCartCouponText, defaultCartText, defaultRatingText, defaultReopenText } from "@/core/store/niche";
 
 import { FormField } from "./form-field";
 import { Toast, type ToastState } from "./toast";
@@ -98,7 +96,12 @@ function Block({
 
 /** Configura as mensagens automáticas do bot: textos (vazio = padrão da casa) e quanto tempo espera para enviar. */
 /** `storeName`: nome da loja, usado nas prévias no lugar da variável {loja}. */
-export function BotMessagesForm({ messages, storeName }: { messages: BotMessages; storeName?: string }) {
+export function BotMessagesForm({ messages, storeName, niche }: { messages: BotMessages; storeName?: string; niche?: string | null }) {
+  /* Os textos de exemplo (e os padrões quando o campo fica em branco) seguem o nicho da loja. */
+  const DEFAULT_REOPEN_TEXT = defaultReopenText(niche);
+  const DEFAULT_CART_TEXT = defaultCartText(niche);
+  const DEFAULT_CART_COUPON_TEXT = defaultCartCouponText(niche);
+  const DEFAULT_RATING_TEXT = defaultRatingText(niche);
   const { run, isPending, error, setError } = useRunAction();
   const [toast, setToast] = useState<ToastState>(null);
   const dismiss = useCallback(() => setToast(null), []);

@@ -1,9 +1,11 @@
 import { z } from "zod";
 
+import { customerPortalThemeSchema } from "@/core/customer/portal";
 import { loyaltyProgramSchema, resolveLoyalty } from "@/core/loyalty/program";
 import { DEFAULT_ASSISTANT_NAME } from "@/core/onboarding/assistant";
 import { DEFAULT_BOT_MESSAGES } from "@/core/store/bot-messages";
 import { DEFAULT_DINE_IN_SETTINGS } from "@/core/store/dine-in-settings";
+import { DEFAULT_NICHE, nicheSchema } from "@/core/store/niche";
 import type { OpeningHours } from "@/core/store/opening-hours";
 import { isValidTenantSlug, normalizeHost } from "@/core/tenant/host";
 
@@ -42,6 +44,12 @@ export const modulesInputSchema = z.object({
 });
 export type ModulesInput = z.infer<typeof modulesInputSchema>;
 
+/** Experiência da área do cliente: só o operador define (padrão Brasko, sem carimbos). */
+const portalFields = {
+  customerPortalTheme: customerPortalThemeSchema.default("STANDARD"),
+  enableStampsCollection: z.boolean().default(false),
+};
+
 const loyaltyFields = {
   loyaltyProgramName: z.string(),
   loyaltyUnitLabel: z.string(),
@@ -60,8 +68,11 @@ export const createTenantSchema = z
     slug: z.string().trim().toLowerCase().refine(isValidTenantSlug, "Slug inválido: 3 a 30 caracteres (a-z, 0-9, hífen no meio), fora dos nomes reservados."),
     host: hostField,
     primaryColor: hexColor.default(DEFAULT_PRIMARY_COLOR),
+    /** Hamburgueria, pizzaria, restaurante ou cafeteria: ajusta o vocabulário dos textos padrão do bot. */
+    niche: nicheSchema.default(DEFAULT_NICHE),
     assistantName: z.string().trim().min(2, "A assistente precisa de ao menos 2 letras.").max(30).default(DEFAULT_ASSISTANT_NAME),
     ...loyaltyFields,
+    ...portalFields,
     ...modulesInputSchema.shape,
     ownerName: z.string().trim().min(2, "Informe o nome do proprietário.").max(80),
     ownerEmail: z.string().trim().toLowerCase().email("E-mail inválido.").max(160),
@@ -84,7 +95,9 @@ export const updateTenantSchema = z
     name: z.string().trim().min(2).max(80),
     host: hostField,
     primaryColor: hexColor,
+    niche: nicheSchema,
     ...loyaltyFields,
+    ...portalFields,
     ...modulesInputSchema.shape,
     /** Vazio = não mexe na senha do proprietário. */
     newOwnerPassword: z
@@ -100,6 +113,14 @@ export const updateTenantSchema = z
   });
 export type UpdateTenantInput = z.infer<typeof updateTenantSchema>;
 
+/** Carimbos só existem no tema de viagem: fora dele a coleção fica sempre desligada. */
+export function customerPortalFromInput(input: { customerPortalTheme: "STANDARD" | "PASSPORT_TRAVEL"; enableStampsCollection: boolean }) {
+  return {
+    customerPortalTheme: input.customerPortalTheme,
+    enableStampsCollection: input.customerPortalTheme === "PASSPORT_TRAVEL" && input.enableStampsCollection,
+  };
+}
+
 /** Módulos como a loja os guarda: marketing e gestão em `modules`, salão em `dine_in_settings.enabled`. */
 export function storedModulesFromInput(input: ModulesInput) {
   return { modules: { marketing: input.moduleMarketing, erpFinance: input.moduleErpFinance }, dineInEnabled: input.moduleDineIn };
@@ -111,12 +132,15 @@ export type TenantCreationPlan = {
     name: string;
     slug: string;
     primaryColor: string;
+    niche: string;
     openingHours: OpeningHours;
     whiteLabel: false;
     loyaltyProgramName: string;
     loyaltyUnitLabel: string;
     loyaltyMode: string;
     loyaltyIcon: string;
+    customerPortalTheme: string;
+    enableStampsCollection: boolean;
   };
   owner: { tenantId: string; name: string; email: string; passwordHash: string; role: "OWNER" };
   settings: {
@@ -140,12 +164,14 @@ export function buildTenantCreationPlan(input: CreateTenantInput, ids: { tenantI
       name: input.name,
       slug: input.slug,
       primaryColor: input.primaryColor,
+      niche: input.niche,
       openingHours: STARTER_OPENING_HOURS,
       whiteLabel: false,
       loyaltyProgramName: loyalty.name,
       loyaltyUnitLabel: loyalty.unitLabel,
       loyaltyMode: loyalty.mode,
       loyaltyIcon: loyalty.icon,
+      ...customerPortalFromInput(input),
     },
     owner: { tenantId: ids.tenantId, name: input.ownerName, email: input.ownerEmail, passwordHash: ids.passwordHash, role: "OWNER" },
     settings: {

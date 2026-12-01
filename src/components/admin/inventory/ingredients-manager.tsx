@@ -17,7 +17,7 @@ import { BASE_UNIT_LABELS, BASE_UNITS, convertPurchaseQty, formatBaseQty, format
 import { cn, formatCents } from "@/lib/utils";
 import { applyPurchase, costCents } from "@/core/inventory/weighted-average";
 
-const selectCls = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500";
+const selectCls = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand";
 const inputCls = "border-slate-300 bg-white text-slate-900";
 
 export type IngredientView = {
@@ -199,7 +199,7 @@ export function IngredientsManager({ ingredients, accounts }: { ingredients: Ing
             <Plus className="h-4 w-4" /> Novo insumo
           </Button>
           <label className="flex items-center gap-2 text-sm text-slate-600">
-            <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-4 w-4 accent-amber-500" />
+            <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-4 w-4 accent-brand" />
             Mostrar inativos
           </label>
         </div>
@@ -297,7 +297,7 @@ export function IngredientsManager({ ingredients, accounts }: { ingredients: Ing
                 </FormField>
               ) : (
                 <label className="flex items-center gap-2 text-sm font-medium">
-                  <input type="checkbox" checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} className="h-4 w-4 accent-amber-500" />
+                  <input type="checkbox" checked={draft.active} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} className="h-4 w-4 accent-brand" />
                   Insumo ativo
                 </label>
               )}
@@ -343,7 +343,7 @@ export function IngredientsManager({ ingredients, accounts }: { ingredients: Ing
                 <Input className={inputCls} type="date" value={purchase.date} onChange={(e) => setPurchase({ ...purchase, date: e.target.value })} required />
               </FormField>
               <label className="flex items-center gap-2 text-sm font-medium">
-                <input type="checkbox" checked={purchase.paid} onChange={(e) => setPurchase({ ...purchase, paid: e.target.checked })} className="h-4 w-4 accent-amber-500" />
+                <input type="checkbox" checked={purchase.paid} onChange={(e) => setPurchase({ ...purchase, paid: e.target.checked })} className="h-4 w-4 accent-brand" />
                 Já foi pago
               </label>
               {purchase.paid ? (

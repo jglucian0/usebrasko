@@ -5,6 +5,7 @@ import { LoginForm } from "@/components/admin/login-form";
 import { getActiveAdminSession } from "@/infra/auth/active-session";
 import { panelUsesOwnBrand } from "@/core/brand/store-brand";
 import { getRequestBrand } from "@/infra/brand/get-brand";
+import { LoginFooter } from "@/components/admin/login-footer";
 import { getHostTarget, getTenantRef } from "@/infra/tenant/resolve";
 
 export const metadata: Metadata = { title: "Entrar | Admin", robots: { index: false, follow: false } };
@@ -34,8 +35,9 @@ export default async function AdminLoginPage() {
   const ownBrand = found && !brasko ? panelUsesOwnBrand(found.whiteLabel) : false;
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#121417] p-4" style={GRID_BG}>
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-[#121417] px-4 py-8" style={GRID_BG}>
       <LoginForm brandName={ownBrand ? found?.brand.name ?? null : null} storeName={ref?.name ?? null} />
+      <LoginFooter />
     </main>
   );
 }

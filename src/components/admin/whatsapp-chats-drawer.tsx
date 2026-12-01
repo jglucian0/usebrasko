@@ -215,7 +215,7 @@ export function WhatsAppChatsDrawer({
                         "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition disabled:opacity-60",
                         paused
                           ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                          : "bg-[#071329] text-white hover:bg-[#0A2540]",
+                          : "bg-[#121417] text-white hover:bg-[#1B1F25]",
                       )}
                     >
                       {busy === chat.phone ? (

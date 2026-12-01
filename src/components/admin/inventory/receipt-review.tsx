@@ -14,7 +14,7 @@ import type { ReceiptAccountCode, ReceiptItem } from "@/core/fiscal/receipt-appr
 import { BASE_UNIT_LABELS, BASE_UNITS, convertPurchaseQty, suggestFactor, type BaseUnit } from "@/core/inventory/units";
 import { cn, formatCents } from "@/lib/utils";
 
-const selectCls = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500";
+const selectCls = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand";
 const inputCls = "h-11 border-slate-300 bg-white text-slate-900";
 
 export type ReviewIngredient = { id: string; name: string; baseUnit: BaseUnit };
@@ -297,7 +297,7 @@ export function ReceiptReview({
                 </>
               ) : null}
 
-              <p className={cn("text-xs font-semibold", s.ok ? "text-emerald-700" : "text-amber-700")}>{s.text}</p>
+              <p className={cn("text-xs font-semibold", s.ok ? "text-emerald-700" : "text-brand")}>{s.text}</p>
             </li>
           );
         })}

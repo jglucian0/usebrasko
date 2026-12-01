@@ -19,6 +19,8 @@ import { bufferInbound, processAfterDebounce } from "@/infra/whatsapp/inbox";
 import { processOwnerReceipt, processOwnerText, splitOwnerReceipts } from "@/infra/receipts/whatsapp-intake";
 import { errorSummary } from "@/infra/whatsapp/log";
 import { isKnownBotNumber } from "@/core/whatsapp/channel";
+import { isPlatformNumber } from "@/core/whatsapp/platform-inbox";
+import { handlePlatformMessages } from "@/infra/receipts/platform-intake";
 import { findChannelByNumber } from "@/infra/whatsapp/channel";
 import { runWithWhatsAppChannel, type WhatsAppCredentials } from "@/infra/whatsapp/channel-scope";
 import { extractInboundMessages, safeEqual, verifyMetaSignature, type InboundMessage } from "@/infra/whatsapp/webhook";
@@ -219,6 +221,7 @@ export async function POST(request: Request) {
     /* O bot só atende números conhecidos: o do ambiente (loja original) e os canais ativos das lojas.
        Mensagens recebidas em outro número (ex.: o do login por OTP) não entram. */
     const envNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+    const platformNumberId = process.env.PLATFORM_WHATSAPP_PHONE_NUMBER_ID?.trim() || undefined;
     const candidates = extractInboundMessages(payload).filter(
       (m) => !(m.mediaType === "text" && (CODE_REGEX.test(m.content) || isOtpRequestMessage(m.content))),
     );
@@ -226,11 +229,15 @@ export async function POST(request: Request) {
     /* Descobre a loja de cada número recebido (uma consulta por número distinto). */
     const channels = new Map<string, WhatsAppCredentials & { tenantId: string }>();
     for (const id of new Set(candidates.map((m) => m.phoneNumberId).filter((v): v is string => Boolean(v)))) {
-      if (id === envNumberId) continue;
+      if (id === envNumberId || id === platformNumberId) continue;
       const channel = await findChannelByNumber(id);
       if (channel) channels.set(id, channel);
     }
     const known = new Set(channels.keys());
+
+    /* Número da plataforma: só donos cadastrados (notinha de compra); o resto recebe o aviso de que não há pedidos ali. */
+    const platformMessages = candidates.filter((m) => isPlatformNumber(m.phoneNumberId, platformNumberId, envNumberId, known));
+    if (platformMessages.length > 0) after(() => handlePlatformMessages(platformMessages));
     const botMessages = candidates.filter((m) => isKnownBotNumber(m.phoneNumberId, envNumberId, known));
 
     /* Cada grupo roda com as credenciais (e a loja) do número que recebeu; sem canal = fluxo da loja original. */

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /* ---------- Banco falso: cada tabela devolve as linhas programadas ---------- */
 const h = vi.hoisted(() => ({
@@ -527,6 +527,14 @@ describe("multimodal: buildUserParts", () => {
 });
 
 describe("runBotTurn (Gemini mockado)", () => {
+  /* Relógio fixo ao meio-dia de Brasília: `minutesAgo(30)` nunca cruza a meia-noite (o teste falhava entre 00:00 e 00:30). */
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-06-10T15:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   const modelCall = (name: string, args: Record<string, unknown> = {}): GeminiContent => ({
     role: "model",
     parts: [{ functionCall: { name, args } }],

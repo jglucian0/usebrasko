@@ -187,7 +187,7 @@ export function PrintSettingsForm({
             onClick={() => setMode(m.id)}
             className={cn(
               "rounded-xl border-2 p-3 text-left transition",
-              mode === m.id ? "border-[#F59E0B] bg-amber-50" : "border-slate-200 bg-white hover:bg-slate-50",
+              mode === m.id ? "border-[#FF5A1F] bg-orange-50" : "border-slate-200 bg-white hover:bg-slate-50",
             )}
           >
             <p className="text-sm font-bold text-slate-900">{m.title}</p>
@@ -205,7 +205,7 @@ export function PrintSettingsForm({
                 type="button"
                 onClick={() => setPaperWidth(w)}
                 aria-pressed={paperWidth === w}
-                className={cn("flex-1 px-3 py-2.5", paperWidth === w ? "bg-[#F59E0B] text-black" : "bg-white text-slate-600 hover:bg-slate-50")}
+                className={cn("flex-1 px-3 py-2.5", paperWidth === w ? "bg-[#FF5A1F] text-white" : "bg-white text-slate-600 hover:bg-slate-50")}
               >
                 {w} mm
               </button>

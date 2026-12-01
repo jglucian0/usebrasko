@@ -21,7 +21,7 @@ function ProgressRing({ percent, current, total }: { percent: number; current: n
     <div className="relative h-16 w-16 shrink-0" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso da ativação">
       <svg viewBox="0 0 64 64" className="h-16 w-16 -rotate-90">
         <circle cx="32" cy="32" r={radius} fill="none" strokeWidth="6" className="stroke-slate-200" />
-        <circle cx="32" cy="32" r={radius} fill="none" strokeWidth="6" strokeLinecap="round" className="stroke-amber-500 transition-all duration-500" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - percent / 100)} />
+        <circle cx="32" cy="32" r={radius} fill="none" strokeWidth="6" strokeLinecap="round" className="stroke-brand transition-all duration-500" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - percent / 100)} />
       </svg>
       <span className="absolute inset-0 flex items-center justify-center text-sm font-extrabold">
         {current}/{total}
@@ -41,7 +41,7 @@ function Checklist({ notebook, onSelect }: { notebook: Notebook; onSelect: (id: 
             aria-current={item.status === "current" ? "step" : undefined}
             className={cn("flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm transition", item.status === "current" ? "bg-amber-50 font-bold text-slate-900" : "text-slate-700 hover:bg-slate-50")}
           >
-            <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold", item.status === "done" ? "bg-emerald-500 text-white" : item.status === "current" ? "bg-amber-500 text-slate-900" : "bg-slate-200 text-slate-500")}>
+            <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold", item.status === "done" ? "bg-emerald-500 text-white" : item.status === "current" ? "bg-brand text-brand-fg" : "bg-slate-200 text-slate-500")}>
               {item.status === "done" ? <Check className="h-3.5 w-3.5" /> : item.number}
             </span>
             <span className={cn("min-w-0 flex-1", item.status === "done" && "text-slate-500")}>{item.title}</span>

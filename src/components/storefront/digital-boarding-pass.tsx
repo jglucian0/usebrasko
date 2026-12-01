@@ -1,6 +1,6 @@
 "use client";
 
-import { Plane } from "lucide-react";
+import { Plane, Search } from "lucide-react";
 import { useState } from "react";
 
 import type { CatalogProduct } from "@/core/schemas/product";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { scrollToElement } from "@/lib/smooth-scroll";
 
 import { useHeroSync } from "./hero-sync";
+import { requestMenuCategory, requestMenuSearch } from "./menu-bridge";
 import type { CarouselCard } from "./passport-carousel";
 import { ProductModal } from "./product-modal";
 
@@ -25,15 +26,22 @@ const MODES: { id: Mode; label: string }[] = [
 export function DigitalBoardingPass({
   cards,
   storeOpen,
+  route = { originCode: "MGA", originLabel: "Cozinha" },
+  quickOrder,
 }: {
   cards: CarouselCard[];
   storeOpen: boolean;
+  /** Origem exibida no bilhete (código grande + rótulo). */
+  route?: { originCode: string; originLabel: string };
+  /** Com valor, o topo vira busca rápida + atalhos destas categorias (em vez da rota ✈). */
+  quickOrder?: { id: string; name: string }[];
 }) {
   const { index } = useHeroSync();
   const [mode, setMode] = useState<Mode>("DELIVERY");
   const [ordering, setOrdering] = useState<CatalogProduct | null>(null);
 
-  const active = cards[index] ?? cards[0] ?? null;
+  const [term, setTerm] = useState("");
+  const active = quickOrder ? null : (cards[index] ?? cards[0] ?? null);
 
   return (
     <div className="relative mx-auto w-full max-w-[345px] max-md:w-[345px] max-md:max-w-full rounded-2xl md:mx-0 md:max-w-md border border-[#D4A03E]/30 bg-[#0A162B] text-white shadow-[0_18px_40px_rgba(0,0,0,0.45)]">
@@ -43,11 +51,49 @@ export function DigitalBoardingPass({
         className="pointer-events-none absolute inset-1.5 rounded-xl border border-dashed border-[#D4A03E]/20"
       />
 
-      {/* Parte superior: rota */}
+      {quickOrder ? (
+        <div className="relative space-y-3 border-b border-dashed border-slate-700 px-6 py-5 max-md:px-3 max-md:py-3">
+          <form
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              requestMenuSearch(term.trim());
+            }}
+            className="relative"
+          >
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={term}
+              onChange={(e) => {
+                setTerm(e.target.value);
+                requestMenuSearch(e.target.value.trim());
+              }}
+              placeholder="Buscar café, lanche, kombucha..."
+              aria-label="Buscar no cardápio"
+              className="h-11 w-full rounded-full border border-slate-600 bg-white/5 pl-10 pr-4 text-sm text-white placeholder:text-slate-400 focus:border-[#F59E0B] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]/30 [&::-webkit-search-cancel-button]:hidden"
+            />
+          </form>
+          {quickOrder.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {quickOrder.map((category) => (
+                <button
+                  key={category.id}
+                  type="button"
+                  onClick={() => requestMenuCategory(category.id)}
+                  className="rounded-full border border-[#F59E0B]/50 px-3.5 py-1.5 text-xs font-medium text-[#F59E0B] transition hover:bg-[#F59E0B] hover:text-[#0A162B] active:scale-95"
+                >
+                  {category.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : (
       <div className="relative flex items-center gap-4 border-b border-dashed border-slate-700 px-6 py-5 max-md:gap-3 max-md:px-3 max-md:py-1.5">
         <div>
-          <p className="font-display text-4xl font-bold leading-none tracking-wider max-md:text-2xl">MGA</p>
-          <p className="mt-1.5 text-xs text-[#CBD5E1] max-md:mt-1">Cozinha</p>
+          <p className="font-display text-4xl font-bold leading-none tracking-wider max-md:text-2xl">{route.originCode}</p>
+          <p className="mt-1.5 text-xs text-[#CBD5E1] max-md:mt-1">{route.originLabel}</p>
         </div>
 
         <div className="flex flex-1 items-center text-[#F59E0B]" aria-hidden="true">
@@ -71,6 +117,8 @@ export function DigitalBoardingPass({
           </p>
         </div>
       </div>
+
+      )}
 
       {/* Parte inferior: modalidade + ações */}
       <div className="relative space-y-4 px-6 py-5 max-md:flex max-md:items-center max-md:justify-between max-md:gap-2 max-md:space-y-0 max-md:p-3 max-md:pt-2">

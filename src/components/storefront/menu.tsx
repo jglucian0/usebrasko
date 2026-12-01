@@ -9,6 +9,7 @@ import { funnelEvent } from "@/lib/track";
 import { comboSections } from "@/core/menu/combo-sections";
 import type { CatalogCategory, CatalogProduct } from "@/core/schemas/product";
 import { cn, normalizeSearch } from "@/lib/utils";
+import { MENU_CATEGORY_EVENT, MENU_SEARCH_EVENT } from "./menu-bridge";
 import { centerInContainer, scrollToElement } from "@/lib/smooth-scroll";
 
 import { useCart } from "./cart-provider";
@@ -33,6 +34,8 @@ export function Menu({
   storeOpen,
   showFeatured = false,
   belowFold = false,
+  compactHero = false,
+  stickyTop,
 }: {
   categories: CatalogCategory[];
   storeOpen: boolean;
@@ -40,6 +43,10 @@ export function Menu({
   showFeatured?: boolean;
   /** Menu abaixo do hero (home): nenhuma foto do cardápio é o LCP, então nenhuma ganha prioridade alta. */
   belowFold?: boolean;
+  /** Vitrine das lojas white-label: sem cabeçalho fixo acima, busca sempre visível e categorias na cor da marca. */
+  compactHero?: boolean;
+  /** Distância do topo em que as barras fixas (busca/categorias) ancoram. Padrão 0; o app do garçom passa a altura do cabeçalho dele. */
+  stickyTop?: string;
 }) {
   const { lines } = useCart();
   useEffect(() => {
@@ -145,7 +152,7 @@ export function Menu({
     const ids = visibleKey ? visibleKey.split("|") : [];
     if (ids.length === 0 || typeof IntersectionObserver === "undefined") return;
 
-    const topOffset = window.matchMedia("(min-width: 768px)").matches ? 270 : 72;
+    const topOffset = compactHero ? 120 : window.matchMedia("(min-width: 768px)").matches ? 270 : 72;
     const inView = new Set<string>();
 
     const observer = new IntersectionObserver(
@@ -168,7 +175,7 @@ export function Menu({
       if (el) observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [visibleKey]);
+  }, [visibleKey, compactHero]);
 
   /* Mantém a pílula ativa centralizada na barra horizontal. */
   useEffect(() => {
@@ -185,6 +192,28 @@ export function Menu({
     spyLockUntil.current = Date.now() + 900;
     scrollToElement(document.getElementById(`cat-${id}`));
   }, []);
+
+  /* Widget de busca rápida do hero: filtra e leva ao cardápio; atalhos de categoria rolam até a seção. */
+  useEffect(() => {
+    function onSearch(event: Event) {
+      setActive("all");
+      setQuery((event as CustomEvent<string>).detail ?? "");
+      setSearchOpen(true);
+      window.setTimeout(() => scrollToElement(document.getElementById("cardapio")), 60);
+    }
+    function onCategory(event: Event) {
+      setActive("all");
+      setQuery("");
+      const id = (event as CustomEvent<string>).detail;
+      window.setTimeout(() => goToCategory(id), 60);
+    }
+    window.addEventListener(MENU_SEARCH_EVENT, onSearch);
+    window.addEventListener(MENU_CATEGORY_EVENT, onCategory);
+    return () => {
+      window.removeEventListener(MENU_SEARCH_EVENT, onSearch);
+      window.removeEventListener(MENU_CATEGORY_EVENT, onCategory);
+    };
+  }, [goToCategory]);
 
   function openSearch() {
     setSearchOpen(true);
@@ -213,6 +242,37 @@ export function Menu({
     );
   }
 
+  const pillList = (
+      <ul className="no-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto after:block after:w-2 after:shrink-0 after:content-['']">
+        {visible.map((category) => {
+          const isCurrent = category.id === currentCat;
+          return (
+            <li key={category.id} className="shrink-0">
+              <button
+                type="button"
+                ref={(el) => {
+                  if (el) pillRefs.current.set(category.id, el);
+                  else pillRefs.current.delete(category.id);
+                }}
+                onClick={() => goToCategory(category.id)}
+                aria-current={isCurrent ? "true" : undefined}
+                className={cn(
+                  "block whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm transition duration-150 ease-out active:scale-95",
+                  isCurrent
+                    ? compactHero
+                                ? "border-[rgb(var(--brand-rgb))] bg-[rgb(var(--brand-rgb))] font-semibold text-[rgb(var(--brand-fg))]"
+                                : "border-amber-500 bg-amber-50 font-semibold text-amber-950"
+                    : "border-slate-300 bg-white font-semibold text-[#0A2540] hover:border-[#F59E0B] hover:bg-[#F59E0B]/10",
+                )}
+              >
+                {category.name}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+  );
+
   const activeDestination = available.find((d) => d.id === active) ?? null;
   const passportComplete =
     available.length > 1 && visited.size === available.length;
@@ -229,6 +289,39 @@ export function Menu({
       <FunnelVisit />
       {/* Carimbos + categorias: fixos juntos ao topo ao rolar (abaixo do header) */}
       {/* Mobile: só a barra de categorias é sticky (wrapper vira `contents`); md+: ambos juntos */}
+      {compactHero ? (
+        <div style={stickyTop ? { top: stickyTop } : undefined} className="sticky top-0 z-30 border-b border-slate-200 bg-[#F4F6F9]/90 backdrop-blur-md">
+          <div className="mx-auto max-w-5xl space-y-2 px-4 py-2.5">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+                placeholder="Buscar produto no cardápio..."
+                aria-label="Buscar no cardápio"
+                className="h-10 w-full rounded-full border border-slate-300 bg-white pl-10 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[rgb(var(--brand-rgb))] focus:outline-none focus:ring-2 focus:ring-[rgb(var(--brand-rgb)/0.3)] [&::-webkit-search-cancel-button]:hidden"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    searchInputRef.current?.focus();
+                  }}
+                  aria-label="Limpar busca"
+                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
+            {pillList}
+          </div>
+        </div>
+      ) : (
       <div className="contents md:sticky md:top-20 md:z-30 md:block md:bg-[#F4F6F9]/95 md:backdrop-blur-md">
         {available.length > 0 ? (
           <div className="border-b border-slate-200/80">
@@ -309,7 +402,7 @@ export function Menu({
         ) : null}
 
         {/* Categorias */}
-        <div className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-[#F4F6F9]/95 backdrop-blur-md md:static md:z-auto md:h-auto md:border-slate-200/80 md:bg-transparent md:backdrop-blur-none">
+        <div style={stickyTop ? { top: stickyTop } : undefined} className="sticky top-0 z-30 h-14 border-b border-slate-200 bg-[#F4F6F9]/95 backdrop-blur-md md:static md:z-auto md:h-auto md:border-slate-200/80 md:bg-transparent md:backdrop-blur-none">
           <div className="mx-auto flex h-full max-w-5xl items-center gap-2 px-4 md:h-auto md:py-2.5">
             {searchOpen ? (
               <>
@@ -345,37 +438,13 @@ export function Menu({
                 >
                   <Search className="h-4 w-4" />
                 </button>
-                <ul className="no-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto after:block after:w-2 after:shrink-0 after:content-['']">
-                  {visible.map((category) => {
-                    const isCurrent = category.id === currentCat;
-                    return (
-                      <li key={category.id} className="shrink-0">
-                        <button
-                          type="button"
-                          ref={(el) => {
-                            if (el) pillRefs.current.set(category.id, el);
-                            else pillRefs.current.delete(category.id);
-                          }}
-                          onClick={() => goToCategory(category.id)}
-                          aria-current={isCurrent ? "true" : undefined}
-                          className={cn(
-                            "block whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm transition duration-150 ease-out active:scale-95",
-                            isCurrent
-                              ? "border-amber-500 bg-amber-50 font-semibold text-amber-950"
-                              : "border-slate-300 bg-white font-semibold text-[#0A2540] hover:border-[#F59E0B] hover:bg-[#F59E0B]/10",
-                          )}
-                        >
-                          {category.name}
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
+                {pillList}
               </>
             )}
           </div>
         </div>
       </div>
+      )}
 
       {/* Mais pedidos (só em /cardapio): abaixo das barras de destinos e categorias, acima da lista.
           Some ao buscar ou filtrar por destino. */}
@@ -391,7 +460,7 @@ export function Menu({
 
       <div
         id="rota"
-        className="mx-auto max-w-5xl scroll-mt-16 space-y-5 md:scroll-mt-64 px-4 py-5 pb-40 md:pb-12"
+        className={cn("mx-auto max-w-5xl space-y-5 px-4 py-5 pb-40 md:pb-12", compactHero ? "scroll-mt-28" : "scroll-mt-16 md:scroll-mt-64")}
       >
         {passportComplete ? (
           <p className="animate-in fade-in zoom-in-95 rounded-2xl border-2 border-dashed border-[#F59E0B] bg-[#F59E0B]/10 p-4 text-center text-sm font-bold text-[#0A2540]">
@@ -440,7 +509,7 @@ export function Menu({
             key={category.id}
             id={`cat-${category.id}`}
             data-cat={category.id}
-            className="scroll-mt-16 space-y-3 md:scroll-mt-64 [contain-intrinsic-size:auto_640px] [content-visibility:auto]"
+            className={cn("space-y-3 [contain-intrinsic-size:auto_640px] [content-visibility:auto]", compactHero ? "scroll-mt-28" : "scroll-mt-16 md:scroll-mt-64")}
           >
             <h2 className="font-display text-xl font-bold uppercase tracking-wide text-[#0A2540]">
               {category.name}

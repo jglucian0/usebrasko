@@ -10,6 +10,9 @@ import { maskPhone } from "@/infra/security/mask";
 import bcrypt from "bcryptjs";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, max, notInArray } from "drizzle-orm";
 
+import { normalizeInstagramHandle } from "@/core/storefront/hero";
+import { checkStoreLogo } from "@/core/admin/store-logo";
+import { verifyMediaImage } from "@/infra/storage/verify-image";
 import { isAdminEmailTaken } from "@/infra/auth/admin-lookup";
 import { invalidateAdminActiveCache } from "@/infra/auth/active-session";
 import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
@@ -53,7 +56,7 @@ import { cancelBlockedReason } from "@/core/orders/cancel-policy";
 import { cancelPendingCharges } from "@/infra/payments/asaas";
 import { calculateCart } from "@/core/cart/calculate-cart";
 import { canCancel, getNextStatus } from "@/core/orders/state-machine";
-import { getStoreStatus, type StoreStatusReason } from "@/core/store/opening-hours";
+import { getStoreStatus, nextStatusChange, type StoreStatusReason } from "@/core/store/opening-hours";
 import { getActiveAdminSession as getAdminSession } from "@/infra/auth/active-session";
 import type { AdminSession } from "@/infra/auth/session";
 import { db } from "@/infra/db";
@@ -135,6 +138,10 @@ export type AdminStoreSettings = {
   phoneWhatsapp: string | null;
   address: string | null;
   logoUrl: string | null;
+  instagramHandle: string | null;
+  heroBadgeText: string | null;
+  heroTitle: string | null;
+  heroSubtitle: string | null;
   primaryColor: string;
   minOrderCents: number;
   autoAcceptOrders: boolean;
@@ -147,6 +154,12 @@ export type AdminStoreStatus = {
   reason: StoreStatusReason;
   /** Há um override manual ativo (aberta/fechada à força)? */
   hasOverride: boolean;
+  /**
+   * Próximo instante (ISO) em que a loja abre ou fecha SOZINHA pelo horário. O painel agenda uma única consulta para
+   * essa hora e vira "Aberta"/"Fechada" na hora certa, sem ficar consultando o servidor enquanto está parado.
+   * Nulo com override manual (nada muda sozinho) ou horário que nunca muda.
+   */
+  nextChangeAt: string | null;
 };
 
 /** Status efetivo da loja, para o switch do cabeçalho. */
@@ -159,7 +172,9 @@ export async function getAdminStoreStatus(): Promise<AdminStoreStatus | null> {
     openingHours: settings.openingHours,
     isOpenOverride: settings.isOpenOverride,
   });
-  return { ...status, hasOverride: settings.isOpenOverride !== null };
+  const hasOverride = settings.isOpenOverride !== null;
+  const next = hasOverride ? null : nextStatusChange(settings.openingHours);
+  return { ...status, hasOverride, nextChangeAt: next ? next.toISOString() : null };
 }
 
 export async function getAdminStoreSettings(): Promise<AdminStoreSettings | null> {
@@ -170,6 +185,10 @@ export async function getAdminStoreSettings(): Promise<AdminStoreSettings | null
       slug: tenants.slug,
       phoneWhatsapp: tenants.phoneWhatsapp,
       logoUrl: tenants.logoUrl,
+      instagramHandle: tenants.instagramHandle,
+      heroBadgeText: tenants.heroBadgeText,
+      heroTitle: tenants.heroTitle,
+      heroSubtitle: tenants.heroSubtitle,
       primaryColor: tenants.primaryColor,
       minOrderCents: tenants.minOrderCents,
     })
@@ -582,6 +601,17 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
       .limit(1);
     if (!category) return failure("Categoria inválida.");
 
+    /* Foto nova (ou trocada): o arquivo enviado precisa ser mesmo uma imagem. Foto que já estava salva não é rebuscada. */
+    if (values.imageUrl) {
+      const [existing] = id
+        ? await db.select({ imageUrl: products.imageUrl }).from(products).where(and(eq(products.id, id), eq(products.tenantId, session.tenantId))).limit(1)
+        : [];
+      if (values.imageUrl !== existing?.imageUrl) {
+        const imageCheck = await verifyMediaImage(values.imageUrl);
+        if (!imageCheck.ok) return failure(imageCheck.error);
+      }
+    }
+
     if (id) {
       const updated = await db
         .update(products)
@@ -848,6 +878,26 @@ export async function saveStoreSettings(input: unknown): Promise<ActionResult> {
     }
 
     await loadStoreSettings(session.tenantId); // garante o registro único
+
+    /* O logo do cardápio só pode ser uma imagem enviada pelo painel para ESTA loja (ou o que já estava salvo). */
+    const [currentTenant] = await db.select({ logoUrl: tenants.logoUrl }).from(tenants).where(eq(tenants.id, session.tenantId)).limit(1);
+    const logoProblem = checkStoreLogo({
+      next: data.logoUrl,
+      current: currentTenant?.logoUrl,
+      tenantId: session.tenantId,
+      publicBase: process.env.R2_PUBLIC_URL,
+      extraHosts: process.env.MEDIA_EXTRA_HOSTS,
+    });
+    if (logoProblem) return failure(logoProblem);
+    /* O arquivo enviado precisa ser mesmo uma imagem (o upload vai direto ao bucket, sem passar pelo servidor). */
+    if (data.logoUrl && data.logoUrl !== currentTenant?.logoUrl) {
+      const imageCheck = await verifyMediaImage(data.logoUrl);
+      if (!imageCheck.ok) return failure(imageCheck.error);
+    }
+
+    const instagram = data.instagramHandle ? normalizeInstagramHandle(data.instagramHandle) : null;
+    if (data.instagramHandle && !instagram) return failure("Instagram inválido. Use só o @ da loja (ex.: @minhaloja).");
+
     await db.batch([
       db
         .update(tenants)
@@ -855,6 +905,11 @@ export async function saveStoreSettings(input: unknown): Promise<ActionResult> {
           name: data.name,
           phoneWhatsapp: data.phoneWhatsapp ? `55${data.phoneWhatsapp}` : null,
           logoUrl: data.logoUrl ?? null,
+          /* Campos da vitrine: ausente = mantém; nulo/vazio = limpa. */
+          ...(data.instagramHandle !== undefined ? { instagramHandle: instagram } : {}),
+          ...(data.heroBadgeText !== undefined ? { heroBadgeText: data.heroBadgeText?.trim() || null } : {}),
+          ...(data.heroTitle !== undefined ? { heroTitle: data.heroTitle?.trim() || null } : {}),
+          ...(data.heroSubtitle !== undefined ? { heroSubtitle: data.heroSubtitle?.trim() || null } : {}),
           primaryColor: data.primaryColor,
           minOrderCents: data.minOrderCents,
         })

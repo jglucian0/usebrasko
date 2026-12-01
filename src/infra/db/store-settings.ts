@@ -18,6 +18,8 @@ export type StoreSettingsRow = {
   botMessages: BotMessages;
   botKnowledge: KnowledgeEntry[];
   printSettings: PrintSettings;
+  /** Página de links crua do banco (use resolveLinksPage). */
+  linksPage: unknown;
 };
 
 /** Lê (sem cache) as configurações do tenant; cria o registro a partir de `tenants` se ainda não existir. */
@@ -34,6 +36,7 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
         botMessages: storeSettings.botMessages,
         botKnowledge: storeSettings.botKnowledge,
         printSettings: storeSettings.printSettings,
+        linksPage: storeSettings.linksPage,
       })
       .from(storeSettings)
       .where(eq(storeSettings.tenantId, tenantId))

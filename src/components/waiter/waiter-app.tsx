@@ -49,7 +49,7 @@ const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: 
 
 const STATE_STYLE: Record<WaiterTable["state"], string> = {
   FREE: "border-emerald-400/40 bg-emerald-500/10",
-  OCCUPIED: "border-amber-400/50 bg-amber-500/10",
+  OCCUPIED: "border-[#FF7A45]/50 bg-[#FF5A1F]/10",
   NEEDS_CLEANING: "border-sky-400/40 bg-sky-500/10",
   RESERVED: "border-violet-400/40 bg-violet-500/10",
 };
@@ -208,7 +208,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
 
   return (
     <div onPointerDown={unlockAudio} className="mx-auto min-h-dvh max-w-2xl pb-[calc(env(safe-area-inset-bottom)+6rem)]">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/10 bg-[#060E1F]/95 px-4 pb-3 pt-[calc(max(env(safe-area-inset-top),2rem)+2.375rem)] backdrop-blur">
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-white/10 bg-[#0C0E11]/95 px-4 pb-3 pt-[calc(max(env(safe-area-inset-top),2rem)+2.375rem)] backdrop-blur">
         <div className="min-w-0">
           <p className="truncate text-base font-extrabold">Olá, {name.split(" ")[0]}</p>
           <p className="text-xs text-white/60">
@@ -223,7 +223,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
       </header>
 
       {!board.enabled ? (
-        <p className="m-4 rounded-xl border border-amber-400/40 bg-amber-500/10 p-4 text-sm text-amber-100">O salão está desligado pela loja. Fale com o gerente.</p>
+        <p className="m-4 rounded-xl border border-[#FF7A45]/40 bg-[#FF5A1F]/10 p-4 text-sm text-orange-100">O salão está desligado pela loja. Fale com o gerente.</p>
       ) : null}
 
       {readyAll.length > 0 ? (
@@ -283,7 +283,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
             key={id}
             type="button"
             onClick={() => setTab(id)}
-            className={cn("h-11 flex-1 rounded-xl text-sm font-bold", tab === id ? "bg-amber-500 text-slate-900" : "bg-white/10 text-white/70")}
+            className={cn("h-11 flex-1 rounded-xl text-sm font-bold", tab === id ? "bg-[#FF5A1F] text-white" : "bg-white/10 text-white/70")}
           >
             {label}
           </button>
@@ -308,19 +308,19 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                     setMergePick([]);
                     setSelected(t.id);
                   }}
-                  className={cn("relative flex min-h-[112px] w-full flex-col justify-between rounded-2xl border p-3 text-left", STATE_STYLE[t.state], t.mine && "ring-2 ring-amber-400", t.billRequestedAt && "border-sky-300 bg-sky-500/20")}
+                  className={cn("relative flex min-h-[112px] w-full flex-col justify-between rounded-2xl border p-3 text-left", STATE_STYLE[t.state], t.mine && "ring-2 ring-[#FF7A45]", t.billRequestedAt && "border-sky-300 bg-sky-500/20")}
                 >
                   <div className="flex items-start justify-between gap-1">
                     <span className="text-2xl font-extrabold leading-none">{[t.label, ...t.mergedWith.map((m) => m.label)].join(" + ")}</span>
                     <span className="flex gap-1">
-                      {t.callWaiterAt ? <BellRing className="h-4 w-4 animate-pulse text-amber-300" aria-label="Chamando" /> : null}
+                      {t.callWaiterAt ? <BellRing className="h-4 w-4 animate-pulse text-orange-300" aria-label="Chamando" /> : null}
                       {t.billRequestedAt ? <Receipt className="h-4 w-4 text-sky-300" aria-label="Pediu a conta" /> : null}
                     </span>
                   </div>
                   <div className="text-xs text-white/70">
                     <p className="font-semibold">{TABLE_STATE_LABELS[t.state]}</p>
                     {t.billRequestedAt ? <p className="font-extrabold text-sky-300">Conta pedida às {hhmm(t.billRequestedAt)}</p> : null}
-                    {t.callWaiterAt ? <p className="font-extrabold text-amber-300">Chamando</p> : null}
+                    {t.callWaiterAt ? <p className="font-extrabold text-orange-300">Chamando</p> : null}
                     {t.session ? (
                       <>
                         <p className={cn(over && "font-bold text-red-300")}>
@@ -345,7 +345,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
 
       {selectedTable ? (
         <div className="fixed inset-0 z-40 flex items-end bg-black/70" onClick={() => setSelected(null)}>
-          <div className="mx-auto w-full max-w-2xl space-y-3 rounded-t-3xl bg-[#0B1B36] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
+          <div className="mx-auto w-full max-w-2xl space-y-3 rounded-t-3xl bg-[#1B1F25] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-extrabold">{selectedTable.mergedWith.length > 0 ? "Mesas " : "Mesa "}{[selectedTable.label, ...selectedTable.mergedWith.map((m) => m.label)].join(" + ")}</h2>
               <span className="text-sm text-white/60">{TABLE_STATE_LABELS[selectedTable.state]}</span>
@@ -363,7 +363,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                     setOrdering({ tableId: selectedTable.id, label: selectedTable.label, guests: selectedTable.session!.guests });
                     setSelected(null);
                   }}
-                  className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#F59E0B] text-lg font-extrabold text-[#0A2540]"
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#FF5A1F] text-lg font-extrabold text-white"
                 >
                   <Plus className="h-5 w-5" /> Lançar pedido
                 </button>
@@ -378,7 +378,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                       type="button"
                       disabled={!!busy}
                       onClick={() => run("take", () => waiterTakeTable({ sessionId: selectedTable.session!.id }), "A mesa agora é sua.")}
-                      className="col-span-2 h-12 rounded-xl border border-amber-400/60 text-sm font-bold text-amber-200 disabled:opacity-60"
+                      className="col-span-2 h-12 rounded-xl border border-[#FF7A45]/60 text-sm font-bold text-orange-200 disabled:opacity-60"
                     >
                       Assumir esta mesa
                     </button>
@@ -458,7 +458,7 @@ export function WaiterApp({ name, tenant, categories, storeOpen, initial, alertM
                     setSelected(null);
                     setMergePick([]);
                   }}
-                  className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#F59E0B] text-lg font-extrabold text-[#0A2540] disabled:opacity-60"
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#FF5A1F] text-lg font-extrabold text-white disabled:opacity-60"
                 >
                   {busy === "open" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />} Abrir mesa e pedir
                 </button>

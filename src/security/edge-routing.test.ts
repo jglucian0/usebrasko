@@ -59,4 +59,10 @@ describe("roteamento de borda no middleware", () => {
       }
     }
   });
+
+  it("passa o caminho da URL à página de erro (cabeçalho interno x-pathname) e ignora o que o cliente mandar", async () => {
+    const { middleware } = await import("@/middleware");
+    const res = await middleware(new NextRequest("https://divinoburguer.usebrasko.com.br/pagina/qualquer", { headers: { "x-pathname": "/admin/forjado" } }));
+    expect(res.headers.get("x-middleware-request-x-pathname")).toBe("/pagina/qualquer");
+  });
 });

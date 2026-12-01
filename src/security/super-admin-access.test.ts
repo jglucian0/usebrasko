@@ -1,15 +1,18 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { formatSuperAdminUser } from "@/core/super-admin/access";
+
 vi.mock("next/headers", () => ({ cookies: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
-const SECRET = "segredo-bem-comprido-123";
+/* Hash bcrypt de mentira: aqui só se testa a sessão, não a senha. */
+const FAKE_HASH = "$2a$10$8IytLfpLpQsVRX/HA3dDX.Nj3YOCqR/q9Ah03t.QC3eP5LLP6Fe7i";
+const users = (...emails: string[]) => emails.map((email) => formatSuperAdminUser(email, FAKE_HASH)).join(",");
 
 beforeEach(() => {
   vi.stubEnv("AUTH_SECRET", "x".repeat(40));
-  vi.stubEnv("SUPER_ADMIN_EMAILS", "dono@brasko.com.br");
-  vi.stubEnv("SUPER_ADMIN_SECRET", SECRET);
+  vi.stubEnv("SUPER_ADMIN_USERS", users("dono@brasko.com.br"));
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -33,10 +36,11 @@ describe("sessão do operador", () => {
   it("tirar o e-mail da lista derruba o acesso na hora; sem configuração nada abre", async () => {
     const { signSuperAdminToken, verifySuperAdminToken } = await import("@/infra/auth/super-admin-session");
     const token = await signSuperAdminToken("dono@brasko.com.br");
-    vi.stubEnv("SUPER_ADMIN_EMAILS", "outro@brasko.com.br");
+    vi.stubEnv("SUPER_ADMIN_USERS", users("outro@brasko.com.br"));
     expect(await verifySuperAdminToken(token)).toBeNull();
-    vi.stubEnv("SUPER_ADMIN_EMAILS", "dono@brasko.com.br");
-    vi.stubEnv("SUPER_ADMIN_SECRET", "");
+    vi.stubEnv("SUPER_ADMIN_USERS", users("dono@brasko.com.br"));
+    expect(await verifySuperAdminToken(token)).not.toBeNull();
+    vi.stubEnv("SUPER_ADMIN_USERS", "");
     expect(await verifySuperAdminToken(token)).toBeNull();
   });
 });

@@ -69,7 +69,17 @@ export const financeSettingsSchema = z.object({
   fees: z.object({ PIX: feeRule, CREDIT_CARD: feeRule, CARD_ON_DELIVERY: feeRule, CASH: feeRule }),
 });
 
-export const openShiftSchema = z.object({ date: isoDate, openingCents: z.number().int().min(0).max(100_000_000) });
+export const openShiftSchema = z.object({
+  date: isoDate,
+  openingCents: z.number().int().min(0).max(100_000_000),
+  notes: z.string().trim().max(300).nullable().optional(),
+});
+/** Suprimento: dinheiro colocado na gaveta durante o turno. */
+export const supplySchema = z.object({
+  shiftId: z.string().uuid(),
+  amountCents: cents,
+  reason: z.string().trim().min(2, "Informe o motivo.").max(200),
+});
 export const closeShiftSchema = z.object({
   date: isoDate,
   countedCents: z.number().int().min(0).max(100_000_000),

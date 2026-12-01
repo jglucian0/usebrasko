@@ -10,6 +10,10 @@ import { cn } from "@/lib/utils";
 import { setAdminStoreOpen, useAdminPolling } from "./admin-polling";
 
 const REFRESH_MS = 60_000;
+/** Maior espera aceita por um setTimeout (~24 dias); as trocas de horário ficam sempre a poucos dias. */
+const MAX_TIMER_MS = 2_000_000_000;
+/** Folga depois do instante de abrir/fechar, para o servidor já enxergar a mudança. */
+const SWITCH_GRACE_MS = 2_000;
 
 /** Controle global "Loja Aberta / Fechada" da topbar do admin, com o modo (Automático segue o horário; Manual é override). */
 export function StoreStatusSwitch() {
@@ -39,6 +43,20 @@ export function StoreStatusSwitch() {
   }, [refresh]);
   /* Só com a aba visível; loja fechada e operador parado por 15 min: dorme até haver atividade. */
   useAdminPolling(refresh, REFRESH_MS);
+
+  /*
+   * Abertura/fechamento AUTOMÁTICOS: o servidor informa a hora da próxima mudança de estado e o painel agenda UMA
+   * consulta exatamente para ela. Assim a loja vira "Aberta" às 09:00 mesmo com o operador parado (quando a consulta
+   * periódica está dormindo para o banco descansar), e nada é consultado enquanto nada muda.
+   */
+  const nextChangeAt = status?.nextChangeAt ?? null;
+  useEffect(() => {
+    if (!nextChangeAt) return;
+    const delay = Date.parse(nextChangeAt) - Date.now() + SWITCH_GRACE_MS;
+    if (!Number.isFinite(delay)) return;
+    const timer = setTimeout(() => void refresh(), Math.min(Math.max(delay, SWITCH_GRACE_MS), MAX_TIMER_MS));
+    return () => clearTimeout(timer);
+  }, [nextChangeAt, refresh]);
 
   function apply(isOpenOverride: boolean | null) {
     setError(null);

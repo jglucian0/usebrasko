@@ -1,13 +1,15 @@
 "use client";
 
-import { Loader2, Pencil, Plus, X } from "lucide-react";
+import { Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 
-import { createTenantAction, updateTenantAction } from "@/actions/super-admin";
+import { createTenantAction, deleteTenantAction, updateTenantAction } from "@/actions/super-admin";
 import { loyaltyIconComponent } from "@/components/admin/loyalty-icon";
 import { LOYALTY_ICONS, LOYALTY_MODES, LOYALTY_MODE_LABELS, isTravelTheme, type LoyaltyIcon, type LoyaltyMode } from "@/core/loyalty/program";
+import { CUSTOMER_PORTAL_THEMES, CUSTOMER_PORTAL_THEME_LABELS, type CustomerPortalTheme } from "@/core/customer/portal";
 import { activeModuleNames, loyaltySummary, tenantAddress } from "@/core/super-admin/display";
+import { NICHES, NICHE_LABELS, type Niche } from "@/core/store/niche";
 import type { TenantOverview } from "@/infra/super-admin/tenants";
 
 import { TenantUrlsPanel } from "./tenant-urls-panel";
@@ -22,11 +24,14 @@ type Draft = {
   slug: string;
   host: string;
   primaryColor: string;
+  niche: Niche;
   assistantName: string;
   loyaltyProgramName: string;
   loyaltyUnitLabel: string;
   loyaltyMode: LoyaltyMode;
   loyaltyIcon: LoyaltyIcon;
+  customerPortalTheme: CustomerPortalTheme;
+  enableStampsCollection: boolean;
   moduleDineIn: boolean;
   moduleMarketing: boolean;
   moduleErpFinance: boolean;
@@ -40,11 +45,14 @@ const NEW_DRAFT: Draft = {
   slug: "",
   host: "",
   primaryColor: "#FF5A1F",
+  niche: "HAMBURGUERIA",
   assistantName: "Malu",
   loyaltyProgramName: "Pontos",
   loyaltyUnitLabel: "pontos",
   loyaltyMode: "CASHBACK",
   loyaltyIcon: "coins",
+  customerPortalTheme: "STANDARD",
+  enableStampsCollection: false,
   moduleDineIn: false,
   moduleMarketing: false,
   moduleErpFinance: false,
@@ -60,10 +68,13 @@ function draftFrom(t: TenantOverview): Draft {
     slug: t.slug,
     host: t.host ?? "",
     primaryColor: t.primaryColor,
+    niche: t.niche,
     loyaltyProgramName: t.loyalty.name,
     loyaltyUnitLabel: t.loyalty.unitLabel,
     loyaltyMode: t.loyalty.mode,
     loyaltyIcon: t.loyalty.icon,
+    customerPortalTheme: t.customerPortal.theme,
+    enableStampsCollection: t.customerPortal.enableStampsCollection,
     moduleDineIn: t.modules.dineIn,
     moduleMarketing: t.modules.marketing,
     moduleErpFinance: t.modules.erpFinance,
@@ -93,6 +104,91 @@ function Check({ checked, onChange, label, hint }: { checked: boolean; onChange:
   );
 }
 
+/** Zona de perigo: excluir a loja (irreversível). Pede o slug e, havendo pedidos, uma confirmação extra. */
+function DeleteSection({ tenant, onDeleted }: { tenant: TenantOverview; onDeleted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [confirmSlug, setConfirmSlug] = useState("");
+  const [includeOrders, setIncludeOrders] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  const slugOk = confirmSlug.trim().toLowerCase() === tenant.slug;
+  const ordersOk = tenant.orderCount === 0 || includeOrders;
+
+  if (tenant.isPlatformDefault) {
+    return (
+      <section className="rounded-lg border border-white/10 bg-white/5 p-3 text-xs text-slate-400">
+        Esta é a loja padrão da plataforma e não pode ser excluída.
+      </section>
+    );
+  }
+
+  const remove = () => {
+    setError(null);
+    startTransition(async () => {
+      const result = await deleteTenantAction({ tenantId: tenant.id, confirmSlug, includeOrders });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      onDeleted();
+    });
+  };
+
+  return (
+    <section data-testid="delete-tenant" className="space-y-3 rounded-lg border border-red-400/30 bg-red-500/5 p-3">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-red-300">Zona de perigo</h3>
+      {!open ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex h-9 items-center gap-2 rounded-lg border border-red-400/40 px-3 text-sm font-semibold text-red-200 hover:bg-red-500/10"
+        >
+          <Trash2 className="h-4 w-4" /> Excluir loja
+        </button>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-red-100">
+            Excluir <strong>{tenant.name}</strong> apaga, sem volta, o cardápio, os clientes, o financeiro e os acessos dela. As fotos no armazenamento não são removidas.
+          </p>
+          {tenant.orderCount > 0 ? (
+            <label className="flex cursor-pointer items-start gap-2 text-sm text-red-100">
+              <input type="checkbox" checked={includeOrders} onChange={(e) => setIncludeOrders(e.target.checked)} className="mt-0.5 h-4 w-4 accent-red-500" />
+              <span>
+                Esta loja tem <strong>{tenant.orderCount} pedido(s)</strong>. Entendo que o histórico de pedidos e pagamentos também será apagado.
+              </span>
+            </label>
+          ) : null}
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold text-red-200">
+              Digite <code className="rounded bg-black/30 px-1">{tenant.slug}</code> para confirmar
+            </span>
+            <input className={field} value={confirmSlug} onChange={(e) => setConfirmSlug(e.target.value)} autoComplete="off" />
+          </label>
+          {error ? (
+            <p role="alert" className="rounded-lg border border-red-400/30 bg-red-500/10 p-2 text-sm text-red-200">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={remove}
+              disabled={pending || !slugOk || !ordersOk}
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 text-sm font-extrabold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              Excluir definitivamente
+            </button>
+            <button type="button" onClick={() => setOpen(false)} className="h-10 rounded-lg border border-white/10 px-3 text-sm font-semibold text-slate-200 hover:bg-white/10">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** Formulário compartilhado: criar (com proprietário) e editar (com troca opcional de senha). */
 function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview | null; onClose: () => void; platform: Platform }) {
   const router = useRouter();
@@ -115,6 +211,8 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
         loyaltyUnitLabel: draft.loyaltyUnitLabel,
         loyaltyMode: draft.loyaltyMode,
         loyaltyIcon: draft.loyaltyIcon,
+        customerPortalTheme: draft.customerPortalTheme,
+        enableStampsCollection: draft.customerPortalTheme === "PASSPORT_TRAVEL" && draft.enableStampsCollection,
         moduleDineIn: draft.moduleDineIn,
         moduleMarketing: draft.moduleMarketing,
         moduleErpFinance: draft.moduleErpFinance,
@@ -125,6 +223,7 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
             name: draft.name,
             host: draft.host,
             primaryColor: draft.primaryColor,
+            niche: draft.niche,
             newOwnerPassword: draft.ownerPassword,
             ...loyalty,
           })
@@ -133,6 +232,7 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
             slug: draft.slug,
             host: draft.host,
             primaryColor: draft.primaryColor,
+            niche: draft.niche,
             assistantName: draft.assistantName,
             ownerName: draft.ownerName,
             ownerEmail: draft.ownerEmail,
@@ -191,6 +291,15 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
                 </div>
               </Field>
             </div>
+            <Field label="Tipo de negócio" error={err("niche")} hint="Ajusta o vocabulário dos textos padrão do bot (ex.: chapa quente x forno aceso).">
+              <select className={field} value={draft.niche} onChange={(e) => set("niche", e.target.value as Niche)}>
+                {NICHES.map((n) => (
+                  <option key={n} value={n} className="text-slate-900">
+                    {NICHE_LABELS[n]}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <Field label="Domínio próprio (opcional)" error={err("host")} hint="Vazio = só o endereço da plataforma.">
               <input className={field} placeholder="loja.exemplo.com.br" value={draft.host} onChange={(e) => set("host", e.target.value)} />
             </Field>
@@ -243,6 +352,32 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
             </div>
           </section>
 
+          <section className="space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Área do cliente (o lojista só lê)</h3>
+            <Field label="Tema da área do cliente" error={err("customerPortalTheme")} hint="Padrão Brasko: limpo, na cor da loja. Temático: avião, carimbos e milhas (Passaporte).">
+              <select
+                className={field}
+                value={draft.customerPortalTheme}
+                onChange={(e) => {
+                  const theme = e.target.value as CustomerPortalTheme;
+                  setDraft((d) => ({ ...d, customerPortalTheme: theme, enableStampsCollection: theme === "PASSPORT_TRAVEL" ? d.enableStampsCollection : false }));
+                }}
+              >
+                {CUSTOMER_PORTAL_THEMES.map((t) => (
+                  <option key={t} value={t} className="text-slate-900">
+                    {CUSTOMER_PORTAL_THEME_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Check
+              checked={draft.enableStampsCollection}
+              onChange={(v) => set("enableStampsCollection", v)}
+              label="Coleção de carimbos"
+              hint={draft.customerPortalTheme === "PASSPORT_TRAVEL" ? "Mostra o grid de carimbos por destino." : "Só no tema temático."}
+            />
+          </section>
+
           <section className="space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Módulos contratados</h3>
             <Check checked={draft.moduleDineIn} onChange={(v) => set("moduleDineIn", v)} label="Salão & Mesas" hint="Mesas com QR, conta, app do garçom e reservas." />
@@ -272,6 +407,16 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
               <input type="password" autoComplete="new-password" className={field} value={draft.ownerPassword} onChange={(e) => set("ownerPassword", e.target.value)} />
             </Field>
           </section>
+
+          {editing ? (
+            <DeleteSection
+              tenant={editing}
+              onDeleted={() => {
+                router.refresh();
+                onClose();
+              }}
+            />
+          ) : null}
         </div>
 
         <div className="space-y-2 border-t border-white/10 px-5 py-4">
@@ -341,7 +486,9 @@ export function SuperAdminTenants({ tenants, baseDomain, panelHost = null }: { t
                       <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: t.primaryColor }} aria-hidden />
                       <div>
                         <p className="font-semibold text-white">{t.name}</p>
-                        <p className="text-xs text-slate-500">{t.ownerEmail ?? "sem proprietário"}</p>
+                        <p className="text-xs text-slate-500">
+                          {NICHE_LABELS[t.niche]} · {t.ownerEmail ?? "sem proprietário"}
+                        </p>
                       </div>
                     </div>
                   </td>

@@ -98,7 +98,7 @@ export function TablesBoard({ initial, isOwner }: { initial: TablesBoardData; is
           Ligue o salão, cadastre as mesas e imprima os QR Codes em Configurações → Salão.
         </p>
         {isOwner ? (
-          <Link href="/admin/config?aba=salao" className="mt-4 inline-block rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-slate-900">
+          <Link href="/admin/config?aba=salao" className="mt-4 inline-block rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-brand-fg">
             Abrir configurações do salão
           </Link>
         ) : null}
@@ -111,7 +111,7 @@ export function TablesBoard({ initial, isOwner }: { initial: TablesBoardData; is
       <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
         Nenhuma mesa cadastrada.{" "}
         {isOwner ? (
-          <Link href="/admin/config?aba=salao" className="font-bold text-amber-600 underline">
+          <Link href="/admin/config?aba=salao" className="font-bold text-brand underline">
             Cadastrar mesas
           </Link>
         ) : (
@@ -183,7 +183,7 @@ export function TablesBoard({ initial, isOwner }: { initial: TablesBoardData; is
 function Stat({ label, value, tone }: { label: string; value: string; tone: "emerald" | "amber" | "sky" | "red" | "slate" }) {
   const tones = {
     emerald: "text-emerald-700",
-    amber: "text-amber-700",
+    amber: "text-brand",
     sky: "text-sky-700",
     red: "text-red-600",
     slate: "text-slate-900",
@@ -311,7 +311,7 @@ function TableCard({
 
 function Chip({ tone, children }: { tone: "amber" | "emerald" | "slate"; children: React.ReactNode }) {
   const tones = {
-    amber: "bg-amber-500/20 text-amber-800",
+    amber: "bg-brand/20 text-amber-800",
     emerald: "bg-emerald-500/20 text-emerald-800",
     slate: "bg-slate-500/15 text-slate-700",
   } as const;

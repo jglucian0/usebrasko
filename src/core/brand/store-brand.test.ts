@@ -59,7 +59,7 @@ describe("cityFromAddress", () => {
 describe("legalContactFromBrand", () => {
   it("loja comum não leva CNPJ, Instagram nem cidade da marca própria", () => {
     const brand = buildStoreBrand({ name: "Pizza do Zé", slug: "pizza-do-ze", address: null, flagship: false });
-    expect(legalContactFromBrand(brand, "(44) 99999-0000")).toEqual({ company: "Pizza do Zé", cnpj: null, city: null, instagram: null, whatsapp: "5544999990000" });
+    expect(legalContactFromBrand(brand, "(44) 99999-0000")).toEqual({ company: "Pizza do Zé", cnpj: null, city: null, instagram: null, whatsapp: "5544999990000", accountArea: "Meus pedidos" });
   });
 });
 

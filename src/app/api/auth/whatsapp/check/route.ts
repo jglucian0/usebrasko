@@ -16,6 +16,7 @@ import {
 import { db } from "@/infra/db";
 import { customers, whatsappOtps } from "@/infra/db/schema";
 import { checkRateLimit, enforceRateLimit } from "@/infra/security/rate-limit";
+import { safeEqual } from "@/infra/whatsapp/webhook";
 import { getTenantRef } from "@/infra/tenant/resolve";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
   /* Códigos digitados ("window"/"template"): acertar o código que chegou no WhatsApp É a prova de posse.
      Erros são contados POR CÓDIGO: na 5ª errada o código é apagado e só um novo código (com cooldown) resolve. */
   if (typedMode && !verified) {
-    if (otp.code !== code) {
+    if (!safeEqual(code, otp.code)) {
       const attempt = await checkRateLimit({
         identifier: otp.id,
         route: "auth:otp-wrong-code",

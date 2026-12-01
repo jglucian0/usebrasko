@@ -15,7 +15,7 @@ export const MODULE_GUIDES: Record<ModuleKey, ModuleGuide> = {
     title: "Salão & Mesas",
     intro: "Em três passos o salão fica pronto para o primeiro cliente sentar.",
     steps: [
-      { title: "Cadastre as mesas e imprima os QR Codes", href: "/admin/mesas" },
+      { title: "Cadastre as mesas e imprima os QR Codes", href: "/admin/config?aba=salao" },
       { title: "Crie a conta dos garçons", href: "/admin/config?aba=equipe" },
       { title: "Ajuste taxa de serviço e comissão", href: "/admin/config?aba=salao" },
     ],

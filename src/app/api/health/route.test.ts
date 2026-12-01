@@ -35,12 +35,18 @@ afterEach(() => {
 });
 
 describe("GET /api/health", () => {
-  it("401 sem token, com token errado ou sem CRON_SECRET configurado", async () => {
-    expect((await call()).status).toBe(401);
+  it("sem Authorization: healthcheck público com o ambiente, sem tocar no banco e sem segredos", async () => {
+    vi.stubEnv("APP_ENV", "staging");
+    const body = await (await call()).json();
+    expect(body).toEqual({ status: expect.stringMatching(/^(ok|degraded)$/), env: "staging", envOk: expect.any(Boolean) });
+    expect(JSON.stringify(body)).not.toContain(SECRET);
+    /* Segredo na URL vaza em logs/proxies: não vale na query (só o healthcheck público responde). */
+    expect(await (await call({ query: `?secret=${SECRET}` })).json()).not.toHaveProperty("latencyMs");
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("401 com token errado ou sem CRON_SECRET configurado", async () => {
     expect((await call({ auth: "Bearer errado" })).status).toBe(401);
-    expect((await call({ query: "?secret=errado" })).status).toBe(401);
-    /* Segredo na URL vaza em logs/proxies: nem o valor correto vale na query. */
-    expect((await call({ query: `?secret=${SECRET}` })).status).toBe(401);
     vi.stubEnv("CRON_SECRET", "");
     expect((await call({ auth: `Bearer ${SECRET}` })).status).toBe(401);
     expect(query).not.toHaveBeenCalled();

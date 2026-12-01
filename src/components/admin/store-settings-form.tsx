@@ -31,11 +31,10 @@ const inputCls = "border-slate-300 bg-white text-slate-900";
 const cardCls = "space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm";
 
 /**
- * White-label (versão SaaS): nome, logo e cor da marca por loja.
- * DESLIGADO neste projeto (hamburgueria única: nome, logo e cores são fixos).
- * Para habilitar no SaaS, troque para `true`. Os dados continuam sendo carregados e salvos normalmente.
+ * Identidade da loja (nome, logo do cardápio e cor da marca). Ligada: cada loja da plataforma edita a própria.
+ * O logo do PAINEL (menu lateral) é outro e se troca clicando na imagem da loja no menu.
  */
-const ENABLE_WHITE_LABEL = false;
+const ENABLE_WHITE_LABEL = true;
 
 export function StoreSettingsForm({
   settings,
@@ -53,6 +52,10 @@ export function StoreSettingsForm({
     phone: formatPhone((settings.phoneWhatsapp ?? "").replace(/^55/, "")),
     address: settings.address ?? "",
     logoUrl: settings.logoUrl,
+    instagram: settings.instagramHandle ? `@${settings.instagramHandle}` : "",
+    heroBadge: settings.heroBadgeText ?? "",
+    heroTitle: settings.heroTitle ?? "",
+    heroSubtitle: settings.heroSubtitle ?? "",
     primaryColor: settings.primaryColor,
     minOrder: centsToReais(settings.minOrderCents),
     autoAccept: settings.autoAcceptOrders,
@@ -64,6 +67,10 @@ export function StoreSettingsForm({
   const [phone, setPhone] = useState(saved.phone);
   const [address, setAddress] = useState(saved.address);
   const [logoUrl, setLogoUrl] = useState<string | null>(saved.logoUrl);
+  const [instagram, setInstagram] = useState(saved.instagram);
+  const [heroBadge, setHeroBadge] = useState(saved.heroBadge);
+  const [heroTitle, setHeroTitle] = useState(saved.heroTitle);
+  const [heroSubtitle, setHeroSubtitle] = useState(saved.heroSubtitle);
   const [primaryColor, setPrimaryColor] = useState(saved.primaryColor);
   const [minOrder, setMinOrder] = useState(saved.minOrder);
   const [autoAccept, setAutoAccept] = useState(saved.autoAccept);
@@ -72,7 +79,7 @@ export function StoreSettingsForm({
 
   const readOnly = role !== "OWNER";
   const isDirty = isFormDirty(
-    { name, phone, address, logoUrl, primaryColor, minOrder, autoAccept, etaMinutes, hours },
+    { name, phone, address, logoUrl, instagram, heroBadge, heroTitle, heroSubtitle, primaryColor, minOrder, autoAccept, etaMinutes, hours },
     saved,
   );
 
@@ -93,6 +100,10 @@ export function StoreSettingsForm({
     setPhone(saved.phone);
     setAddress(saved.address);
     setLogoUrl(saved.logoUrl);
+    setInstagram(saved.instagram);
+    setHeroBadge(saved.heroBadge);
+    setHeroTitle(saved.heroTitle);
+    setHeroSubtitle(saved.heroSubtitle);
     setPrimaryColor(saved.primaryColor);
     setMinOrder(saved.minOrder);
     setAutoAccept(saved.autoAccept);
@@ -131,6 +142,10 @@ export function StoreSettingsForm({
           phoneWhatsapp: phone.trim() ? phone : null,
           address: address.trim() || null,
           logoUrl,
+          instagramHandle: instagram.trim() || null,
+          heroBadgeText: heroBadge.trim() || null,
+          heroTitle: heroTitle.trim() || null,
+          heroSubtitle: heroSubtitle.trim() || null,
           primaryColor,
           minOrderCents,
           autoAcceptOrders: autoAccept,
@@ -162,7 +177,31 @@ export function StoreSettingsForm({
             <h2 className="flex items-center gap-2 font-bold text-slate-900">
               <Store className="h-5 w-5 text-slate-400" /> Dados da loja
             </h2>
-            {ENABLE_WHITE_LABEL ? <ImageUpload value={logoUrl} onChange={setLogoUrl} folder="logo" /> : null}
+            {ENABLE_WHITE_LABEL ? (
+              <FormField label="Logo do cardápio" hint="Aparece no site e no cardápio do cliente. O logo do menu lateral do painel é outro: clique na imagem da loja no menu.">
+                <ImageUpload value={logoUrl} onChange={setLogoUrl} folder="logo" />
+              </FormField>
+            ) : null}
+            {ENABLE_WHITE_LABEL ? (
+              <FormField label="Instagram" hint="Só o @ da loja. Opcional.">
+                <Input className={inputCls} value={instagram} onChange={(e) => setInstagram(e.target.value)} maxLength={60} placeholder="@minhaloja" />
+              </FormField>
+            ) : null}
+            {ENABLE_WHITE_LABEL ? (
+              <FormField label="Selo do topo da vitrine" hint="Texto curto acima do título. Opcional.">
+                <Input className={inputCls} value={heroBadge} onChange={(e) => setHeroBadge(e.target.value)} maxLength={60} placeholder="Cafeteria • Empório • Produtos Naturais" />
+              </FormField>
+            ) : null}
+            {ENABLE_WHITE_LABEL ? (
+              <FormField label="Título da vitrine" hint="Vazio = usa um título padrão com o nome da loja.">
+                <Input className={inputCls} value={heroTitle} onChange={(e) => setHeroTitle(e.target.value)} maxLength={80} placeholder="Sabor artesanal em cada pausa" />
+              </FormField>
+            ) : null}
+            {ENABLE_WHITE_LABEL ? (
+              <FormField label="Subtítulo da vitrine" hint="Vazio = usa o texto padrão da loja.">
+                <Input className={inputCls} value={heroSubtitle} onChange={(e) => setHeroSubtitle(e.target.value)} maxLength={200} placeholder="Cafés especiais, salgados assados na hora…" />
+              </FormField>
+            ) : null}
             {ENABLE_WHITE_LABEL ? (
               <FormField label="Nome da loja">
                 <Input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />

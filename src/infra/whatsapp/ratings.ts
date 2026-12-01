@@ -1,6 +1,7 @@
 import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
 
-import { DEFAULT_RATING_TEXT, renderBotText } from "@/core/store/bot-messages";
+import { renderBotText } from "@/core/store/bot-messages";
+import { defaultRatingText } from "@/core/store/niche";
 import {
   parseRatingReplyId,
   parseRatingText,
@@ -60,7 +61,7 @@ export async function runRatingRequests(
   const settings = await loadStoreSettings(tenantId);
   if (!settings?.botMessages.ratingEnabled) return result;
   const bm = settings.botMessages;
-  const [tenantRow] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  const [tenantRow] = await db.select({ name: tenants.name, niche: tenants.niche }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
 
   const due = await db
     .select({ id: orders.id, orderNumber: orders.orderNumber, customerId: orders.customerId })
@@ -129,7 +130,7 @@ export async function runRatingRequests(
         .returning({ id: orders.id });
       if (claimed.length === 0) continue;
 
-      const body = renderBotText(bm.ratingText.trim() || DEFAULT_RATING_TEXT, { nome: firstNameOf(customer.name), atendente: bm.attendantName, loja: tenantRow?.name });
+      const body = renderBotText(bm.ratingText.trim() || defaultRatingText(tenantRow?.niche), { nome: firstNameOf(customer.name), atendente: bm.attendantName, loja: tenantRow?.name });
       try {
         await deps.list(
           session.phone,

@@ -20,15 +20,15 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#060E1F",
+  themeColor: "#0C0E11",
 };
 
 export default function CourierLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh bg-[#060E1F] text-white">
+    <div className="min-h-dvh bg-[#0C0E11] text-white">
       {/* No iPhone (app instalado) a altura da página não cobre a faixa da barra inferior e aparecia o azul padrão do site.
           Pintar html/body da mesma cor cobre a tela inteira, e o overscroll travado evita o "puxão" que mostrava a faixa. */}
-      <style>{`html,body{background:#060E1F !important;overscroll-behavior-y:none}`}</style>
+      <style>{`html,body{background:#0C0E11 !important;overscroll-behavior-y:none}`}</style>
       {children}
     </div>
   );

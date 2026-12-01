@@ -1,19 +1,24 @@
 import bcrypt from "bcryptjs";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 
+import { checkTenantDeletion } from "@/core/super-admin/delete-plan";
+
+import { resolveCustomerPortal, type CustomerPortalConfig } from "@/core/customer/portal";
 import { resolveLoyalty, type LoyaltyProgram } from "@/core/loyalty/program";
 import { resolveDineInSettings } from "@/core/store/dine-in-settings";
+import { resolveNiche, type Niche } from "@/core/store/niche";
 import { resolveModules, type StoreModules } from "@/core/store/modules";
 import { getStoreStatus } from "@/core/store/opening-hours";
 import {
   buildTenantCreationPlan,
+  customerPortalFromInput,
   storedModulesFromInput,
   type CreateTenantInput,
   type UpdateTenantInput,
 } from "@/core/super-admin/tenant-plan";
 import { db } from "@/infra/db";
 import { isUniqueViolation } from "@/infra/db/errors";
-import { adminUsers, storeSettings, tenantDomains, tenants } from "@/infra/db/schema";
+import { adminUsers, orders, storeSettings, tenantDomains, tenants } from "@/infra/db/schema";
 
 /** Gravação do operador: devolve a mensagem em português, sem lançar para erros previstos (duplicidade etc.). */
 export type OperatorResult<T = null> = { ok: true; data: T } | { ok: false; error: string; field?: string };
@@ -29,12 +34,18 @@ export type TenantOverview = {
   isOpen: boolean;
   modules: StoreModules;
   loyalty: LoyaltyProgram;
+  customerPortal: CustomerPortalConfig;
+  niche: Niche;
   ownerEmail: string | null;
+  /** Pedidos da loja (a exclusão pede confirmação extra quando há). */
+  orderCount: number;
+  /** É a loja padrão da plataforma: não pode ser excluída. */
+  isPlatformDefault: boolean;
 };
 
 /** Todas as lojas, da mais nova para a mais antiga, com o que o operador precisa ver numa olhada. */
 export async function listTenantsOverview(now: Date = new Date()): Promise<TenantOverview[]> {
-  const [rows, domains, owners] = await Promise.all([
+  const [rows, domains, owners, orderCounts] = await Promise.all([
     db
       .select({
         id: tenants.id,
@@ -46,6 +57,9 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
         loyaltyUnitLabel: tenants.loyaltyUnitLabel,
         loyaltyMode: tenants.loyaltyMode,
         loyaltyIcon: tenants.loyaltyIcon,
+        customerPortalTheme: tenants.customerPortalTheme,
+        enableStampsCollection: tenants.enableStampsCollection,
+        niche: tenants.niche,
         tenantHours: tenants.openingHours,
         hours: storeSettings.openingHours,
         override: storeSettings.isOpenOverride,
@@ -64,7 +78,10 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
       .from(adminUsers)
       .where(eq(adminUsers.role, "OWNER"))
       .orderBy(asc(adminUsers.createdAt)),
+    db.select({ tenantId: orders.tenantId, total: sql<number>`count(*)::int` }).from(orders).groupBy(orders.tenantId),
   ]);
+  const countOf = new Map(orderCounts.map((o) => [o.tenantId, o.total]));
+  const defaultSlug = process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
   const hostOf = new Map(domains.map((d) => [d.tenantId, d.host]));
   const ownerOf = new Map<string, string>();
   for (const o of owners) if (!ownerOf.has(o.tenantId)) ownerOf.set(o.tenantId, o.email);
@@ -79,7 +96,11 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
     isOpen: getStoreStatus({ openingHours: r.hours ?? r.tenantHours, isOpenOverride: r.override ?? null, now }).isOpen,
     modules: resolveModules(r.modules, resolveDineInSettings(r.dineIn).enabled),
     loyalty: resolveLoyalty({ name: r.loyaltyProgramName, unitLabel: r.loyaltyUnitLabel, mode: r.loyaltyMode, icon: r.loyaltyIcon }),
+    customerPortal: resolveCustomerPortal({ theme: r.customerPortalTheme, enableStampsCollection: r.enableStampsCollection }),
+    niche: resolveNiche(r.niche),
     ownerEmail: ownerOf.get(r.id) ?? null,
+    orderCount: countOf.get(r.id) ?? 0,
+    isPlatformDefault: r.slug === defaultSlug,
   }));
 }
 
@@ -155,10 +176,12 @@ export async function updateTenantAsOperator(input: UpdateTenantInput): Promise<
       .set({
         name: input.name,
         primaryColor: input.primaryColor,
+        niche: input.niche,
         loyaltyProgramName: input.loyaltyProgramName.trim(),
         loyaltyUnitLabel: input.loyaltyUnitLabel.trim(),
         loyaltyMode: input.loyaltyMode,
         loyaltyIcon: input.loyaltyIcon,
+        ...customerPortalFromInput(input),
       })
       .where(eq(tenants.id, tenant.id)),
     db
@@ -190,5 +213,33 @@ export async function updateTenantAsOperator(input: UpdateTenantInput): Promise<
     if (isUniqueViolation(error)) return { ok: false, error: "Esse endereço já está em uso." };
     throw error;
   }
+  return { ok: true, data: { slug: tenant.slug } };
+}
+
+/**
+ * Exclui a loja e, em cascata, tudo o que é dela (uma única instrução; o banco desfaz tudo se algo falhar).
+ * Recusa a loja padrão, slug de confirmação errado e loja com pedidos sem a confirmação extra.
+ * Arquivos de mídia no R2 (pasta com o id da loja) e o cache da DRE NÃO são apagados aqui.
+ */
+export async function deleteTenantAsOperator(input: {
+  tenantId: string;
+  confirmSlug: string;
+  includeOrders: boolean;
+  defaultSlug: string;
+}): Promise<OperatorResult<{ slug: string }>> {
+  const [tenant] = await db.select({ id: tenants.id, slug: tenants.slug }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1);
+  if (!tenant) return { ok: false, error: "Loja não encontrada." };
+  const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(orders).where(eq(orders.tenantId, tenant.id));
+
+  const check = checkTenantDeletion({
+    slug: tenant.slug,
+    confirmSlug: input.confirmSlug,
+    defaultSlug: input.defaultSlug,
+    orderCount: total,
+    includeOrders: input.includeOrders,
+  });
+  if (!check.ok) return { ok: false, error: check.error, field: check.field };
+
+  await db.delete(tenants).where(eq(tenants.id, tenant.id));
   return { ok: true, data: { slug: tenant.slug } };
 }

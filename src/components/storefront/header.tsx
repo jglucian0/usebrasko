@@ -43,7 +43,7 @@ export function Header({ tenant, store }: { tenant: PublicTenant; store: StoreSt
 
         {/* Navegação */}
         <nav className="hidden items-center gap-8 md:flex">
-          {LINKS.map(({ href, label, ready }) =>
+          {LINKS.filter((link) => tenant.brand.flagship || link.href !== "/milhas").map(({ href, label, ready }) =>
             ready ? (
               <Link
                 key={label}

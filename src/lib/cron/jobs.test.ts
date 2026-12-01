@@ -47,10 +47,20 @@ describe("cron triggers (wrangler.jsonc) × CRON_JOBS", () => {
   });
 
   it.each(["/api/health", "/api/cron/saipos-retry", "/api/cron/whatsapp-followups"])(
-    "%s: nunca dispara na faixa morta 04:00–09:59 BRT (nem Worker, nem Neon)",
+    "%s: nunca dispara na madrugada 03:00–05:59 BRT (nem Worker, nem Neon)",
     (route) => {
       for (const h of brtHours(cronOf(route))) {
-        expect(h >= 4 && h < 10, `${route} dispara às ${h}h BRT`).toBe(false);
+        expect(h >= 3 && h < 6, `${route} dispara às ${h}h BRT`).toBe(false);
+      }
+    },
+  );
+
+  it.each(["/api/health", "/api/cron/saipos-retry", "/api/cron/whatsapp-followups"])(
+    "%s: cobre uma loja que abre às 09:00 e outra que fecha às 02:00 (o horário é de cada lojista)",
+    (route) => {
+      const hours = new Set(brtHours(cronOf(route)));
+      for (const h of [6, 7, 8, 9, 10, 12, 15, 18, 21, 23, 0, 1, 2]) {
+        expect(hours.has(h), `${route} não dispara às ${h}h BRT`).toBe(true);
       }
     },
   );

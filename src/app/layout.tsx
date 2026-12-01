@@ -2,7 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Oswald, Plus_Jakarta_Sans, Poppins } from "next/font/google";
 import type { ReactNode } from "react";
 
+import { headers } from "next/headers";
+
 import { PLATFORM_BRAND } from "@/core/brand/store-brand";
+import { BRASKO_STAFF_THEME, buildThemeCss, isBraskoStaffPath, isStorefrontPath } from "@/core/brand/store-theme";
 import { getRequestBrand } from "@/infra/brand/get-brand";
 import { getSiteIcons } from "@/infra/brand/icons";
 import { getHostTarget } from "@/infra/tenant/resolve";
@@ -88,9 +91,28 @@ export const viewport: Viewport = {
   themeColor: "#03257a",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+/** Tema do site do cliente: só em loja com tema cadastrado e só nas páginas do cliente (nunca painel/equipe). */
+async function storefrontTheme() {
+  try {
+    const pathname = (await headers()).get("x-pathname");
+    if (isBraskoStaffPath(pathname)) return BRASKO_STAFF_THEME;
+    if (!isStorefrontPath(pathname)) return null;
+    return (await getRequestBrand())?.theme ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const theme = await storefrontTheme();
   return (
-    <html lang="pt-BR" data-scroll-behavior="smooth" className={`dark ${jakarta.variable} ${oswald.variable} ${poppins.variable}`}>
+    <html
+      lang="pt-BR"
+      data-scroll-behavior="smooth"
+      data-store-theme={theme ? "on" : undefined}
+      className={`dark ${jakarta.variable} ${oswald.variable} ${poppins.variable}`}
+    >
+      {theme ? <head><style id="store-theme" dangerouslySetInnerHTML={{ __html: buildThemeCss(theme) }} /></head> : null}
       <body className="min-h-dvh bg-background">
         {children}
         <AttributionCapture />

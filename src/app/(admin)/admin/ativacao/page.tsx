@@ -51,7 +51,8 @@ export default async function ActivationPage() {
       openingHours: settings.openingHours,
     },
     delivery: {
-      city: rules?.city ?? "",
+      /* Loja nova ainda não tem cidade: as regras padrão trazem uma de exemplo, que não pode vir preenchida. */
+      city: typeof rules?.baseLatitude === "number" && typeof rules?.baseLongitude === "number" ? rules.city : "",
       pin: typeof rules?.baseLatitude === "number" && typeof rules?.baseLongitude === "number" ? { lat: rules.baseLatitude, lon: rules.baseLongitude } : null,
       bands: rules && rules.bands.length > 0 ? rules.bands.map((b) => ({ maxKm: String(b.maxKm).replace(".", ","), fee: centsToReais(b.feeCents) })) : EXAMPLE_BANDS,
     },

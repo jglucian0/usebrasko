@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PublicTenant } from "@/actions/storefront";
+
+vi.mock("@/lib/track", () => ({ funnelEvent: vi.fn(), trackAddToCart: vi.fn() }));
+vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("../product-modal", () => ({ ProductModal: () => null }));
+
+import { CartProvider } from "../cart-provider";
+import { Hero } from "../hero";
+import { MENU_CATEGORY_EVENT } from "../menu-bridge";
+import { OverlayProvider } from "../overlay-context";
+import { ARMAZEM_DONA_LUIZA_HERO } from "./armazem-dona-luiza";
+import { PASSPORT_HERO_CONTENT } from "./passaporte";
+import { heroContentFor } from "./registry";
+
+beforeEach(() => {
+  window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+});
+afterEach(cleanup);
+
+describe("heroContentFor", () => {
+  it("cada loja tem o conteúdo próprio; loja sem arquivo usa o hero original", () => {
+    expect(heroContentFor("armazemdonaluiza")).toBe(ARMAZEM_DONA_LUIZA_HERO);
+    expect(heroContentFor("passaporteburguer")).toBe(PASSPORT_HERO_CONTENT);
+    expect(heroContentFor("loja-qualquer")).toBe(PASSPORT_HERO_CONTENT);
+    expect(heroContentFor(null)).toBe(PASSPORT_HERO_CONTENT);
+  });
+
+  it("o conteúdo da Passaporte é o hero original, sem alteração", () => {
+    expect(PASSPORT_HERO_CONTENT.headline).toBe("O *MUNDO* EM\nCADA *MORDIDA*");
+    expect(PASSPORT_HERO_CONTENT.route).toEqual({ originCode: "MGA", originLabel: "Cozinha" });
+    expect(PASSPORT_HERO_CONTENT.features.map((f) => f.title)).toEqual(["Voo Direto", "Embarque Imediato", "Receitas Autorais"]);
+    expect(PASSPORT_HERO_CONTENT.cards).toBeNull();
+  });
+
+  it("os cartões de uma loja têm ids únicos", () => {
+    const ids = (ARMAZEM_DONA_LUIZA_HERO.cards ?? []).map((c) => c.destination.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+function renderHero(slug: string) {
+  const tenant = {
+    slug,
+    name: "Loja",
+    brand: { flagship: false },
+    openingHours: {},
+  } as unknown as PublicTenant;
+  const categories = [
+    {
+      id: "c1",
+      name: "Cafés",
+      products: [{ id: "p1", name: "Cappuccino Armazém", description: null, priceCents: 1500, imageUrl: "https://cdn.x/cap.webp", isAvailable: true, isFeatured: false, sortOrder: 0, addonGroups: [], categoryId: "c1" }],
+    },
+  ];
+  return render(
+    createElement(CartProvider, {
+      tenantId: "t1",
+      children: createElement(OverlayProvider, {
+        children: createElement(Hero, { tenant, store: { isOpen: true, reason: "OPEN" }, zones: [], categories: categories as never }),
+      }),
+    }),
+  );
+}
+
+describe("Hero lendo o conteúdo da loja", () => {
+  it("Passaporte: textos e bilhete originais", () => {
+    renderHero("passaporteburguer");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("MUNDO");
+    expect(screen.getByText("MGA")).toBeTruthy();
+    expect(screen.getAllByText("Voo Direto").length).toBeGreaterThan(0);
+  });
+
+  it("Armazém: título, diferenciais, bilhete e cartão ligado ao produto do cardápio", () => {
+    renderHero("armazemdonaluiza");
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.textContent).toContain("SABOR ARTESANAL");
+    expect(h1.textContent).toContain("EM CADA PAUSA");
+    expect(screen.getByPlaceholderText("Buscar café, lanche, kombucha...")).toBeTruthy();
+    expect(screen.queryByText("ADL")).toBeNull();
+    expect(screen.getAllByText("Feito na Hora").length).toBeGreaterThan(0);
+    expect(screen.queryByText("MGA")).toBeNull();
+    expect(screen.queryAllByText("Voo Direto")).toHaveLength(0);
+  });
+
+  it("Armazém: clicar no cartão central leva à âncora da categoria no cardápio", () => {
+    renderHero("armazemdonaluiza");
+    const heard: string[] = [];
+    window.addEventListener(MENU_CATEGORY_EVENT, (e) => heard.push((e as CustomEvent<string>).detail));
+    fireEvent.click(screen.getByRole("button", { name: "Ver lanches de CAFÉS" }));
+    expect(heard).toEqual(["c1"]);
+  });
+});

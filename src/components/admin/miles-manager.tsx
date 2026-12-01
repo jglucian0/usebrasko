@@ -1,6 +1,6 @@
 "use client";
 
-import { Gift, Loader2, Plane, Plus, Target, Trash2 } from "lucide-react";
+import { Gift, Loader2, Plus, Target, Trash2 } from "lucide-react";
 import { useCallback, useState, type ChangeEvent } from "react";
 
 import {
@@ -16,7 +16,11 @@ import { Field, Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { formatCents } from "@/lib/utils";
 
+import type { LoyaltyIcon } from "@/core/loyalty/program";
+import { tierLabelsFor } from "@/core/miles/tier-labels";
+
 import { FormField } from "./form-field";
+import { loyaltyIconComponent } from "./loyalty-icon";
 import { centsToReais, reaisToCents } from "./money";
 import { PageHeader } from "./page-header";
 import { TabBar } from "./tab-bar";
@@ -112,7 +116,14 @@ function settingsSnapshot(config: AdminMiles["config"]): SettingsSnapshot {
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** `unit`: unidade do programa definida pela plataforma (ex.: "milhas", "pontos"). */
-export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit?: string }) {
+export function MilesManager({ data, unit = "milhas", icon = "plane" }: { data: AdminMiles; unit?: string; icon?: LoyaltyIcon }) {
+  const ProgramIcon = loyaltyIconComponent(icon);
+  /* Concordância dos textos: "as milhas ganhas" (feminino) x "os pontos ganhos". Com "milhas" o texto é o de sempre. */
+  const fem = unit.trim().toLowerCase() === "milhas";
+  const art = fem ? "as" : "os";
+  const dart = fem ? "das" : "dos";
+  /* Níveis: tema de viagem só no programa de milhas; os demais usam Básico, Prata e Ouro. */
+  const tiers = tierLabelsFor(unit);
   const { config, stats, dashboard } = data;
   const [tab, setTab] = useState<"performance" | "rules">("performance");
   const settingsAction = useRunAction();
@@ -224,7 +235,7 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
           tierBenefitMinOrderCents,
           firstClassFreeShipping: form.freeShip,
         }),
-      () => setToast({ kind: "success", message: "Programa de milhas salvo." }),
+      () => setToast({ kind: "success", message: `Programa de ${unit} salvo.` }),
     );
   }
 
@@ -234,7 +245,7 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
     const discountCents = draft.freeProductId ? 0 : reaisToCents(draft.discount);
     const minOrderCents = reaisToCents(draft.minOrder);
     if (milesCost === null || discountCents === null || minOrderCents === null) {
-      rewardAction.setError("Confira o custo em milhas e os valores em R$.");
+      rewardAction.setError(`Confira o custo em ${unit} e os valores em R$.`);
       return;
     }
     rewardAction.run(
@@ -261,11 +272,11 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
     <div className="space-y-6 pb-24">
       <Toast toast={toast} onDismiss={dismiss} />
       <PageHeader
-        title="Programa de milhas"
-        description="O cliente ganha milhas a cada pedido pago e troca por cupons de desconto. Ele fica desligado até você ativar."
+        title={`Programa de ${unit}`}
+        description={`O cliente ganha ${unit} a cada pedido pago e troca por cupons de desconto. Ele fica desligado até você ativar.`}
         tabs={
           <TabBar
-            label="Seções do programa de milhas"
+            label={`Seções do programa de ${unit}`}
             value={tab}
             onChange={setTab}
             tabs={[
@@ -278,10 +289,10 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
 
       <div role="tabpanel" hidden={tab !== "performance"} className="space-y-6">
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={`${cap(unit)} emitidas`} value={stats.issued30d} hint="últimos 30 dias" />
-        <Stat label={`${cap(unit)} resgatadas`} value={stats.redeemed30d} hint="últimos 30 dias" />
+        <Stat label={`${cap(unit)} ${fem ? "emitidas" : "emitidos"}`} value={stats.issued30d} hint="últimos 30 dias" />
+        <Stat label={`${cap(unit)} ${fem ? "resgatadas" : "resgatados"}`} value={stats.redeemed30d} hint="últimos 30 dias" />
         <Stat label="Resgates" value={stats.couponsRedeemed30d} hint="cupons gerados em 30 dias" />
-        <Stat label="Clientes com milhas" value={stats.customersWithMiles} />
+        <Stat label={`Clientes com ${unit}`} value={stats.customersWithMiles} />
       </section>
 
       <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
@@ -305,7 +316,7 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
           <div className="flex h-32 items-end gap-2">
             {dashboard.spendByDay.map((d) => (
               <div key={d.label} className="flex flex-1 flex-col items-center justify-end gap-1">
-                <div className="w-full rounded-t bg-[#F59E0B]" style={{ height: `${Math.round((d.cents / maxDay) * 100)}%`, minHeight: d.cents > 0 ? 4 : 0 }} title={formatCents(d.cents)} />
+                <div className="w-full rounded-t bg-[#FF5A1F]" style={{ height: `${Math.round((d.cents / maxDay) * 100)}%`, minHeight: d.cents > 0 ? 4 : 0 }} title={formatCents(d.cents)} />
                 <span className="text-[10px] text-slate-500">{d.label}</span>
               </div>
             ))}
@@ -349,14 +360,14 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-              <Plane className="h-4 w-4 text-slate-400" /> Programa ativo
+              <ProgramIcon className="h-4 w-4 text-slate-400" /> Programa ativo
             </p>
             <p className="text-xs text-slate-500">
-              Desligado = ninguém ganha milhas. Os pedidos feitos enquanto estava desligado não rendem milhas depois.
+              Desligado = ninguém ganha {unit}. Os pedidos feitos enquanto estava desligado não rendem {unit} depois.
             </p>
           </div>
           <Switch
-            aria-label="Ligar programa de milhas"
+            aria-label={`Ligar programa de ${unit}`}
             checked={form.enabled}
             onCheckedChange={(checked) => setForm((prev) => ({ ...prev, enabled: checked }))}
           />
@@ -370,34 +381,34 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
             <FormField label={`${cap(unit)} por real`} suffix={unit} hint="Para cada R$ 1,00 em itens.">
               <Input className={inputCls} {...text("perReal")} inputMode="numeric" />
             </FormField>
-            <FormField label="Validade das milhas" suffix="meses" hint="0 = sem validade.">
+            <FormField label={`Validade ${dart} ${unit}`} suffix="meses" hint="0 = sem validade.">
               <Input className={inputCls} {...text("validity")} inputMode="numeric" />
             </FormField>
             <FormField label="Validade renovável" suffix="dias" hint="Após o último pedido. 0 = desligada.">
               <Input className={inputCls} {...text("rolling")} inputMode="numeric" />
             </FormField>
-            <FormField label="Bônus de boas-vindas" suffix="milhas" hint="No primeiro pedido pago. 0 = sem.">
+            <FormField label="Bônus de boas-vindas" suffix={unit} hint="No primeiro pedido pago. 0 = sem.">
               <Input className={inputCls} {...text("welcome")} inputMode="numeric" />
             </FormField>
           </div>
           <p className="text-xs text-slate-500">
-            Cada pedido pago renova a validade; sem pedido dentro do prazo as milhas vencem (o teto é a validade em meses). O cliente é avisado 7 dias antes.
+            Cada pedido pago renova a validade; sem pedido dentro do prazo {art} {unit} vencem (o teto é a validade em meses). O cliente é avisado 7 dias antes.
           </p>
         </section>
 
         <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
           <h2 className="font-bold text-slate-900">Cashback e resgate</h2>
           <div className="grid items-start gap-4">
-            <FormField label={`${cap(unit)} por R$ 1,00`} suffix={unit} hint={`Quantas ${unit} valem R$ 1,00 de desconto.`}>
+            <FormField label={`${cap(unit)} por R$ 1,00`} suffix={unit} hint={`${fem ? "Quantas" : "Quantos"} ${unit} valem R$ 1,00 de desconto.`}>
               <Input className={inputCls} {...text("cashPerReal")} inputMode="numeric" />
             </FormField>
-            <FormField label="Mínimo para trocar" suffix="milhas" hint="Saldo mínimo para pedir desconto.">
+            <FormField label="Mínimo para trocar" suffix={unit} hint="Saldo mínimo para pedir desconto.">
               <Input className={inputCls} {...text("cashMin")} inputMode="numeric" />
             </FormField>
             <FormField label="Teto do desconto" suffix="%" hint="Dos itens do pedido. 0 = sem teto.">
               <Input className={inputCls} {...text("cashCap")} inputMode="numeric" />
             </FormField>
-            <FormField label="Pedido mínimo" prefix="R$" hint="Em itens, para usar milhas (vale para todos os cupons de milhas).">
+            <FormField label="Pedido mínimo" prefix="R$" hint={`Em itens, para usar ${unit} (vale para todos os cupons de ${unit}).`}>
               <Input className={inputCls} {...text("redeemMin")} inputMode="decimal" />
             </FormField>
             <FormField label="Validade do cupom" suffix="dias" hint="Do cupom que o cliente resgata.">
@@ -408,24 +419,24 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
         </section>
 
         <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-2 xl:col-span-1">
-          <h2 className="font-bold text-slate-900">Níveis: Turista, Executiva e Primeira Classe</h2>
+          <h2 className="font-bold text-slate-900">{`Níveis: ${tiers.TURISTA}, ${tiers.EXECUTIVA} e ${tiers.PRIMEIRA_CLASSE}`}</h2>
           <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-1">
             <FormField label="Janela de contagem" suffix="dias" hint="Período em que os pedidos pagos contam.">
               <Input className={inputCls} {...text("tierWindow")} inputMode="numeric" />
             </FormField>
-            <FormField label="Executiva: pedidos" suffix="pedidos" hint="Na janela. 0 = níveis desligados.">
+            <FormField label={`${tiers.EXECUTIVA}: pedidos`} suffix="pedidos" hint="Na janela. 0 = níveis desligados.">
               <Input className={inputCls} {...text("execOrders")} inputMode="numeric" />
             </FormField>
-            <FormField label="Executiva: multiplicador" suffix="%" hint="120 = 1,2x as milhas.">
+            <FormField label={`${tiers.EXECUTIVA}: multiplicador`} suffix="%" hint={`120 = 1,2x ${art} ${unit}.`}>
               <Input className={inputCls} {...text("execPct")} inputMode="numeric" />
             </FormField>
-            <FormField label="Primeira Classe: pedidos" suffix="pedidos" hint="Precisa de mais que a Executiva.">
+            <FormField label={`${tiers.PRIMEIRA_CLASSE}: pedidos`} suffix="pedidos" hint={`Precisa de mais que ${fem ? "a" : "o"} ${tiers.EXECUTIVA}.`}>
               <Input className={inputCls} {...text("firstOrders")} inputMode="numeric" />
             </FormField>
-            <FormField label="Primeira Classe: multiplicador" suffix="%">
+            <FormField label={`${tiers.PRIMEIRA_CLASSE}: multiplicador`} suffix="%">
               <Input className={inputCls} {...text("firstPct")} inputMode="numeric" />
             </FormField>
-            <FormField label="Benefício mensal" prefix="R$" hint="Desconto para Executiva e Primeira Classe. 0 = sem.">
+            <FormField label="Benefício mensal" prefix="R$" hint={`Desconto para ${tiers.EXECUTIVA} e ${tiers.PRIMEIRA_CLASSE}. 0 = sem.`}>
               <Input className={inputCls} {...text("benefit")} inputMode="decimal" />
             </FormField>
             <FormField label="Pedido mínimo do benefício" prefix="R$" hint="Em itens.">
@@ -433,22 +444,22 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
             </FormField>
             <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2 xl:col-span-1">
               <Switch
-                aria-label="Frete grátis mensal na Primeira Classe"
+                aria-label={`Frete grátis mensal ${fem ? "na" : "no"} ${tiers.PRIMEIRA_CLASSE}`}
                 checked={form.freeShip}
                 onCheckedChange={(checked) => setForm((prev) => ({ ...prev, freeShip: checked }))}
               />
-              Frete grátis mensal (Primeira Classe)
+              {`Frete grátis mensal (${tiers.PRIMEIRA_CLASSE})`}
             </label>
           </div>
           <p className="text-xs text-slate-500">
-            Todo mês os clientes dos níveis ganham esses cupons automaticamente, de uso único e válidos por 31 dias. O nível sai dos pedidos pagos na janela e multiplica as milhas ganhas em cada pedido.
+            Todo mês os clientes dos níveis ganham esses cupons automaticamente, de uso único e válidos por 31 dias. O nível sai dos pedidos pagos na janela e multiplica {art} {unit} {fem ? "ganhas" : "ganhos"} em cada pedido.
           </p>
         </section>
       </div>
 
       {previewReal && previewReal > 0 ? (
         <p className="text-xs text-slate-500">
-          Exemplo: um pedido de R$ 50,00 em itens rende {(50 * previewReal).toLocaleString("pt-BR")} milhas. O custo para a loja é
+          Exemplo: um pedido de R$ 50,00 em itens rende {(50 * previewReal).toLocaleString("pt-BR")} {unit}. O custo para a loja é
           definido pelo valor de desconto de cada recompensa abaixo.
         </p>
       ) : null}
@@ -459,7 +470,7 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
             <Gift className="h-5 w-5 text-slate-400" /> Recompensas
           </h2>
           <p className="text-xs text-slate-500">
-            Cada recompensa troca X milhas por um cupom pessoal de uso único: desconto em R$ nos itens ou 1 item grátis (escolha um produto).
+            Cada recompensa troca X {unit} por um cupom pessoal de uso único: desconto em R$ nos itens ou 1 item grátis (escolha um produto).
           </p>
         </div>
 
@@ -474,7 +485,7 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
                     {r.name} {r.isActive ? null : <span className="text-xs font-normal text-slate-400">(inativa)</span>}
                   </p>
                   <p className="text-xs text-slate-500">
-                    {r.milesCost.toLocaleString("pt-BR")} milhas →{" "}
+                    {r.milesCost.toLocaleString("pt-BR")} {unit} →{" "}
                     {r.freeProductName ? `1 ${r.freeProductName} grátis` : `${formatCents(r.discountCents)} de desconto`}
                     {r.minOrderCents > 0 ? ` · pedido a partir de ${formatCents(r.minOrderCents)}` : ""}
                   </p>
@@ -523,7 +534,7 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
               <Field label="Nome (ex.: R$ 10 de desconto)">
                 <Input className={inputCls} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} maxLength={80} />
               </Field>
-              <Field label="Custo em milhas">
+              <Field label={`Custo em ${unit}`}>
                 <Input
                   className={inputCls}
                   value={draft.milesCost}
@@ -603,7 +614,7 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
           </h2>
           <p className="text-xs text-slate-500">
             Ex.: “Peça 3x no mês”. O progresso conta os pedidos pagos do período (semana de segunda a domingo ou mês civil) e o bônus
-            em milhas é pago uma vez por período.
+            em {unit} é pago uma vez por período.
           </p>
         </div>
 
@@ -620,7 +631,7 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
                   <p className="text-xs text-slate-500">
                     {m.targetOrders} pedido(s) {m.period === "WEEK" ? "na semana" : "no mês"}
                     {m.minOrderCents > 0 ? ` (a partir de ${formatCents(m.minOrderCents)} em itens)` : ""} → +
-                    {m.bonusMiles.toLocaleString("pt-BR")} milhas
+                    {m.bonusMiles.toLocaleString("pt-BR")} {unit}
                   </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
@@ -680,7 +691,7 @@ export function MilesManager({ data, unit = "milhas" }: { data: AdminMiles; unit
               <Field label="Meta (pedidos no período)">
                 <Input className={inputCls} value={mission.target} onChange={(e) => setMission({ ...mission, target: e.target.value })} inputMode="numeric" />
               </Field>
-              <Field label="Bônus (milhas)">
+              <Field label={`Bônus (${unit})`}>
                 <Input className={inputCls} value={mission.bonus} onChange={(e) => setMission({ ...mission, bonus: e.target.value })} inputMode="numeric" />
               </Field>
               <Field label="Pedido mínimo em itens (R$)">

@@ -59,7 +59,7 @@ const buildSections = (C: LegalContact): LegalSection[] => [
     body: (
       <>
         <ul>
-          <li>Confirmar que o número informado é seu e liberar o acesso ao “Meu Passaporte”;</li>
+          <li>Confirmar que o número informado é seu e liberar o acesso ao “{C.accountArea}”;</li>
           <li>Receber, preparar, entregar e acompanhar seus pedidos;</li>
           <li>Entrar em contato sobre o pedido (status, dúvidas, problemas na entrega);</li>
           <li>Cumprir obrigações legais, fiscais e de prevenção a fraudes.</li>

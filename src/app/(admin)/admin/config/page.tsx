@@ -10,7 +10,9 @@ import { CourierManager } from "@/components/admin/courier-manager";
 import { getAdminCouriers } from "@/actions/couriers-admin";
 import { getAdminWaiters } from "@/actions/waiters-admin";
 import { WaiterManager } from "@/components/admin/waiter-manager";
+import { getLinksPageState } from "@/actions/links-admin";
 import { getModulesState } from "@/actions/modules-admin";
+import { LinksPageForm } from "@/components/admin/links-page-form";
 import { ModulesForm } from "@/components/admin/modules-form";
 import { ALL_MODULES } from "@/core/store/modules";
 import { getTablesBoard } from "@/actions/tables-admin";
@@ -20,6 +22,7 @@ import { StoreSettingsForm } from "@/components/admin/store-settings-form";
 import { TeamManager } from "@/components/admin/team-manager";
 import { PaymentConnectionForm } from "@/components/admin/payment-connection-form";
 import { requireOwner } from "@/infra/auth/admin-guard";
+import { getCachedStoreConfig } from "@/lib/cache/store-cache";
 import { loadPaymentConnectionState } from "@/infra/payments/connection-state";
 
 export const metadata: Metadata = { title: "Configurações | Admin", robots: { index: false, follow: false } };
@@ -29,7 +32,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
   const session = await requireOwner();
   const initial = parseConfigTab((await searchParams).aba);
 
-  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList, modules, paymentState] = await Promise.all([
+  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList, modules, paymentState, storeConfig, linksState] = await Promise.all([
     getAdminStoreSettings(),
     getAdminTeam(),
     getAdminBotMessages(),
@@ -41,6 +44,8 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
     getAdminWaiters(),
     getModulesState(),
     loadPaymentConnectionState(session.tenantId),
+    getCachedStoreConfig(session.tenantId).catch(() => null),
+    getLinksPageState().catch(() => null),
   ]);
 
   return (
@@ -52,7 +57,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
             loja: <StoreSettingsForm settings={settings} role={session.role} />,
             bot: (
               <>
-                {botMessages ? <BotMessagesForm messages={botMessages} storeName={settings?.name} /> : null}
+                {botMessages ? <BotMessagesForm messages={botMessages} storeName={settings?.name} niche={storeConfig?.tenant.niche} /> : null}
                 <BotKnowledgeForm entries={knowledge} />
               </>
             ),
@@ -68,6 +73,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
             salao: salon.ok ? <SalonSettingsForm settings={salon.data.settings} tables={salon.data.tables} /> : null,
             pagamentos: <PaymentConnectionForm state={paymentState} />,
             modulos: <ModulesForm modules={modules ?? ALL_MODULES} />,
+            links: linksState ? <LinksPageForm state={linksState} /> : null,
             equipe: (
               <>
                 <CourierManager couriers={couriers} />

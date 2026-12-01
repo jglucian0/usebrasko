@@ -25,7 +25,7 @@ import type { EntryRow } from "@/infra/finance/ledger";
 import type { DrawerView } from "@/infra/finance/drawer";
 import { cn, formatCents } from "@/lib/utils";
 
-const selectCls = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500";
+const selectCls = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand";
 const inputCls = "border-slate-300 bg-white text-slate-900";
 
 const METHODS: { value: FinancePaymentMethod; label: string }[] = [
@@ -39,7 +39,7 @@ const METHODS: { value: FinancePaymentMethod; label: string }[] = [
 const METHOD_LABEL = Object.fromEntries(METHODS.map((m) => [m.value, m.label]));
 const STATUS_LABEL = { PENDING: "Pendente", SETTLED: "Liquidado", CANCELLED: "Cancelado" } as const;
 const STATUS_TONE = {
-  PENDING: "bg-amber-50 text-amber-700",
+  PENDING: "bg-amber-50 text-brand",
   SETTLED: "bg-emerald-50 text-emerald-700",
   CANCELLED: "bg-slate-100 text-slate-500 line-through",
 } as const;
@@ -319,7 +319,7 @@ export function EntriesManager({
                 <Input className={inputCls} type="date" value={draft.competenceDate} onChange={(e) => setDraft({ ...draft, competenceDate: e.target.value })} required />
               </FormField>
               <label className="flex items-center gap-2 text-sm font-medium">
-                <input type="checkbox" checked={draft.paid} onChange={(e) => setDraft({ ...draft, paid: e.target.checked })} className="h-4 w-4 accent-amber-500" />
+                <input type="checkbox" checked={draft.paid} onChange={(e) => setDraft({ ...draft, paid: e.target.checked })} className="h-4 w-4 accent-brand" />
                 Já foi pago
               </label>
               {draft.paid ? (
@@ -455,7 +455,7 @@ function DrawerCard({ drawer, expenseAccounts, onToast }: { drawer: DrawerView; 
   return (
     <section className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <h2 className="flex items-center gap-2 font-extrabold">
-        <Wallet className="h-5 w-5 text-amber-600" /> Caixa do dia ({drawer.date.split("-").reverse().join("/")})
+        <Wallet className="h-5 w-5 text-brand" /> Caixa do dia ({drawer.date.split("-").reverse().join("/")})
       </h2>
 
       {!drawer.shift ? (
@@ -473,6 +473,12 @@ function DrawerCard({ drawer, expenseAccounts, onToast }: { drawer: DrawerView; 
           <dd className="text-right font-semibold tabular-nums">{formatCents(drawer.shift.openingCents)}</dd>
           <dt className="text-slate-500">Vendas em dinheiro</dt>
           <dd className="text-right font-semibold tabular-nums">+ {formatCents(drawer.cashSalesCents)}</dd>
+          {drawer.suppliesCents > 0 ? (
+            <>
+              <dt className="text-slate-500">Suprimentos</dt>
+              <dd className="text-right font-semibold tabular-nums">+ {formatCents(drawer.suppliesCents)}</dd>
+            </>
+          ) : null}
           <dt className="text-slate-500">Sangrias e compras</dt>
           <dd className="text-right font-semibold tabular-nums">− {formatCents(drawer.withdrawalsCents)}</dd>
           <dt className="border-t border-slate-200 pt-2 font-semibold">Esperado na gaveta</dt>

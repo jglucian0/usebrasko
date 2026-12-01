@@ -8,7 +8,6 @@ import {
   LayoutGrid,
   MapPinned,
   Users,
-  LogOut,
   Megaphone,
   Menu,
   Plane,
@@ -27,7 +26,7 @@ import { usePanelBrand } from "./panel-brand-context";
 import { PlatformMark } from "./platform-mark";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 
 import { logoutAdmin } from "@/actions/auth";
 import type { AdminRole } from "@/core/schemas/common";
@@ -35,7 +34,7 @@ import { NAV_SECTIONS, navItemLabel, onboardingNavItems, visibleNavItems } from 
 import { loyaltyIconComponent } from "./loyalty-icon";
 import { cn } from "@/lib/utils";
 
-import { saveMyAvatar, saveStoreLogo } from "@/actions/profile-admin";
+import { savePanelLogo } from "@/actions/profile-admin";
 import { initialOf } from "@/core/admin/avatar";
 
 import { useAdminProfile } from "./admin-profile-context";
@@ -43,8 +42,10 @@ import { useAdminPolling, useAdminStoreOpen } from "./admin-polling";
 import { showAdminToast } from "./admin-toaster";
 import { ImagePickerButton } from "./image-picker-button";
 import { AdminToaster } from "./admin-toaster";
+import { SidebarUser } from "./sidebar-user";
 import { StoreBadgeCard } from "./store-badge-card";
 import { useModules } from "./modules-context";
+import { useStorefrontOrigin } from "./storefront-origin-context";
 import { StoreStatusSwitch } from "./store-status-switch";
 
 /** Ícone de cada item (a lista de itens e a regra de módulos ficam em `core/admin/nav.ts`, pura e testada). */
@@ -79,6 +80,7 @@ function activeNavId(pathname: string): string | null {
 }
 
 function pageTitle(pathname: string, loyaltyName?: string): { section: string; title: string } {
+  if (pathname.startsWith("/admin/perfil")) return { section: "Conta", title: "Meu perfil" };
   if (pathname.startsWith("/admin/ativacao")) return { section: "Primeiros passos", title: "Ativação da loja" };
   if (pathname.startsWith("/admin/cardapio/gerenciar")) return { section: "Operação", title: "Gerenciar cardápio" };
   const id = activeNavId(pathname);
@@ -178,6 +180,8 @@ function SidebarContent({ userName, role, onNavigate, onboarding }: { userName: 
   const brand = usePanelBrand();
   const storeOpen = useAdminStoreOpen();
   const profile = useAdminProfile();
+  const pathname = usePathname();
+  const [loggingOut, startLogout] = useTransition();
   const router = useRouter();
   return (
     <div className="admin-navy flex h-full flex-col bg-[#121417] text-white">
@@ -195,12 +199,12 @@ function SidebarContent({ userName, role, onNavigate, onboarding }: { userName: 
         wrapAvatar={(avatar) => (
           <ImagePickerButton
             folder="logo"
-            label="Trocar o logo da loja"
+            label="Trocar o logo do painel (o logo do cardápio fica em Configurações)"
             disabled={role !== "OWNER"}
             onUploaded={async (url) => {
-              const result = await saveStoreLogo({ url });
+              const result = await savePanelLogo({ url });
               if (!result.ok) throw new Error(result.error);
-              showAdminToast("Logo da loja atualizado.");
+              showAdminToast("Logo do painel atualizado.");
               router.refresh();
             }}
           >
@@ -213,27 +217,15 @@ function SidebarContent({ userName, role, onNavigate, onboarding }: { userName: 
         <SidebarNav role={role} onNavigate={onNavigate} onboarding={onboarding} />
       </Suspense>
 
-      <div className="shrink-0 border-t border-white/10 p-3">
-        <div className="flex items-center gap-3 rounded-lg px-2 py-2">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-bold uppercase">
-            {userName.trim().charAt(0) || "A"}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">{userName}</p>
-            <p className="text-xs text-slate-400">{role === "OWNER" ? "Proprietário" : "Cozinha"}</p>
-          </div>
-          <form action={logoutAdmin}>
-            <button
-              type="submit"
-              aria-label="Sair"
-              title="Sair"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </form>
-        </div>
-      </div>
+      <SidebarUser
+        name={userName}
+        role={role}
+        avatarUrl={profile.avatarUrl}
+        active={pathname.startsWith("/admin/perfil")}
+        onNavigate={onNavigate}
+        onLogout={() => startLogout(async () => { await logoutAdmin(); })}
+        loggingOut={loggingOut}
+      />
     </div>
   );
 }
@@ -266,6 +258,7 @@ export function AdminShell({
   onboarding?: boolean;
 }) {
   const pathname = usePathname();
+  const storefrontOrigin = useStorefrontOrigin();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   // Fecha o menu ao trocar de tela no celular.
@@ -322,7 +315,7 @@ export function AdminShell({
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <StoreStatusSwitch />
             <Link
-              href="/cardapio"
+              href={storefrontOrigin ? `${storefrontOrigin}/cardapio` : "/cardapio"}
               target="_blank"
               rel="noopener noreferrer"
               title="Abrir o cardápio público em nova aba"

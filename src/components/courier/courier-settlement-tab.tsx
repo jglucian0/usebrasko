@@ -63,14 +63,14 @@ export function CourierSettlementTab() {
             role="tab"
             aria-selected={period === p.id}
             onClick={() => setChosen(p.id)}
-            className={cn("h-9 rounded-lg text-sm font-bold transition", period === p.id ? "bg-white text-[#0A2540]" : "text-white/70")}
+            className={cn("h-9 rounded-lg text-sm font-bold transition", period === p.id ? "bg-white text-[#1B1F25]" : "text-white/70")}
           >
             {p.label}
           </button>
         ))}
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#0F1A2E]">
+      <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#171A1F]">
         <div className="flex items-start justify-between gap-3 p-4">
           <div>
             <p className="text-xs font-bold uppercase text-white/60">Você ganhou</p>
@@ -96,7 +96,7 @@ export function CourierSettlementTab() {
         <div
           className={cn(
             "px-4 py-3 text-base font-extrabold",
-            footer.kind === "RETURN" && "bg-amber-400/15 text-amber-200",
+            footer.kind === "RETURN" && "bg-[#FF7A45]/15 text-orange-200",
             footer.kind === "RECEIVE" && "bg-emerald-500/15 text-emerald-200",
             footer.kind === "SETTLED" && "bg-white/5 text-white/70",
           )}
@@ -114,7 +114,7 @@ export function CourierSettlementTab() {
       {lines.length === 0 ? (
         <p className="p-6 text-center text-sm text-white/60">{period === "pending" ? "Nada pendente com a loja." : "Nenhuma entrega neste período."}</p>
       ) : (
-        <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-[#0F1A2E] px-4 text-sm">
+        <ul className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-[#171A1F] px-4 text-sm">
           {lines.map((l) => (
             <li key={l.orderNumber} className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">

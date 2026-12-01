@@ -9,9 +9,9 @@ import { confirmAdminReset, requestAdminReset, type RecoverState } from "@/actio
 import { PlatformMark } from "./platform-mark";
 
 const inputClass =
-  "h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 pr-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#071329] focus:outline-none focus:ring-2 focus:ring-brand/60 disabled:opacity-60";
+  "h-12 w-full rounded-xl border border-slate-300 bg-white pl-11 pr-3 text-base text-slate-900 placeholder:text-slate-400 focus:border-[#121417] focus:outline-none focus:ring-2 focus:ring-brand/60 disabled:opacity-60";
 const buttonClass =
-  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand text-base font-extrabold text-[#071329] transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#071329] disabled:opacity-60";
+  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand text-base font-extrabold text-brand-fg transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#121417] disabled:opacity-60";
 
 const INITIAL: RecoverState = { step: "REQUEST", email: "" };
 
@@ -27,7 +27,7 @@ export function RecoverForm() {
   return (
     <div className="w-full max-w-md space-y-6 rounded-2xl bg-white p-8 text-slate-900 shadow-2xl">
       <div className="flex flex-col items-center gap-3 text-center">
-        <div className="rounded-xl bg-[#071329] px-5 py-3">
+        <div className="rounded-xl bg-[#121417] px-5 py-3">
           <PlatformMark />
         </div>
         <span className="rounded-full bg-amber-100 px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest text-amber-800">

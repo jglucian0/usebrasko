@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { unstable_rethrow } from "next/navigation";
 
 import { buildStoreBrand, originFromHost, PLATFORM_BRAND, type StoreBrand } from "@/core/brand/store-brand";
+import { resolveStoreTheme, type StoreTheme } from "@/core/brand/store-theme";
 import { getTenantRef } from "@/infra/tenant/resolve";
 import { getCachedStoreConfig } from "@/lib/cache/store-cache";
 import { SITE_URL } from "@/lib/site";
@@ -12,9 +13,17 @@ export type RequestBrand = {
   /** Endereço público desta loja (https://loja1.brasko.com.br), para canonical, sitemap e JSON-LD. */
   origin: string;
   logoUrl: string | null;
+  /** Logo do painel (menu lateral); o favicon do cardápio usa este, o logo do cardápio segue isolado. */
+  panelLogoUrl?: string | null;
   primaryColor: string;
   /** Plano "marca própria": painel, login, erro e apps da equipe com o nome da loja. */
   whiteLabel: boolean;
+  /** Tema do site do cliente; nulo = visual padrão (Passaporte e lojas sem tema). */
+  theme?: StoreTheme | null;
+  /** Página de links crua (use resolveLinksPage). */
+  linksPage?: unknown;
+  /** Telefone e Instagram para os links automáticos. */
+  phoneWhatsapp?: string | null;
 };
 
 /**
@@ -33,14 +42,19 @@ export const getRequestBrand = cache(async (): Promise<RequestBrand | null> => {
       name: config.tenant.name,
       slug: config.tenant.slug,
       address: config.settings.address,
+      instagramHandle: config.tenant.instagramHandle,
       flagship: config.tenant.slug === defaultSlug,
     });
     return {
       brand,
       origin: originFromHost(h.get("x-tenant-host")) ?? SITE_URL,
       logoUrl: config.tenant.logoUrl,
+      panelLogoUrl: config.tenant.panelLogoUrl,
       primaryColor: config.tenant.primaryColor,
       whiteLabel: config.tenant.whiteLabel,
+      theme: resolveStoreTheme(config.tenant.theme),
+      linksPage: config.settings.linksPage,
+      phoneWhatsapp: config.tenant.phoneWhatsapp,
     };
   } catch (error) {
     // Sinais internos do Next (rota dinâmica por usar headers(), redirect...) não são falha: seguem adiante.

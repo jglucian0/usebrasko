@@ -111,6 +111,7 @@ export function PhoneLookup({
   autoStart,
   onAuthenticated,
   embedded = false,
+  flagship = true,
 }: {
   startAtRegister?: boolean;
   initialPhone?: string;
@@ -120,6 +121,8 @@ export function PhoneLookup({
   onAuthenticated?: () => void;
   /** Sem o cartão/borda próprios (já está dentro de um modal). */
   embedded?: boolean;
+  /** Loja de marca própria (Passaporte) mantém o vocabulário de "passaporte"; as demais usam textos neutros. */
+  flagship?: boolean;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>(autoStart ? "starting" : startAtRegister ? "register" : "phone");
@@ -405,17 +408,17 @@ export function PhoneLookup({
 
   const titles: Record<Step, string> = {
     starting: "Confirme seu WhatsApp",
-    phone: "Meu Passaporte",
+    phone: flagship ? "Meu Passaporte" : "Acessar meus pedidos",
     profile: "Primeira vez por aqui?",
     send: "Confirme seu WhatsApp",
     register: "Quase lá!",
   };
   const subtitles: Record<Step, string> = {
     starting: `Vamos confirmar o número ${phone} para finalizar seu pedido.`,
-    phone: "Informe seu WhatsApp para abrir seu passaporte. Sem senha: você só confirma o número.",
+    phone: flagship ? "Informe seu WhatsApp para abrir seu passaporte. Sem senha: você só confirma o número." : "Informe seu WhatsApp para ver seus pedidos. Sem senha: você só confirma o número.",
     profile: "Só nome e CPF. Depois confirmamos seu número por código no WhatsApp.",
     send: `Vamos confirmar o número ${phone}.`,
-    register: "WhatsApp confirmado! Falta só seu nome e CPF para abrir o passaporte.",
+    register: flagship ? "WhatsApp confirmado! Falta só seu nome e CPF para abrir o passaporte." : "WhatsApp confirmado! Falta só seu nome e CPF para concluir o cadastro.",
   };
 
   return (
@@ -426,7 +429,7 @@ export function PhoneLookup({
           : "relative space-y-4 overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
       }
     >
-      {embedded ? null : (
+      {embedded || !flagship ? null : (
         <Stamp
           aria-hidden="true"
           className="pointer-events-none absolute -right-2 -top-2 h-20 w-20 rotate-12 text-slate-200"
@@ -536,7 +539,7 @@ export function PhoneLookup({
               </>
             ) : (
               <p className="text-center text-sm text-slate-600">
-                Enviamos um código para o seu WhatsApp ({phone}). Digite-o abaixo.
+                Enviamos um código para o seu WhatsApp. Digite-o abaixo.
               </p>
             )}
             {field(
@@ -626,7 +629,7 @@ export function PhoneLookup({
           <form onSubmit={handleRegister} className="relative space-y-4">
             {knownName ? (
               <p className="text-sm text-slate-700">
-                Olá, <strong>{knownName.split(/\s+/)[0]}</strong>! Seu número já está confirmado. Falta só o seu CPF para abrir o passaporte.
+                Olá, <strong>{knownName.split(/\s+/)[0]}</strong>! Seu número já está confirmado. Falta só o seu CPF para {flagship ? "abrir o passaporte" : "concluir o cadastro"}.
               </p>
             ) : (
               field(
@@ -658,7 +661,7 @@ export function PhoneLookup({
               />,
             )}
             <button type="submit" disabled={busy} className={submitClass}>
-              {submitLabel("Abrir meu passaporte")}
+              {submitLabel(flagship ? "Abrir meu passaporte" : "Concluir cadastro")}
             </button>
           </form>
         ) : null}

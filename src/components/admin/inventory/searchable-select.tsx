@@ -86,7 +86,7 @@ export function SearchableSelect({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         onClick={() => (open ? close() : setOpen(true))}
-        className="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 focus:border-amber-500 focus:outline-none focus:ring-1 focus:ring-amber-500"
+        className="flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 text-left text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-1 focus:ring-brand"
       >
         <span className={cn("min-w-0 truncate", !selected && "text-slate-400")}>{selected ? selected.label : placeholder}</span>
         <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
@@ -134,7 +134,7 @@ export function SearchableSelect({
                           {o.label}
                           {o.hint ? <span className="ml-1 text-xs font-normal text-slate-400">— {o.hint}</span> : null}
                         </span>
-                        {o.value === value ? <Check className="h-4 w-4 shrink-0 text-amber-600" /> : null}
+                        {o.value === value ? <Check className="h-4 w-4 shrink-0 text-brand" /> : null}
                       </button>
                     </li>
                   ))}

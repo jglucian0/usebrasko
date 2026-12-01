@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { AddressSuggestion } from "@/core/delivery/address";
+import { DEFAULT_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
 import { calculateDeliveryQuote } from "@/core/delivery/quote";
 import { Input } from "@/components/ui/input";
 import { cn, formatCents } from "@/lib/utils";
@@ -66,7 +67,10 @@ export function AddressPicker({
   onChange,
   estimatedMinutes,
   defaultAddress = null,
+  area = DEFAULT_DELIVERY_AREA,
 }: {
+  /** Área de entrega da loja (cidade, ponto de partida, raio e faixas). Sem ela vale a de Maringá. */
+  area?: DeliveryArea;
   value: ConfirmedAddress | null;
   onChange: (address: ConfirmedAddress | null) => void;
   estimatedMinutes?: number | null;
@@ -159,7 +163,7 @@ export function AddressPicker({
   }, [query, mode]);
 
   const quote = useMemo(
-    () => (value ? calculateDeliveryQuote(value.lat, value.lon, value.city) : null),
+    () => (value ? calculateDeliveryQuote(value.lat, value.lon, value.city, area) : null),
     [value],
   );
 
@@ -175,7 +179,7 @@ export function AddressPicker({
   }
 
   function pickSuggestion(s: AddressSuggestion) {
-    const q = calculateDeliveryQuote(s.lat, s.lon, s.city);
+    const q = calculateDeliveryQuote(s.lat, s.lon, s.city, area);
     if (!q.deliverable) {
       setMsg({ tone: "warn", text: q.message });
       return;
@@ -222,7 +226,7 @@ export function AddressPicker({
       return;
     }
 
-    /* Geocodifica "número + rua + Maringá + PR" para achar o ponto daquela numeração. */
+    /* Geocodifica "número + rua + cidade da loja" para achar o ponto daquela numeração. */
     setConfirming(true);
     let lat = src.lat;
     let lon = src.lon;
@@ -342,9 +346,9 @@ export function AddressPicker({
       /* Bairro, cidade e CEP vêm do ponto encontrado. */
       const rev = await fetch(`/api/address/reverse?lat=${g.lat}&lon=${g.lon}`);
       const place = rev.ok ? ((await rev.json()) as { result?: AddressSuggestion }).result : undefined;
-      const city = place?.city || "Maringá";
+      const city = place?.city || area.cityName;
 
-      const quote = calculateDeliveryQuote(g.lat, g.lon, city);
+      const quote = calculateDeliveryQuote(g.lat, g.lon, city, area);
       if (!quote.deliverable) {
         setMsg({ tone: "warn", text: quote.message });
         return;
@@ -362,7 +366,7 @@ export function AddressPicker({
           complement: profileAddress.complement ?? "",
           neighborhood: place?.neighborhood ?? "",
           city,
-          state: place?.state || "PR",
+          state: place?.state || area.uf || "PR",
           postalCode: place?.postalCode ?? "",
           lat: g.lat,
           lon: g.lon,
@@ -464,6 +468,7 @@ export function AddressPicker({
           lat={value.lat}
           lon={value.lon}
           city={value.city}
+          area={area}
           onConfirm={confirmMapLocation}
           onCancel={() => setMode("summary")}
         />
@@ -602,7 +607,7 @@ export function AddressPicker({
       {results.length > 0 && !showHistory ? (
         <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
           {results.map((s) => {
-            const q = calculateDeliveryQuote(s.lat, s.lon, s.city);
+            const q = calculateDeliveryQuote(s.lat, s.lon, s.city, area);
             return (
               <li key={s.id}>
                 <button

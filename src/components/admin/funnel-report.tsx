@@ -33,7 +33,7 @@ export function FunnelCard({ report }: { report: FunnelReport }) {
               </span>
             </div>
             <div className="mt-1 h-2 rounded-full bg-slate-100">
-              <div className="h-2 rounded-full bg-amber-500" style={{ width: `${Math.max(2, Math.round((s.value / top) * 100))}%` }} />
+              <div className="h-2 rounded-full bg-brand" style={{ width: `${Math.max(2, Math.round((s.value / top) * 100))}%` }} />
             </div>
           </li>
         ))}

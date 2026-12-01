@@ -20,9 +20,13 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { cancelCustomerOrder, updateCustomerName, type CustomerOrdersData, type CustomerOrderView } from "@/actions/storefront";
 import { isTerminalStatus } from "@/core/orders/state-machine";
+import { preparingStage } from "@/core/store/niche";
 import { applyLiveStatuses, hasLiveChange, type LiveOrderStatus } from "./live-orders";
 import type { OrderStatus } from "@/core/schemas/common";
 import type { CatalogCategory, CatalogDeliveryZone } from "@/core/schemas/product";
+import { loyaltyIconComponent } from "@/components/admin/loyalty-icon";
+import { readableOn, safePrimaryColor, type CustomerPortalConfig } from "@/core/customer/portal";
+import { loyaltyUsesCashback, loyaltyUsesPoints, resolveLoyalty, type LoyaltyProgram } from "@/core/loyalty/program";
 import { cn, formatCents, formatDateTime, formatPhone, whatsappLink } from "@/lib/utils";
 
 import { useCart } from "./cart-provider";
@@ -62,10 +66,10 @@ const PASSPORT_DESTINATIONS: Array<{ id: string; label: string }> = [
 
 type Step = { label: string; reached: (s: OrderStatus) => boolean };
 
-function getSteps(deliveryType: CustomerOrderView["deliveryType"]): Step[] {
+function getSteps(deliveryType: CustomerOrderView["deliveryType"], niche?: string): Step[] {
   const steps: Step[] = [
     { label: "Pedido Recebido", reached: () => true },
-    { label: "Na Chapa", reached: (s) => ["PREPARING", "OUT_FOR_DELIVERY", "READY_FOR_PICKUP", "DELIVERED"].includes(s) },
+    { label: preparingStage(niche).title, reached: (s) => ["PREPARING", "OUT_FOR_DELIVERY", "READY_FOR_PICKUP", "DELIVERED"].includes(s) },
   ];
   if (deliveryType === "DELIVERY") {
     steps.push({ label: "Aguardando Entrega", reached: (s) => ["OUT_FOR_DELIVERY", "DELIVERED"].includes(s) });
@@ -104,7 +108,14 @@ function ActiveOrderBanner({
   whatsapp,
   onCancel,
   canceling,
+  niche,
+  travel = true,
+  accent = "",
 }: {
+  /** Tema de viagem (avião, âmbar); fora dele usa o ícone de sacola e a cor da loja. */
+  travel?: boolean;
+  accent?: string;
+  niche?: string;
   order: CustomerOrderView;
   zones: CatalogDeliveryZone[];
   fallbackMinutes: number;
@@ -112,24 +123,31 @@ function ActiveOrderBanner({
   onCancel: (order: CustomerOrderView) => void;
   canceling: boolean;
 }) {
-  const steps = getSteps(order.deliveryType);
+  const steps = getSteps(order.deliveryType, niche);
   let current = 0;
   steps.forEach((step, i) => {
     if (step.reached(order.status)) current = i;
   });
 
+  const accentText = travel ? undefined : { color: accent };
+  const accentFill = travel ? undefined : { backgroundColor: accent, borderColor: accent, color: readableOn(accent) };
+
   return (
     <section
       aria-label={`Pedido ${order.orderNumber} em andamento`}
       className="overflow-hidden rounded-2xl border border-[#F59E0B]/40 bg-[#071329] text-white shadow-lg"
+      style={travel ? undefined : { borderColor: `${accent}66` }}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5">
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F59E0B]/15 text-[#F59E0B]">
-            <Plane className="h-5 w-5" strokeWidth={1.75} />
+          <span
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F59E0B]/15 text-[#F59E0B]"
+            style={travel ? undefined : { backgroundColor: `${accent}26`, color: accent }}
+          >
+            {travel ? <Plane className="h-5 w-5" strokeWidth={1.75} /> : <ShoppingBag className="h-5 w-5" strokeWidth={1.75} />}
           </span>
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F59E0B]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#F59E0B]" style={accentText}>
               Pedido em andamento
             </p>
             <h2 className="text-lg font-extrabold leading-tight">Pedido #{order.orderNumber}</h2>
@@ -158,6 +176,7 @@ function ActiveOrderBanner({
                     "absolute right-1/2 top-3.5 h-0.5 w-full -translate-y-1/2",
                     done ? "bg-[#F59E0B]" : "bg-white/15",
                   )}
+                  style={travel || !done ? undefined : { backgroundColor: accent }}
                 />
               ) : null}
               <span
@@ -166,6 +185,7 @@ function ActiveOrderBanner({
                   done ? "border-[#F59E0B] bg-[#F59E0B] text-[#071329]" : "border-white/25 bg-[#071329] text-white/50",
                   active && "ring-4 ring-[#F59E0B]/30",
                 )}
+                style={travel || !done ? undefined : accentFill}
               >
                 {done ? <Check className="h-4 w-4" strokeWidth={3} /> : index + 1}
               </span>
@@ -189,6 +209,7 @@ function ActiveOrderBanner({
             <Link
               href={`/pagamento/${order.id}`}
               className="inline-flex h-10 items-center rounded-xl bg-[#F59E0B] px-4 text-sm font-bold text-[#0A2540] hover:brightness-105"
+              style={accentFill}
             >
               {order.paymentMethod === "CREDIT_CARD" ? "Pagar com cartão" : "Ver QR Code PIX"}
             </Link>
@@ -351,8 +372,40 @@ function MilesCard({ miles }: { miles: CustomerOrdersData["miles"] }) {
   );
 }
 
+/** Fidelidade das lojas no tema padrão: nome, unidade e ícone vêm da governança da loja, nunca "Passaporte Milhas". */
+function LoyaltyCard({
+  miles,
+  loyalty,
+  accent,
+}: {
+  miles: CustomerOrdersData["miles"];
+  loyalty: LoyaltyProgram;
+  accent: string;
+}) {
+  const Icon = loyaltyIconComponent(loyalty.icon);
+  const balance = miles?.available ?? 0;
+  const parts: string[] = [];
+  if (loyaltyUsesCashback(loyalty.mode)) parts.push(`${formatCents(miles?.cashbackCents ?? 0)} em cashback`);
+  if (loyaltyUsesPoints(loyalty.mode)) parts.push(`${balance.toLocaleString("pt-BR")} ${loyalty.unitLabel}`);
+
+  return (
+    <section aria-label={loyalty.name} className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: accent, color: readableOn(accent) }}>
+        <Icon className="h-5 w-5" strokeWidth={1.75} />
+      </span>
+      <div className="min-w-0">
+        <h2 className="text-lg font-extrabold text-[#0A2540]">{loyalty.name}</h2>
+        <p className="text-sm font-semibold" style={{ color: accent }}>
+          {parts.join(" • ")}
+        </p>
+        {!miles?.enabled ? <p className="mt-0.5 text-xs text-slate-500">O programa está chegando.</p> : null}
+      </div>
+    </section>
+  );
+}
+
 /* ------------------------------------------------------------------ */
-/* 3. Últimos embarques                                                */
+/* 3. Últimos embarques / pedidos                                      */
 /* ------------------------------------------------------------------ */
 
 function itemsSummary(order: CustomerOrderView): string {
@@ -363,7 +416,10 @@ function HistoryCard({
   order,
   onReorder,
   justAdded,
+  accent,
 }: {
+  /** Cor da loja no botão (tema padrão); sem ela vale o âmbar do tema de viagem. */
+  accent?: string;
   order: CustomerOrderView;
   onReorder: (order: CustomerOrderView) => void;
   justAdded: boolean;
@@ -395,6 +451,7 @@ function HistoryCard({
               ? "border-emerald-300 bg-emerald-50 text-emerald-700"
               : "border-slate-300 text-[#0A2540] hover:border-[#F59E0B] hover:bg-amber-50",
           )}
+          style={accent && !justAdded ? { borderColor: accent, color: accent } : undefined}
         >
           {justAdded ? (
             <>
@@ -423,7 +480,9 @@ function AddressEditor({
   zones,
   onSave,
   onCancel,
+  accent,
 }: {
+  accent?: string;
   initial: SavedAddress | null;
   zones: CatalogDeliveryZone[];
   onSave: (address: SavedAddress) => void;
@@ -473,6 +532,7 @@ function AddressEditor({
           type="submit"
           disabled={!valid}
           className="h-9 rounded-lg bg-[#F59E0B] px-4 text-sm font-bold text-[#0A2540] hover:brightness-105 disabled:opacity-50"
+          style={accent ? { backgroundColor: accent, color: readableOn(accent) } : undefined}
         >
           Salvar endereço
         </button>
@@ -490,7 +550,9 @@ function ProfileCard({
   onSaveName,
   onLogout,
   loggingOut,
+  accent,
 }: {
+  accent?: string;
   /** Salva o nome; devolve a mensagem de erro (ou null se deu certo). */
   onSaveName: (name: string) => Promise<string | null>;
   name: string;
@@ -552,6 +614,7 @@ function ProfileCard({
                   type="submit"
                   disabled={savingName || nameDraft.trim().length < 2}
                   className="h-10 rounded-lg bg-[#F59E0B] px-3 text-sm font-bold text-[#0A2540] disabled:opacity-60"
+                  style={accent ? { backgroundColor: accent, color: readableOn(accent) } : undefined}
                 >
                   Salvar
                 </button>
@@ -584,6 +647,7 @@ function ProfileCard({
                 }}
                 aria-label="Alterar nome"
                 className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-[#0A2540]"
+                style={accent ? { color: accent } : undefined}
               >
                 <Pencil className="h-3 w-3" /> Alterar
               </button>
@@ -622,6 +686,7 @@ function ProfileCard({
               type="button"
               onClick={() => setEditing(true)}
               className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold text-[#0A2540] underline-offset-2 hover:underline"
+              style={accent ? { color: accent } : undefined}
             >
               <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} /> {address ? "Editar" : "Adicionar"}
             </button>
@@ -633,6 +698,7 @@ function ProfileCard({
             initial={address}
             zones={zones}
             onCancel={() => setEditing(false)}
+            accent={accent}
             onSave={(a) => {
               onSaveAddress(a);
               setEditing(false);
@@ -660,7 +726,20 @@ export function OrdersView({
   whatsapp,
   fallbackMinutes = FALLBACK_DELIVERY_MINUTES,
   miles: milesInfo = null,
+  niche,
+  portal = { theme: "PASSPORT_TRAVEL", enableStampsCollection: true },
+  primaryColor,
+  marketingEnabled = false,
+  loyalty: loyaltyRaw,
 }: {
+  /** Perfil da área do cliente (governado no /super-admin). Sem ele vale o tema de viagem de sempre. */
+  portal?: CustomerPortalConfig;
+  /** Cor da loja (tema padrão). */
+  primaryColor?: string;
+  /** Módulo de marketing/fidelidade ligado: no tema padrão, é o que faz o card de fidelidade aparecer. */
+  marketingEnabled?: boolean;
+  loyalty?: Partial<LoyaltyProgram>;
+  niche?: string;
   miles?: CustomerOrdersData["miles"];
   fallbackMinutes?: number;
   tenantId: string;
@@ -672,6 +751,9 @@ export function OrdersView({
   whatsapp: string | null;
 }) {
   const router = useRouter();
+  const travel = portal.theme === "PASSPORT_TRAVEL";
+  const accent = safePrimaryColor(primaryColor);
+  const loyalty = resolveLoyalty(loyaltyRaw);
   const { addLine, openCart } = useCart();
   const [notice, setNotice] = useState<string | null>(null);
   const [reorderedId, setReorderedId] = useState<string | null>(null);
@@ -931,20 +1013,28 @@ export function OrdersView({
           whatsapp={whatsapp}
           onCancel={handleCancel}
           canceling={cancelingId === order.id}
+          niche={niche}
+          travel={travel}
+          accent={travel ? undefined : accent}
         />
       ))}
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <StampsCard visited={visited} destinations={destinations} />
-        <MilesCard miles={milesInfo} />
-      </div>
+      {travel ? (
+        <div className={cn("grid gap-6", portal.enableStampsCollection && "md:grid-cols-2")}>
+          {portal.enableStampsCollection ? <StampsCard visited={visited} destinations={destinations} /> : null}
+          <MilesCard miles={milesInfo} />
+        </div>
+      ) : marketingEnabled ? (
+        <LoyaltyCard miles={milesInfo} loyalty={loyalty} accent={accent} />
+      ) : null}
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-extrabold text-[#0A2540]">Últimos Embarques</h2>
+          <h2 className="text-lg font-extrabold text-[#0A2540]">{travel ? "Últimos Embarques" : "Últimos Pedidos"}</h2>
           <Link
             href="/#cardapio"
             className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-[#0A2540]"
+            style={travel ? undefined : { color: accent }}
           >
             Ver cardápio <ChevronRight className="h-3.5 w-3.5" />
           </Link>
@@ -952,7 +1042,13 @@ export function OrdersView({
         {history.length > 0 ? (
           <ul className="space-y-3">
             {history.map((order) => (
-              <HistoryCard key={order.id} order={order} onReorder={handleReorder} justAdded={reorderedId === order.id} />
+              <HistoryCard
+                key={order.id}
+                order={order}
+                onReorder={handleReorder}
+                justAdded={reorderedId === order.id}
+                accent={travel ? undefined : accent}
+              />
             ))}
             {hiddenHistoryCount > 0 ? (
               <li>
@@ -971,12 +1067,15 @@ export function OrdersView({
         ) : (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center">
             <ShoppingBag className="h-6 w-6 text-slate-400" strokeWidth={1.5} />
-            <p className="text-sm text-slate-500">Seu primeiro embarque ainda não aconteceu.</p>
+            <p className="text-sm text-slate-500">
+              {travel ? "Seu primeiro embarque ainda não aconteceu." : "Você ainda não tem pedidos anteriores"}
+            </p>
             <Link
               href="/#cardapio"
               className="inline-flex h-10 items-center rounded-xl bg-[#F59E0B] px-4 text-sm font-bold text-[#0A2540] hover:brightness-105"
+              style={travel ? undefined : { backgroundColor: accent, color: readableOn(accent) }}
             >
-              Escolher meu destino
+              {travel ? "Escolher meu destino" : "Explorar cardápio"}
             </Link>
           </div>
         )}
@@ -991,6 +1090,7 @@ export function OrdersView({
         onSaveAddress={handleSaveAddress}
         onLogout={handleLogout}
         loggingOut={loggingOut}
+        accent={travel ? undefined : accent}
       />
     </div>
   );

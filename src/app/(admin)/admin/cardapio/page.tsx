@@ -1,3 +1,4 @@
+import { resolveStoreTheme } from "@/core/brand/store-theme";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
@@ -28,6 +29,7 @@ export default async function AdminMenuPage({ searchParams }: { searchParams: Pr
     logoUrl: config?.tenant.logoUrl ?? null,
     flagship: config?.tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"),
     marketing: modules.marketing,
+    theme: resolveStoreTheme(config?.tenant.theme),
     loyalty: resolveLoyalty(
       config && { name: config.tenant.loyaltyProgramName, unitLabel: config.tenant.loyaltyUnitLabel, mode: config.tenant.loyaltyMode, icon: config.tenant.loyaltyIcon },
     ),

@@ -1,8 +1,9 @@
 "use client";
 
-import { Globe2, Plus, Receipt, Search, Star, Stamp, UtensilsCrossed } from "lucide-react";
+import { Globe2, ImageOff, Plus, Receipt, Search, Star, Stamp, UtensilsCrossed } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 
+import { buildThemeCss, type StoreTheme } from "@/core/brand/store-theme";
 import { comboSections } from "@/core/menu/combo-sections";
 import { DEFAULT_LOYALTY, type LoyaltyProgram } from "@/core/loyalty/program";
 import { getProductDisplayPrice } from "@/core/menu/pricing";
@@ -27,6 +28,8 @@ export type PreviewStore = {
   loyalty?: LoyaltyProgram;
   /** Módulo de marketing ligado: sem ele a aba de fidelidade não aparece (o cliente não a vê no site). */
   marketing?: boolean;
+  /** Tema do site da loja: o preview aplica o MESMO que o cliente vê (sem tema = visual padrão). */
+  theme?: StoreTheme | null;
 };
 
 /** Largura do celular simulado (px de CSS) e fator de escala para caber na coluna do painel. */
@@ -38,10 +41,12 @@ function PreviewProductCard({
   product,
   destinations,
   bestSeller,
+  flagship,
 }: {
   product: CatalogProduct;
   destinations: Destination[];
   bestSeller: boolean;
+  flagship: boolean;
 }) {
   const unavailable = !product.isAvailable;
   const price = getProductDisplayPrice(product);
@@ -92,7 +97,7 @@ function PreviewProductCard({
             <img src={product.imageUrl} alt="" width={96} height={96} loading="lazy" decoding="async" className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">
-              <Stamp className="h-8 w-8" strokeWidth={1.25} />
+              {flagship ? <Stamp className="h-8 w-8" strokeWidth={1.25} /> : <ImageOff className="h-7 w-7" strokeWidth={1.5} />}
             </div>
           )}
         </div>
@@ -197,7 +202,12 @@ export function MenuPhonePreview({
     >
       <div className="overflow-hidden rounded-[1.8rem]" style={{ width: PHONE_WIDTH * SCALE, height: PHONE_HEIGHT * SCALE }}>
         {/* O conteúdo é desenhado em 390px de largura (um celular real) e reduzido para caber na coluna. */}
-        <div className="relative bg-[#F4F6F9] text-[#0A2540]" style={{ width: PHONE_WIDTH, height: PHONE_HEIGHT, zoom: SCALE }}>
+        <div
+          data-preview-theme={store.theme ? "on" : undefined}
+          className="relative bg-[#F4F6F9] text-[#0A2540]"
+          style={{ width: PHONE_WIDTH, height: PHONE_HEIGHT, zoom: SCALE }}
+        >
+          {store.theme ? <style dangerouslySetInnerHTML={{ __html: buildThemeCss(store.theme, "[data-preview-theme]") }} /> : null}
           <div ref={scrollRef} className="no-scrollbar h-full overflow-y-auto pb-20">
             {/* Cabeçalho do site */}
             <header className="flex h-20 items-center justify-between gap-4 border-b border-white/10 bg-[#071329] px-4">
@@ -308,6 +318,7 @@ export function MenuPhonePreview({
                                 product={product}
                                 destinations={destinationsByProduct.get(product.id) ?? []}
                                 bestSeller={bestSellers.has(product.id)}
+                                flagship={store.flagship}
                               />
                             ))}
                           </div>

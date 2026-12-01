@@ -31,6 +31,7 @@ import { db } from "@/infra/db";
 import { categories, products, storeSettings, tenants } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 import { loadWizard } from "@/infra/onboarding/status";
+import { verifyMediaImage } from "@/infra/storage/verify-image";
 import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
@@ -108,6 +109,10 @@ export async function quickAddProduct(input: unknown): Promise<ActionResult<{ id
     const parsed = quickProductSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
     const { name, priceCents, categoryId, imageUrl } = parsed.data;
+    if (imageUrl) {
+      const imageCheck = await verifyMediaImage(imageUrl);
+      if (!imageCheck.ok) return failure(imageCheck.error);
+    }
 
     let targetCategory: string | null = null;
     if (categoryId) {

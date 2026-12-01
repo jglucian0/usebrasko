@@ -19,7 +19,9 @@ import {
 import type { ActionResult } from "@/actions/result";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { STORE_ORIGIN } from "@/core/delivery/quote";
+import { parseCityLabel, type CitySuggestion } from "@/core/delivery/city";
+import { haversineKm } from "@/core/delivery/quote";
+import { fetchCities } from "@/lib/city-client";
 import type { AssistantIdentity } from "@/core/onboarding/assistant";
 import {
   buildNotebook,
@@ -41,9 +43,11 @@ import type { OpeningHours } from "@/core/store/opening-hours";
 import { cn, formatPhone } from "@/lib/utils";
 
 import { AssistantAvatar } from "./assistant-avatar";
+import { CityPicker } from "./city-picker";
 import { ImageUpload } from "./image-upload";
 import { reaisToCents } from "./money";
 import { OnboardingNotebook } from "./onboarding-notebook";
+import { useStorefrontOrigin } from "./storefront-origin-context";
 import { actionErrorMessage } from "./use-run-action";
 
 const AddressMap = dynamic(() => import("@/components/storefront/address-map"), {
@@ -82,6 +86,7 @@ export function AssistantGuidedFlow({
   categories: Array<{ id: string; name: string }>;
 }) {
   const router = useRouter();
+  const storefront = useStorefrontOrigin();
   const [facts, setFacts] = useState<WizardFacts>(initialFacts);
   const progress = useMemo(() => computeWizard(facts), [facts]);
   const [active, setActive] = useState<WizardStepId | null>(() => (shouldGreet(computeWizard(initialFacts)) ? null : startingStep(computeWizard(initialFacts))));
@@ -105,6 +110,10 @@ export function AssistantGuidedFlow({
   const [mode, setMode] = useState<DeliveryMode | null>(facts.deliveryMode);
   const [city, setCity] = useState(initial.delivery.city);
   const [pin, setPin] = useState(initial.delivery.pin);
+  /* Centro da cidade escolhida na busca: é onde o mapa abre. Com um ponto já confirmado, o ponto manda. */
+  const [cityCenter, setCityCenter] = useState<{ lat: number; lon: number } | null>(initial.delivery.pin);
+  const [cityConfirmed, setCityConfirmed] = useState(Boolean(initial.delivery.pin && parseCityLabel(initial.delivery.city)));
+  const [resolvingCity, setResolvingCity] = useState(false);
   const [picking, setPicking] = useState(false);
   const [bands, setBands] = useState(initial.delivery.bands);
   /* Etapa 3 */
@@ -191,6 +200,35 @@ export function AssistantGuidedFlow({
   }
 
   /* ----------------------------- etapa 2 ----------------------------- */
+  function pickCity(picked: CitySuggestion) {
+    setCity(picked.label);
+    setCityCenter({ lat: picked.lat, lon: picked.lon });
+    setCityConfirmed(true);
+    setError(null);
+    /* Um ponto marcado em OUTRA cidade (a mais de 60 km do centro) não vale mais: o mapa abre na cidade nova. */
+    setPin((current) => (current && haversineKm(current.lat, current.lon, picked.lat, picked.lon) > 60 ? null : current));
+    setPicking(false);
+  }
+
+  /** Abre o mapa na cidade certa. Se o dono só digitou o nome, busca a cidade agora (nunca cai numa cidade padrão). */
+  async function openMap() {
+    setError(null);
+    if (pin || cityCenter) return setPicking(true);
+    const text = city.trim();
+    if (text.length < 2) return setError("Escolha a cidade de atendimento antes de marcar o ponto no mapa.");
+    setResolvingCity(true);
+    try {
+      const [first] = await fetchCities(text);
+      if (!first) return setError("Não encontramos essa cidade. Confira o nome e escolha uma da lista.");
+      pickCity(first);
+      setPicking(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível buscar a cidade agora.");
+    } finally {
+      setResolvingCity(false);
+    }
+  }
+
   function saveDelivery() {
     if (mode === "PICKUP_ONLY") {
       call(
@@ -199,6 +237,7 @@ export function AssistantGuidedFlow({
       );
       return;
     }
+    if (!cityConfirmed || !parseCityLabel(city)) return setError("Escolha a cidade de atendimento na lista (ex.: Manoel Ribas - PR).");
     if (!pin) return setError("Falta confirmar no mapa o ponto exato da sua cozinha.");
     const parsed = bands.map((b) => ({ maxKm: parseKm(b.maxKm), feeCents: reaisToCents(b.fee) }));
     if (parsed.some((b) => b.maxKm === null || b.feeCents === null)) return setError("Confira os km e os valores das faixas de frete.");
@@ -286,10 +325,10 @@ export function AssistantGuidedFlow({
           </h1>
           <p className="text-sm text-slate-600">Sua loja já pode receber pedidos. Eu continuo por aqui sempre que precisar.</p>
           <div className="flex flex-col gap-2 pt-2 sm:flex-row">
-            <Button type="button" onClick={() => router.push("/admin/pedidos")} className="h-12 flex-1 bg-amber-500 font-bold text-slate-900 hover:bg-amber-400">
+            <Button type="button" onClick={() => router.push("/admin/pedidos")} className="h-12 flex-1 bg-brand font-bold text-brand-fg hover:bg-brand">
               Abrir Painel de Pedidos (KDS) <ArrowRight className="ml-1.5 h-4 w-4" />
             </Button>
-            <Link href="/cardapio" target="_blank" rel="noopener noreferrer" className="inline-flex h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 hover:bg-slate-50">
+            <Link href={storefront ? `${storefront}/cardapio` : "/cardapio"} target="_blank" rel="noopener noreferrer" className="inline-flex h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white text-sm font-bold text-slate-900 hover:bg-slate-50">
               Ver meu cardápio como cliente <ExternalLink className="h-4 w-4" />
             </Link>
           </div>
@@ -297,7 +336,7 @@ export function AssistantGuidedFlow({
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="mb-3 flex items-center gap-2 text-sm font-extrabold">
-            <Sparkles className="h-4 w-4 text-amber-500" /> Quer ir além? Ative quando quiser
+            <Sparkles className="h-4 w-4 text-brand" /> Quer ir além? Ative quando quiser
           </p>
           <ul className="space-y-2">
             <li className="flex items-center gap-3 rounded-xl border border-slate-200 p-3">
@@ -315,7 +354,7 @@ export function AssistantGuidedFlow({
                   <p className="text-sm font-bold">{offer.title}</p>
                   <p className="text-xs text-slate-500">{offer.description}</p>
                 </div>
-                <Button type="button" size="sm" disabled={pending} variant={offer.active ? "outline" : "primary"} onClick={() => toggleModule(offer.key, !offer.active)} className={offer.active ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "bg-amber-500 text-slate-900 hover:bg-amber-400"}>
+                <Button type="button" size="sm" disabled={pending} variant={offer.active ? "outline" : "primary"} onClick={() => toggleModule(offer.key, !offer.active)} className={offer.active ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "bg-brand text-brand-fg hover:bg-brand"}>
                   {offer.active ? "Ativado ✓" : "Ativar"}
                 </Button>
               </li>
@@ -425,7 +464,7 @@ export function AssistantGuidedFlow({
                         return (
                           <div key={d} className="flex items-center gap-2 text-sm">
                             <label className="flex w-28 shrink-0 items-center gap-2 font-medium">
-                              <input type="checkbox" checked={day.enabled} onChange={(e) => setHours((h) => ({ ...h, [d]: { ...h[d], enabled: e.target.checked } }))} className="h-4 w-4 accent-amber-500" />
+                              <input type="checkbox" checked={day.enabled} onChange={(e) => setHours((h) => ({ ...h, [d]: { ...h[d], enabled: e.target.checked } }))} className="h-4 w-4 accent-brand" />
                               {DAY_NAMES[Number(d)]}
                             </label>
                             <input type="time" value={day.open} disabled={!day.enabled} onChange={(e) => setHours((h) => ({ ...h, [d]: { ...h[d], open: e.target.value } }))} aria-label={`Abertura ${DAY_NAMES[Number(d)]}`} className="h-10 w-full rounded-lg border border-slate-300 bg-white px-2 disabled:opacity-40" />
@@ -454,7 +493,15 @@ export function AssistantGuidedFlow({
                     {mode === "DELIVERY" ? (
                       <div className="space-y-4">
                         <Field label="Cidade de atendimento">
-                          <Input className={inputCls} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Maringá - PR" maxLength={80} />
+                          <CityPicker
+                            value={city}
+                            confirmed={cityConfirmed}
+                            onTextChange={(text) => {
+                              setCity(text);
+                              setCityConfirmed(false);
+                            }}
+                            onPick={pickCity}
+                          />
                         </Field>
                         <div className="space-y-3">
                           <div>
@@ -465,8 +512,8 @@ export function AssistantGuidedFlow({
                             <AddressMap
                               storeMode
                               heightClass="h-[340px]"
-                              lat={pin?.lat ?? STORE_ORIGIN.lat}
-                              lon={pin?.lon ?? STORE_ORIGIN.lon}
+                              lat={(pin ?? cityCenter)?.lat ?? 0}
+                              lon={(pin ?? cityCenter)?.lon ?? 0}
                               city={city}
                               onConfirm={(lat, lon) => {
                                 setPin({ lat, lon });
@@ -475,8 +522,8 @@ export function AssistantGuidedFlow({
                               onCancel={() => setPicking(false)}
                             />
                           ) : (
-                            <Button type="button" variant="outline" onClick={() => setPicking(true)} className="border-slate-300 bg-white text-slate-900">
-                              <MapPin className="mr-1.5 h-4 w-4" /> {pin ? "Ajustar o ponto no mapa" : "Marcar no mapa"}
+                            <Button type="button" variant="outline" disabled={resolvingCity} onClick={() => void openMap()} className="border-slate-300 bg-white text-slate-900">
+                              {resolvingCity ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <MapPin className="mr-1.5 h-4 w-4" />} {pin ? "Ajustar o ponto no mapa" : "Marcar no mapa"}
                             </Button>
                           )}
                         </div>
@@ -589,7 +636,7 @@ export function AssistantGuidedFlow({
                     {!facts.asaasConfigured ? (
                       <p className="text-xs text-slate-600">
                         Quer receber Pix e cartão pelo site agora?{" "}
-                        <Link href="/admin/config?aba=pagamentos" className="font-bold text-amber-700 underline">
+                        <Link href="/admin/config?aba=pagamentos" className="font-bold text-brand underline">
                           Conecte a sua conta do Asaas
                         </Link>
                         . O dinheiro cai direto na sua conta. Depois é só voltar aqui.
@@ -627,7 +674,7 @@ export function AssistantGuidedFlow({
               <p className="text-sm font-semibold">Pronto{first ? `, ${first}` : ""}! Está tudo certo para abrir a sua loja.</p>
               <p className="mt-1 text-xs text-slate-500">Se quiser rever alguma resposta, use o botão Alterar acima.</p>
               <div className="mt-3">
-                <Button type="button" onClick={finish} disabled={pending} className="h-12 bg-amber-500 px-5 font-bold text-slate-900 hover:bg-amber-400">
+                <Button type="button" onClick={finish} disabled={pending} className="h-12 bg-brand px-5 font-bold text-brand-fg hover:bg-brand">
                   {pending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
                   Concluir ativação e abrir a loja
                 </Button>
@@ -658,7 +705,7 @@ function Block({ children }: { children: ReactNode }) {
 
 function Chip({ children, onClick, primary }: { children: ReactNode; onClick: () => void; primary?: boolean }) {
   return (
-    <button type="button" onClick={onClick} className={cn("rounded-full border px-4 py-2 text-sm font-bold transition", primary ? "border-amber-500 bg-amber-500 text-slate-900 hover:bg-amber-400" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50")}>
+    <button type="button" onClick={onClick} className={cn("rounded-full border px-4 py-2 text-sm font-bold transition", primary ? "border-brand bg-brand text-brand-fg hover:bg-brand" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50")}>
       {children}
     </button>
   );
@@ -688,14 +735,14 @@ function ChoiceCard({ selected, onClick, title, text, icon, disabled }: { select
       onClick={onClick}
       disabled={disabled}
       aria-pressed={selected}
-      className={cn("flex w-full items-start gap-3 rounded-xl border-2 p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50", selected ? "border-amber-500 bg-amber-50" : "border-slate-200 bg-white hover:border-slate-300")}
+      className={cn("flex w-full items-start gap-3 rounded-xl border-2 p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50", selected ? "border-brand bg-amber-50" : "border-slate-200 bg-white hover:border-slate-300")}
     >
-      {icon ? <span className="mt-0.5 text-amber-600">{icon}</span> : null}
+      {icon ? <span className="mt-0.5 text-brand">{icon}</span> : null}
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-bold">{title}</span>
         <span className="block text-xs text-slate-500">{text}</span>
       </span>
-      <span className={cn("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", selected ? "border-amber-500 bg-amber-500 text-white" : "border-slate-300")}>{selected ? <Check className="h-3 w-3" /> : null}</span>
+      <span className={cn("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2", selected ? "border-brand bg-brand text-white" : "border-slate-300")}>{selected ? <Check className="h-3 w-3" /> : null}</span>
     </button>
   );
 }
@@ -704,7 +751,7 @@ function Submit({ error, busy, disabled, onClick, label }: { error: string | nul
   return (
     <div className="space-y-2">
       {error ? <ErrorLine text={error} /> : null}
-      <Button type="button" onClick={onClick} disabled={busy || disabled} className="h-12 w-full bg-amber-500 font-bold text-slate-900 hover:bg-amber-400 sm:w-auto sm:px-8">
+      <Button type="button" onClick={onClick} disabled={busy || disabled} className="h-12 w-full bg-brand font-bold text-brand-fg hover:bg-brand sm:w-auto sm:px-8">
         {busy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
         {label}
         {busy ? null : <ArrowRight className="ml-1.5 h-4 w-4" />}

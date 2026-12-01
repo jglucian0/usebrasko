@@ -5,6 +5,7 @@ import { getActiveAdminSession as getAdminSession } from "@/infra/auth/active-se
 import { isOperationalRole } from "@/infra/auth/session";
 import { db } from "@/infra/db";
 import { loadAdminOrders } from "@/infra/db/admin-orders";
+import { loadTableCalls } from "@/infra/tables/tables";
 import { whatsappSessions } from "@/infra/db/schema";
 import { scheduleExpireSweep } from "@/infra/payments/expire-sweep";
 
@@ -26,10 +27,11 @@ export async function GET() {
 
   await scheduleExpireSweep(session.tenantId);
 
-  const [orders, [handoffs]] = await Promise.all([
+  const [orders, [handoffs], tableCalls] = await Promise.all([
     loadAdminOrders(session.tenantId, { sweep: false }),
     /* Atendimentos humanos pedidos pelo bot do WhatsApp (bot pausado e ainda vigente). */
     db.select({ total: count() }).from(whatsappSessions).where(gt(whatsappSessions.botPausedUntil, new Date())),
+    loadTableCalls(session.tenantId).catch(() => []),
   ]);
 
   return NextResponse.json(
@@ -38,6 +40,7 @@ export async function GET() {
       serverTime: new Date().toISOString(),
       newOrders: orders.filter((o) => o.status === "RECEIVED").length,
       humanHandoffs: handoffs?.total ?? 0,
+      tableCalls,
     },
     { headers: { "Cache-Control": "no-store" } },
   );

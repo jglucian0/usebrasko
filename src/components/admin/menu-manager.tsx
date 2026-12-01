@@ -207,7 +207,7 @@ export function MenuManager({ categories }: { categories: CatalogCategoryWithSta
               <Plus className="h-4 w-4" /> Nova categoria
             </Button>
             <Button
-              className="bg-[#F59E0B] text-[#0B131E] hover:bg-[#d98a09]"
+              className="bg-[#FF5A1F] text-white hover:bg-[#E04A12]"
               disabled={categories.length === 0}
               onClick={() => categories[0] && setEditing({ kind: "product", productId: null, categoryId: categories[0].id })}
             >
