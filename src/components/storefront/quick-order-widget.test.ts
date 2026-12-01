@@ -1,20 +1,24 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { CatalogCategory } from "@/core/schemas/product";
 
 vi.mock("@/lib/track", () => ({ funnelEvent: vi.fn(), trackAddToCart: vi.fn() }));
+vi.mock("@/lib/smooth-scroll", () => ({ scrollToElement: vi.fn(), centerInContainer: vi.fn() }));
 vi.mock("@/components/analytics/funnel-visit", () => ({ FunnelVisit: () => null }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
-vi.mock("./product-modal", () => ({ ProductModal: () => null }));
+vi.mock("./product-modal", async () => {
+  const { createElement: h } = await import("react");
+  return { ProductModal: (p: { product: { name: string } }) => h("div", { "data-testid": "product-modal" }, p.product.name) };
+});
 
-import { CartProvider } from "./cart-provider";
+import { CartProvider, useCart } from "./cart-provider";
 import { DigitalBoardingPass } from "./digital-boarding-pass";
 import { HeroSyncProvider } from "./hero-sync";
 import { Menu } from "./menu";
-import { MENU_CATEGORY_EVENT, MENU_SEARCH_EVENT, quickCategories } from "./menu-bridge";
+import { MENU_SEARCH_EVENT, pickQuickOrderItem, quickCategories } from "./menu-bridge";
 import { OverlayProvider } from "./overlay-context";
 
 afterEach(cleanup);
@@ -39,34 +43,113 @@ describe("quickCategories", () => {
 const wrapPass = (props: Record<string, unknown>) =>
   createElement(CartProvider, { tenantId: "t1", children: createElement(OverlayProvider, { children: createElement(HeroSyncProvider, { children: createElement(DigitalBoardingPass, { cards: [], storeOpen: true, ...props } as never) }) }) });
 
-describe("Widget de busca rápida no cartão do hero", () => {
-  it("troca a rota por busca + atalhos, mantém Entrega/Retirada e o botão, sem 'Pedir este destino'", () => {
-    render(wrapPass({ route: { originCode: "ADL", originLabel: "Armazém" }, quickOrder: quickCategories(categories) }));
-    expect(screen.queryByText("ADL")).toBeNull();
-    expect(screen.getByPlaceholderText("Buscar café, lanche, kombucha...")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Cafés" })).toBeTruthy();
+describe("pickQuickOrderItem", () => {
+  const withImage = { ...product("p9", "Com foto"), imageUrl: "https://cdn.x/a.webp" };
+  const unavailable = { ...product("p8", "Esgotado"), isAvailable: false, imageUrl: "https://cdn.x/b.webp" };
+  const cats = (products: unknown[]) => [{ id: "c1", name: "Cafés", products }] as unknown as CatalogCategory[];
+
+  it("prefere o primeiro disponível com foto, mesmo depois de um sem foto", () => {
+    expect(pickQuickOrderItem(cats([product("p1", "Sem foto"), withImage]))?.product.id).toBe("p9");
+  });
+  it("sem nenhuma foto, pega o primeiro disponível; ignora indisponíveis", () => {
+    expect(pickQuickOrderItem(cats([unavailable, product("p1", "Espresso")]))?.product.id).toBe("p1");
+  });
+  it("catálogo vazio ou todo indisponível: nulo", () => {
+    expect(pickQuickOrderItem([])).toBeNull();
+    expect(pickQuickOrderItem(cats([unavailable]))).toBeNull();
+  });
+});
+
+describe("Pedido Rápido no cartão do hero", () => {
+  const item = { product: { ...product("p1", "Cappuccino Armazém"), priceCents: 1590 }, categoryName: "Cafés" };
+
+  it("mostra selo, nome, categoria e preço; some a busca, as pílulas e o Explorar Cardápio", () => {
+    const { container } = render(wrapPass({ quickOrder: { item } }));
+    const box = screen.getByTestId("quick-order");
+    expect(within(box).getByText("Sugestão da casa")).toBeTruthy();
+    expect(within(box).getByText("Cappuccino Armazém")).toBeTruthy();
+    expect(within(box).getByText("Cafés")).toBeTruthy();
+    expect(screen.getByTestId("quick-order-price").textContent).toMatch(/R\$\s?15,90/);
     expect(screen.getByRole("radio", { name: "Entrega" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Retirada" })).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Explorar Cardápio" }).length).toBeGreaterThan(0);
+    expect(container.querySelector('input[type="search"], input[type="text"]')).toBeNull();
+    expect(screen.queryByPlaceholderText(/Buscar café, lanche, kombucha/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Explorar Cardápio" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Assados" })).toBeNull();
     expect(screen.queryByText(/Pedir este destino/)).toBeNull();
+    expect(screen.queryByText("MGA")).toBeNull();
   });
 
-  it("digitar e atalho disparam os eventos para o cardápio", () => {
-    render(wrapPass({ quickOrder: quickCategories(categories) }));
-    const search = vi.fn();
-    const category = vi.fn();
-    window.addEventListener(MENU_SEARCH_EVENT, (e) => search((e as CustomEvent).detail));
-    window.addEventListener(MENU_CATEGORY_EVENT, (e) => category((e as CustomEvent).detail));
-    fireEvent.change(screen.getByPlaceholderText("Buscar café, lanche, kombucha..."), { target: { value: "esp" } });
-    expect(search).toHaveBeenLastCalledWith("esp");
-    fireEvent.click(screen.getByRole("button", { name: "Assados" }));
-    expect(category).toHaveBeenCalledWith("c2");
+  it("+/- recalcula o total no botão (mínimo 1)", () => {
+    render(wrapPass({ quickOrder: { item } }));
+    expect(screen.getByRole("button", { name: /Adicionar • R\$\s?15,90/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar quantidade" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar quantidade" }));
+    expect(screen.getByTestId("quick-order-qty").textContent).toBe("3");
+    expect(screen.getByRole("button", { name: /Adicionar • R\$\s?47,70/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Diminuir quantidade" }));
+    expect(screen.getByRole("button", { name: /Adicionar • R\$\s?31,80/ })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Diminuir quantidade" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Diminuir quantidade" }));
+    expect((screen.getByRole("button", { name: "Diminuir quantidade" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("Adicionar põe a quantidade na sacola e mostra Adicionado ✓", () => {
+    const lines: unknown[] = [];
+    const Spy = () => {
+      lines.push(useCart().count);
+      return null;
+    };
+    render(
+      createElement(CartProvider, {
+        tenantId: "t1",
+        children: createElement(OverlayProvider, {
+          children: createElement(HeroSyncProvider, {
+            children: createElement("div", null, createElement(DigitalBoardingPass, { cards: [], storeOpen: true, quickOrder: { item } }), createElement(Spy)),
+          }),
+        }),
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Aumentar quantidade" }));
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar • / }));
+    expect(screen.getByRole("button", { name: "Adicionado ✓" })).toBeTruthy();
+    expect(lines.at(-1)).toBe(2);
+    expect(screen.queryByTestId("product-modal")).toBeNull();
+  });
+
+  it("complemento obrigatório ou loja fechada abre o modal em vez de adicionar", () => {
+    const required = { id: "g1", name: "Calda", minSelections: 1, maxSelections: 1, addons: [{ id: "a1", name: "Chocolate", priceCents: 0 }] };
+    const withGroup = { product: { ...item.product, addonGroups: [required] }, categoryName: "Cafés" } as never;
+    const { unmount } = render(wrapPass({ quickOrder: { item: withGroup } }));
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar • / }));
+    expect(screen.getByTestId("product-modal").textContent).toBe("Cappuccino Armazém");
+    unmount();
+
+    render(wrapPass({ storeOpen: false, quickOrder: { item } }));
+    fireEvent.click(screen.getByRole("button", { name: /Adicionar • / }));
+    expect(screen.getByTestId("product-modal")).toBeTruthy();
+  });
+
+  it("'Ver cardápio →' rola até a lista de produtos", async () => {
+    const scroll = (await import("@/lib/smooth-scroll")) as unknown as { scrollToElement: ReturnType<typeof vi.fn> };
+    render(wrapPass({ quickOrder: { item } }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver cardápio →" }));
+    expect(scroll.scrollToElement).toHaveBeenCalled();
+  });
+
+  it("sem produto no catálogo: só Entrega/Retirada e Ver Cardápio Completo (nunca a busca)", () => {
+    const { container } = render(wrapPass({ quickOrder: { item: null } }));
+    expect(screen.queryByText("Sugestão da casa")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Entrega" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Ver Cardápio Completo" })).toBeTruthy();
+    expect(container.querySelector("input")).toBeNull();
   });
 
   it("sem quickOrder (Passaporte) o bilhete de rota segue igual", () => {
     render(wrapPass({}));
     expect(screen.getByText("MGA")).toBeTruthy();
-    expect(screen.queryByPlaceholderText("Buscar café, lanche, kombucha...")).toBeNull();
+    expect(screen.queryByTestId("quick-order")).toBeNull();
+    expect(screen.queryByPlaceholderText(/Buscar café, lanche, kombucha/)).toBeNull();
   });
 });
 

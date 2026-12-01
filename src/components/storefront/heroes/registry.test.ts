@@ -80,7 +80,9 @@ describe("Hero lendo o conteúdo da loja", () => {
     const h1 = screen.getByRole("heading", { level: 1 });
     expect(h1.textContent).toContain("SABOR ARTESANAL");
     expect(h1.textContent).toContain("EM CADA PAUSA");
-    expect(screen.getByPlaceholderText("Buscar café, lanche, kombucha...")).toBeTruthy();
+    expect(screen.queryByPlaceholderText(/Buscar café, lanche, kombucha/)).toBeNull();
+    expect(screen.getByTestId("quick-order").textContent).toContain("Cappuccino Armazém");
+    expect(screen.getByRole("button", { name: /Adicionar • R\$\s?15,00/ })).toBeTruthy();
     expect(screen.queryByText("ADL")).toBeNull();
     expect(screen.getAllByText("Feito na Hora").length).toBeGreaterThan(0);
     expect(screen.queryByText("MGA")).toBeNull();

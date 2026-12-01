@@ -1,16 +1,18 @@
 "use client";
 
-import { Plane, Search } from "lucide-react";
-import { useState } from "react";
+import { Minus, Plane, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import type { CatalogProduct } from "@/core/schemas/product";
-import { cn } from "@/lib/utils";
+import { cn, formatCents } from "@/lib/utils";
 import { scrollToElement } from "@/lib/smooth-scroll";
 
+import { useCart } from "./cart-provider";
 import { useHeroSync } from "./hero-sync";
-import { requestMenuCategory, requestMenuSearch } from "./menu-bridge";
+import type { QuickOrderItem } from "./menu-bridge";
 import type { CarouselCard } from "./passport-carousel";
 import { ProductModal } from "./product-modal";
+import { isOneTap } from "./upsell";
 
 type Mode = "DELIVERY" | "PICKUP";
 
@@ -33,15 +35,18 @@ export function DigitalBoardingPass({
   storeOpen: boolean;
   /** Origem exibida no bilhete (código grande + rótulo). */
   route?: { originCode: string; originLabel: string };
-  /** Com valor, o topo vira busca rápida + atalhos destas categorias (em vez da rota ✈). */
-  quickOrder?: { id: string; name: string }[];
+  /** Com valor, o cartão vira o Pedido Rápido (produto sugerido + quantidade + Adicionar) em vez da rota ✈. */
+  quickOrder?: { item: QuickOrderItem | null };
 }) {
   const { index } = useHeroSync();
   const [mode, setMode] = useState<Mode>("DELIVERY");
   const [ordering, setOrdering] = useState<CatalogProduct | null>(null);
 
-  const [term, setTerm] = useState("");
-  const active = quickOrder ? null : (cards[index] ?? cards[0] ?? null);
+  const active = cards[index] ?? cards[0] ?? null;
+
+  if (quickOrder) {
+    return <QuickOrderPanel item={quickOrder.item} storeOpen={storeOpen} mode={mode} onModeChange={setMode} />;
+  }
 
   return (
     <div className="relative mx-auto w-full max-w-[345px] max-md:w-[345px] max-md:max-w-full rounded-2xl md:mx-0 md:max-w-md border border-[#D4A03E]/30 bg-[#0A162B] text-white shadow-[0_18px_40px_rgba(0,0,0,0.45)]">
@@ -51,45 +56,6 @@ export function DigitalBoardingPass({
         className="pointer-events-none absolute inset-1.5 rounded-xl border border-dashed border-[#D4A03E]/20"
       />
 
-      {quickOrder ? (
-        <div className="relative space-y-3 border-b border-dashed border-slate-700 px-6 py-5 max-md:px-3 max-md:py-3">
-          <form
-            role="search"
-            onSubmit={(e) => {
-              e.preventDefault();
-              requestMenuSearch(term.trim());
-            }}
-            className="relative"
-          >
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              value={term}
-              onChange={(e) => {
-                setTerm(e.target.value);
-                requestMenuSearch(e.target.value.trim());
-              }}
-              placeholder="Buscar café, lanche, kombucha..."
-              aria-label="Buscar no cardápio"
-              className="h-11 w-full rounded-full border border-slate-600 bg-white/5 pl-10 pr-4 text-sm text-white placeholder:text-slate-400 focus:border-[#F59E0B] focus:outline-none focus:ring-2 focus:ring-[#F59E0B]/30 [&::-webkit-search-cancel-button]:hidden"
-            />
-          </form>
-          {quickOrder.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {quickOrder.map((category) => (
-                <button
-                  key={category.id}
-                  type="button"
-                  onClick={() => requestMenuCategory(category.id)}
-                  className="rounded-full border border-[#F59E0B]/50 px-3.5 py-1.5 text-xs font-medium text-[#F59E0B] transition hover:bg-[#F59E0B] hover:text-[#0A162B] active:scale-95"
-                >
-                  {category.name}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ) : (
       <div className="relative flex items-center gap-4 border-b border-dashed border-slate-700 px-6 py-5 max-md:gap-3 max-md:px-3 max-md:py-1.5">
         <div>
           <p className="font-display text-4xl font-bold leading-none tracking-wider max-md:text-2xl">{route.originCode}</p>
@@ -118,7 +84,6 @@ export function DigitalBoardingPass({
         </div>
       </div>
 
-      )}
 
       {/* Parte inferior: modalidade + ações */}
       <div className="relative space-y-4 px-6 py-5 max-md:flex max-md:items-center max-md:justify-between max-md:gap-2 max-md:space-y-0 max-md:p-3 max-md:pt-2">
@@ -186,6 +151,136 @@ export function DigitalBoardingPass({
           onClose={() => setOrdering(null)}
         />
       ) : null}
+    </div>
+  );
+}
+
+/** Cartão do Pedido Rápido: produto sugerido da casa, quantidade e "Adicionar • R$" (modal quando há escolha obrigatória). */
+function QuickOrderPanel({
+  item,
+  storeOpen,
+  mode,
+  onModeChange,
+}: {
+  item: QuickOrderItem | null;
+  storeOpen: boolean;
+  mode: Mode;
+  onModeChange: (mode: Mode) => void;
+}) {
+  const { addLine } = useCart();
+  const [qty, setQty] = useState(1);
+  const [added, setAdded] = useState(false);
+  const [ordering, setOrdering] = useState<CatalogProduct | null>(null);
+
+  useEffect(() => {
+    if (!added) return;
+    const t = setTimeout(() => setAdded(false), 1500);
+    return () => clearTimeout(t);
+  }, [added]);
+
+  const goToMenu = () => scrollToElement(document.getElementById("cardapio"));
+  const brandButton = "bg-[rgb(var(--brand-rgb))] text-[rgb(var(--brand-fg))] transition hover:brightness-105 active:scale-[0.97]";
+
+  function add(product: CatalogProduct) {
+    /* Loja fechada ou item com escolha obrigatória: o modal do produto cuida (aviso de loja fechada / complementos). */
+    if (!storeOpen || !isOneTap(product)) {
+      setOrdering(product);
+      return;
+    }
+    addLine({
+      productId: product.id,
+      name: product.name,
+      imageUrl: product.imageUrl,
+      unitPriceCents: product.priceCents,
+      quantity: qty,
+      addons: [],
+    });
+    setAdded(true);
+  }
+
+  const modes = (
+    <div role="radiogroup" aria-label="Modalidade do pedido" className="flex gap-6">
+      {MODES.map(({ id, label }) => (
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={mode === id}
+          onClick={() => onModeChange(id)}
+          className={cn(
+            "border-b-2 pb-1 text-sm transition-colors duration-200",
+            mode === id ? "border-[rgb(var(--brand-rgb))] font-semibold text-white" : "border-transparent text-[#CBD5E1] hover:text-white",
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  const step = "flex h-8 w-8 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-30";
+
+  return (
+    <div
+      data-testid="quick-order"
+      className="relative mx-auto w-full max-w-[345px] max-md:w-[345px] max-md:max-w-full rounded-2xl md:mx-0 md:max-w-md border border-[#D4A03E]/30 bg-[#0A162B] text-white shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
+    >
+      <div aria-hidden="true" className="pointer-events-none absolute inset-1.5 rounded-xl border border-dashed border-[#D4A03E]/20" />
+
+      {item ? (
+        <>
+          <div className="relative space-y-1.5 border-b border-dashed border-slate-700 px-6 py-5 max-md:px-4 max-md:py-3">
+            <span className="inline-block rounded-full bg-[rgb(var(--brand-rgb))] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[rgb(var(--brand-fg))]">
+              Sugestão da casa
+            </span>
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate text-lg font-bold leading-tight text-white">{item.product.name}</p>
+                <p className="mt-0.5 truncate text-xs text-[#CBD5E1]">{item.categoryName}</p>
+              </div>
+              <span data-testid="quick-order-price" className="shrink-0 text-base font-extrabold">
+                {formatCents(item.product.priceCents)}
+              </span>
+            </div>
+          </div>
+
+          <div className="relative space-y-4 px-6 py-5 max-md:space-y-3 max-md:px-4 max-md:py-3">
+            {modes}
+            <div className="flex items-center gap-2">
+              <div className="flex shrink-0 items-center rounded-full bg-white/10 p-0.5">
+                <button type="button" aria-label="Diminuir quantidade" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className={step}>
+                  <Minus className="h-4 w-4" />
+                </button>
+                <span data-testid="quick-order-qty" aria-live="polite" className="w-6 text-center text-sm font-bold">
+                  {qty}
+                </span>
+                <button type="button" aria-label="Aumentar quantidade" disabled={qty >= 20} onClick={() => setQty((q) => Math.min(20, q + 1))} className={step}>
+                  <Plus className="h-4 w-4" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => add(item.product)}
+                className={cn("min-w-0 flex-1 truncate rounded-full px-4 py-2.5 text-sm font-extrabold", brandButton)}
+              >
+                {added ? "Adicionado ✓" : `Adicionar • ${formatCents(item.product.priceCents * qty)}`}
+              </button>
+            </div>
+            <button type="button" onClick={goToMenu} className="text-xs font-semibold text-[#CBD5E1] underline-offset-4 transition hover:text-white hover:underline">
+              Ver cardápio →
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="relative space-y-4 px-6 py-5 max-md:px-4 max-md:py-3">
+          {modes}
+          <button type="button" onClick={goToMenu} className={cn("w-full rounded-full px-5 py-3 text-sm font-extrabold", brandButton)}>
+            Ver Cardápio Completo
+          </button>
+        </div>
+      )}
+
+      {ordering ? <ProductModal key={ordering.id} product={ordering} storeOpen={storeOpen} onClose={() => setOrdering(null)} /> : null}
     </div>
   );
 }
