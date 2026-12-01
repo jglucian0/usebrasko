@@ -57,6 +57,7 @@ import { getStoreStatus, type StoreStatusReason } from "@/core/store/opening-hou
 import { getActiveAdminSession as getAdminSession } from "@/infra/auth/active-session";
 import type { AdminSession } from "@/infra/auth/session";
 import { db } from "@/infra/db";
+import { verifyMediaImage } from "@/infra/storage/verify-image";
 import {
   loadCatalog,
   loadDeliveryZones,
@@ -581,6 +582,17 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
       .where(and(eq(categories.id, values.categoryId), eq(categories.tenantId, session.tenantId)))
       .limit(1);
     if (!category) return failure("Categoria inválida.");
+
+    /* Foto nova (ou trocada): o arquivo enviado precisa ser mesmo uma imagem. Foto que já estava salva não é rebuscada. */
+    if (values.imageUrl) {
+      const [existing] = id
+        ? await db.select({ imageUrl: products.imageUrl }).from(products).where(and(eq(products.id, id), eq(products.tenantId, session.tenantId))).limit(1)
+        : [];
+      if (values.imageUrl !== existing?.imageUrl) {
+        const imageCheck = await verifyMediaImage(values.imageUrl);
+        if (!imageCheck.ok) return failure(imageCheck.error);
+      }
+    }
 
     if (id) {
       const updated = await db
