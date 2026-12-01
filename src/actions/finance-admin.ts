@@ -180,7 +180,7 @@ export async function updateAccount(input: unknown): Promise<ActionResult<{ id: 
     await db
       .update(chartOfAccounts)
       .set({ name: parsed.data.name, active: parsed.data.active })
-      .where(eq(chartOfAccounts.id, parsed.data.id));
+      .where(and(eq(chartOfAccounts.id, parsed.data.id), eq(chartOfAccounts.tenantId, session.tenantId)));
     return success({ id: parsed.data.id });
   });
 }
@@ -199,10 +199,10 @@ export async function deleteAccount(input: unknown): Promise<ActionResult<{ id: 
     const [used] = await db
       .select({ id: financialEntries.id })
       .from(financialEntries)
-      .where(eq(financialEntries.accountId, parsed.data.id))
+      .where(and(eq(financialEntries.accountId, parsed.data.id), eq(financialEntries.tenantId, session.tenantId)))
       .limit(1);
     if (used) return failure("Esta conta já tem lançamentos. Desative-a em vez de excluir.");
-    await db.delete(chartOfAccounts).where(eq(chartOfAccounts.id, parsed.data.id));
+    await db.delete(chartOfAccounts).where(and(eq(chartOfAccounts.id, parsed.data.id), eq(chartOfAccounts.tenantId, session.tenantId)));
     return success({ id: parsed.data.id });
   });
 }
