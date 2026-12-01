@@ -104,7 +104,13 @@
 					"custom_domain": true
 				},
 				{
-					"pattern": "*.dev.usebrasko.com.br/*",
+					"pattern": "dev.usebrasko.com.br/*",
+						"zone_name": "usebrasko.com.br"
+					},
+					// Rota EXATA: na Cloudflare as rotas ganham dos Custom Domains, e a de produção "*.usebrasko.com.br/*" também
+					// casa com "dev.usebrasko.com.br". Esta, mais específica, leva o endereço para o staging.
+					{
+						"pattern": "*.dev.usebrasko.com.br/*",
 					"zone_name": "usebrasko.com.br"
 				}
 			],
