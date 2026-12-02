@@ -47,3 +47,15 @@ export function isKnownBotNumber(phoneNumberId: string | undefined, envNumberId:
   if (channelIds.has(phoneNumberId)) return true;
   return !envNumberId || phoneNumberId === envNumberId;
 }
+
+/**
+ * Endereço público da loja para os links que a atendente envia (Cardápio Rápido, pagamento, carrinho). Domínio próprio
+ * (principal) > `{slug}.{domínio da plataforma}`. A loja de marca própria devolve nulo: usa o endereço do ambiente.
+ */
+export function storefrontBaseUrl(input: { slug: string; host: string | null; baseDomain: string | null | undefined; flagship: boolean }): string | null {
+  if (input.flagship) return null;
+  const host = input.host?.trim();
+  if (host) return `https://${host}`;
+  const base = input.baseDomain?.trim();
+  return base ? `https://${input.slug}.${base}` : null;
+}

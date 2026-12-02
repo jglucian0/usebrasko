@@ -3,8 +3,13 @@
  * Funções puras; o agent.ts cuida do envio.
  */
 
+import { buildBotBrand, startMenuBody, welcomeBackLine, welcomeLine, type BotBrand } from "@/core/store/bot-brand";
+
 import type { GreetingMode } from "./greeting";
 import { capitalize, isGreetingOnly, normalizeText } from "./guardrails";
+
+/** Marca usada quando quem chama não informa a loja (os testes e o roteiro histórico da Passaporte). */
+const LEGACY_BRAND = buildBotBrand({ name: "Passaporte Burguer", flagship: true, niche: "HAMBURGUERIA" });
 
 export const REPEAT_BUTTON_ID = "REPEAT_LAST";
 export const REPEAT_BUTTON_TITLE = "Repetir pedido";
@@ -26,7 +31,7 @@ export const MENU_BUTTON_FRESH_MS = 20 * 60 * 1000;
 export const MENU_REMINDER_REPLIES: readonly string[] = [
   "Por aqui não consigo anotar pedidos 😃 Você faz o pedido pelo link do cardápio que já te enviei: é só escolher os itens, adicionar à sacola e finalizar por lá.",
   "O pedido é feito pelo cardápio digital que mandei acima. É só escolher os itens, adicionar à sacola e finalizar por lá 😃",
-  "Pra eu conseguir mandar pra chapa, o pedido precisa ser feito pelo link do cardápio que enviei. Escolhe os itens, coloca na sacola e finaliza por lá!",
+  "Pra eu conseguir enviar o pedido pra cozinha, ele precisa ser feito pelo link do cardápio que enviei. Escolhe os itens, coloca na sacola e finaliza por lá!",
   "Aqui no chat eu não anoto pedido, mas é rapidinho: abre o link do cardápio que te mandei, monta a sacola e finaliza. Qualquer dúvida é só falar 😊",
 ];
 
@@ -68,21 +73,24 @@ function shortSummary(summary: string): string {
  * - novo: boas-vindas + como funciona + botão;
  * - cadastrado: chama pelo nome + botão + atalho do último pedido.
  */
-export function buildStartFlow(greeting: string, mode: GreetingMode, customer: StartCustomer): StartFlow {
+export function buildStartFlow(
+  greeting: string,
+  mode: GreetingMode,
+  customer: StartCustomer,
+  brand: BotBrand = LEGACY_BRAND,
+  attendant = "Malu",
+): StartFlow {
   if (!customer.isRegistered) {
     return {
       preface: [
-        `${capitalize(greeting)}! Bem-vindo a bordo do Passaporte Burguer! ✈️`,
+        `${capitalize(greeting)}! ${welcomeLine(brand, attendant)}`,
         "Aqui é simples: escolhe no cardápio digital, informa a entrega e paga pelo link. Eu aviso por aqui quando cair.",
       ],
-      ctaBody: "Escolha o destino de hoje 👇",
+      ctaBody: startMenuBody(brand),
       repeatSummary: null,
     };
   }
-  const hello =
-    mode === "FIRST_TODAY"
-      ? `${capitalize(greeting)}, ${customer.firstName}! Bem-vindo de volta a bordo ✈️`
-      : `Oi de novo, ${customer.firstName}! ✈️`;
+  const hello = welcomeBackLine(brand, mode === "FIRST_TODAY", customer.firstName, greeting);
   return {
     preface: [hello],
     ctaBody: "Escolha seu pedido pelo cardápio 👇",

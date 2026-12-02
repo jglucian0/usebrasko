@@ -1,7 +1,13 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 /** Credenciais usadas numa chamada à Cloud API. `tenantId` (quando conhecido) também faz o bot enxergar a loja certa. */
-export type WhatsAppCredentials = { phoneNumberId: string; accessToken: string; tenantId?: string };
+export type WhatsAppCredentials = {
+  phoneNumberId: string;
+  accessToken: string;
+  tenantId?: string;
+  /** Endereço público da loja para os links enviados (ausente = o do ambiente, da loja de marca própria). */
+  baseUrl?: string;
+};
 
 /** Número da operação em andamento. Isolado por requisição/tarefa (AsyncLocalStorage), nunca global. */
 const store = new AsyncLocalStorage<WhatsAppCredentials>();

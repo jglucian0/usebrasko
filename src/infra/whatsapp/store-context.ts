@@ -1,4 +1,5 @@
 import { renderKnowledge } from "@/core/store/bot-knowledge";
+import { buildBotBrand, type BotBrand } from "@/core/store/bot-brand";
 import type { BotPersona } from "@/core/store/bot-persona";
 import { getStoreStatus, DEFAULT_TIME_ZONE, type OpeningHours } from "@/core/store/opening-hours";
 import { effectiveMinOrderCents } from "@/core/store/min-order";
@@ -21,6 +22,8 @@ export type StoreContext = {
   knowledgeText?: string;
   /** Nome da loja (variável {loja} dos textos automáticos). */
   storeName?: string;
+  /** Como a atendente fala da loja (nome, nicho, cidade, programa de fidelidade). Ausente = texto neutro. */
+  brand?: BotBrand;
   /** Personalidade da atendente configurada no painel (ausente = padrão). */
   persona?: BotPersona;
   /** Nome da atendente configurado no painel (ausente = "Malu"). */
@@ -111,7 +114,7 @@ export function describeStoreStatus(
   return next ? `Fechada agora, abrimos ${next}.` : "Fechada agora (sem horário de abertura cadastrado).";
 }
 
-export function describeStoreRules(settings: StoreSettingsRow, minOrderCents: number): string {
+export function describeStoreRules(settings: StoreSettingsRow, minOrderCents: number, flagship = true): string {
   const rules = settings.deliveryRules;
   const fees = rules.bands.map((b) => b.feeCents);
   const feeText = fees.length > 0 ? `frete por distância (de ${formatCents(Math.min(...fees))} a ${formatCents(Math.max(...fees))})` : "frete por distância";
@@ -120,46 +123,68 @@ export function describeStoreRules(settings: StoreSettingsRow, minOrderCents: nu
     `Tempo médio: cerca de ${settings.estimatedDeliveryMinutes} min (entrega e retirada).`,
     `Entrega só em ${rules.city.replace(/\s*-\s*PR$/i, "")}, até ${rules.maxRadiusKm} km, ${feeText}; também há retirada na loja.`,
     `Pedido mínimo para entrega: ${formatCents(minOrderCents)} (retirada sem mínimo).`,
-    "Pagamento online: Pix e cartão de crédito. Na entrega/retirada: Pix, dinheiro e cartões Visa, Mastercard, Elo e Hipercard.",
+    flagship
+      ? "Pagamento online: Pix e cartão de crédito. Na entrega/retirada: Pix, dinheiro e cartões Visa, Mastercard, Elo e Hipercard."
+      : "Formas de pagamento: só cite as que estiverem na base de conhecimento ou no cardápio digital; na dúvida, confirme com a equipe.",
   ].join(" ");
 }
 
 /** Regras REAIS do programa de milhas, para a atendente responder sem inventar. */
-async function describeMiles(tenantId: string): Promise<string> {
+async function describeMiles(tenantId: string, unit = "milhas"): Promise<string> {
   const config = await loadMilesConfig(tenantId);
-  if (!config.enabled) return "O programa de milhas está desligado no momento: não prometa nem explique milhas.";
+  if (!config.enabled) return `O programa de ${unit} está desligado no momento: não prometa nem explique ${unit}.`;
   const rewards = await db
     .select({ name: milesRewards.name, milesCost: milesRewards.milesCost })
     .from(milesRewards)
     .where(and(eq(milesRewards.tenantId, tenantId), eq(milesRewards.isActive, true)))
     .orderBy(asc(milesRewards.milesCost))
     .limit(6);
-  const list = rewards.length > 0 ? ` Recompensas: ${rewards.map((r) => `${r.name} (${r.milesCost} milhas)`).join(", ")}.` : "";
-  return `Programa de milhas ATIVO: cada R$ 1 em itens de pedido pago rende ${config.milesPerReal} milhas (a taxa de entrega não conta). As milhas chegam depois do pagamento, valem ${config.validityMonths} meses e são trocadas por cupons de desconto na página "Minhas milhas" do site (entrando com a conta).${list}`;
+  const list = rewards.length > 0 ? ` Recompensas: ${rewards.map((r) => `${r.name} (${r.milesCost} ${unit})`).join(", ")}.` : "";
+  return `Programa de ${unit} ATIVO: cada R$ 1 em itens de pedido pago rende ${config.milesPerReal} ${unit} (a taxa de entrega não conta). As ${unit} chegam depois do pagamento, valem ${config.validityMonths} meses e são trocadas por cupons de desconto na página "Minhas ${unit}" do site (entrando com a conta).${list}`;
 }
 
 /** Lê as configurações reais da loja (sem cache: o status muda com o relógio e com a pausa manual). */
 export async function loadStoreContext(now: Date = new Date()): Promise<StoreContext | null> {
   const tenantId = await getTenantId();
   if (!tenantId) return null;
-  const [settings, [tenant], milesText] = await Promise.all([
+  const [settings, [tenant]] = await Promise.all([
     loadStoreSettings(tenantId),
-    db.select({ minOrderCents: tenants.minOrderCents, name: tenants.name }).from(tenants).where(eq(tenants.id, tenantId)).limit(1),
-    describeMiles(tenantId).catch(() => undefined),
+    db
+      .select({
+        minOrderCents: tenants.minOrderCents,
+        name: tenants.name,
+        slug: tenants.slug,
+        niche: tenants.niche,
+        loyaltyProgramName: tenants.loyaltyProgramName,
+        loyaltyUnitLabel: tenants.loyaltyUnitLabel,
+      })
+      .from(tenants)
+      .where(eq(tenants.id, tenantId))
+      .limit(1),
   ]);
   if (!settings) return null;
+  const flagship = tenant?.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
+  const brand = buildBotBrand({
+    name: tenant?.name,
+    flagship,
+    niche: tenant?.niche,
+    city: settings.deliveryRules?.city,
+    loyalty: { programName: tenant?.loyaltyProgramName, unitLabel: flagship ? "milhas" : tenant?.loyaltyUnitLabel },
+  });
+  const milesText = await describeMiles(tenantId, brand.loyalty.unit).catch(() => undefined);
   const knowledge = renderKnowledge(settings.botKnowledge);
   return {
     statusText: describeStoreStatus(settings, now),
     attendantName: settings.botMessages.attendantName,
     persona: settings.botPersona,
+    brand,
     ...(tenant?.name ? { storeName: tenant.name } : {}),
     closedMessage: {
       enabled: settings.botMessages.closedEnabled,
       text: settings.botMessages.closedText,
       opens: normalOpeningNote(settings.openingHours, now) ?? undefined,
     },
-    rulesText: describeStoreRules(settings, effectiveMinOrderCents(tenant?.minOrderCents ?? 0)),
+    rulesText: describeStoreRules(settings, effectiveMinOrderCents(tenant?.minOrderCents ?? 0), flagship),
     ...(milesText ? { milesText } : {}),
     ...(knowledge ? { knowledgeText: knowledge } : {}),
   };

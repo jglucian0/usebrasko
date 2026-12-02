@@ -189,7 +189,7 @@ export type FinalizeResult =
 /** Texto único da mensagem de fechamento (botão "Ir para pagamento"). */
 export function checkoutBodyText(r: { orderNumber: number; amountFormatted: string; couponCode?: string; discountFormatted?: string }): string {
   const coupon = r.couponCode && r.discountFormatted ? ` Cupom ${r.couponCode} aplicado (-${r.discountFormatted}).` : "";
-  return `Pedido #${r.orderNumber} anotado!${coupon} Total ${r.amountFormatted}. Toque abaixo para escolher como pagar e mandar pra chapa 👇`;
+  return `Pedido #${r.orderNumber} anotado!${coupon} Total ${r.amountFormatted}. Toque abaixo para escolher como pagar e mandar pra cozinha 👇`;
 }
 
 function isUniqueViolation(error: unknown): boolean {

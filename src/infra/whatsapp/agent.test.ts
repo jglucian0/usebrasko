@@ -753,7 +753,8 @@ describe("runBotTurn (Gemini mockado)", () => {
     const { d, requests } = deps([modelText("Opa, bem-vindo!")]);
     await runBotTurn(PHONE, [msg()], d);
     const sys = requests[0].systemInstruction;
-    expect(sys).toContain("Passaporte Burguer");
+    expect(sys).toMatch(/Você é a Malu, atendente da loja/); // loja não carregada: texto neutro, nunca a marca de outra loja
+    expect(sys).not.toMatch(/Passaporte|Maringá/);
     expect(sys).not.toContain("https://app.test"); // a IA não conhece nenhuma URL
     expect(sys).toMatch(/1 a 2 frases/i);
     expect(sys).toMatch(/1 emoji/i);
@@ -771,7 +772,7 @@ describe("runBotTurn (Gemini mockado)", () => {
     const { d, requests } = deps([modelText("Opa, bem-vindo!")]);
     await runBotTurn(PHONE, [msg()], d);
     const sys = requests[0].systemInstruction;
-    expect(sys).toMatch(/Você é a Malu, atendente do Passaporte Burguer/);
+    expect(sys).toMatch(/Você é a Malu, atendente da loja/);
     expect(sys).toContain("DADOS OPERACIONAIS AGORA");
     expect(sys).toMatch(/Status da loja: /);
     // Saudação / pergunta aberta: nada de botão.

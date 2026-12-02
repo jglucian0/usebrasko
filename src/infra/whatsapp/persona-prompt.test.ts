@@ -34,3 +34,27 @@ describe("personalidade no prompt", () => {
     expect(p).toContain("- Humor: trocadilhos");
   });
 });
+
+describe("marca da loja no prompt", () => {
+  const withBrand = (brand: unknown) =>
+    buildSystemPrompt({ context: { customer: { isRegistered: false }, session: {}, menu: { categories: [] }, store: { statusText: "Aberta agora.", rulesText: "Regras.", brand } } as never });
+
+  it("a Passaporte mantém a apresentação, a identidade de viagem e o programa de milhas de sempre", async () => {
+    const { buildBotBrand } = await import("@/core/store/bot-brand");
+    const p = withBrand(buildBotBrand({ name: "Passaporte Burguer", flagship: true, niche: "HAMBURGUERIA", city: "Maringá - PR" }));
+    expect(p).toContain("Você é a Malu, atendente do Passaporte Burguer, hamburgueria artesanal de smash burgers em Maringá-PR");
+    expect(p).toContain('"passaporte", "destino", "embarque" e "carimbo"');
+    expect(p).toContain("PROGRAMA PASSAPORTE / MILHAS (regras oficiais)");
+    expect(p).toContain("pagamento confirmado, está na chapa.");
+  });
+
+  it("outra loja não recebe nenhum traço da Passaporte: nome, nicho, cozinha e fidelidade são os dela", async () => {
+    const { buildBotBrand } = await import("@/core/store/bot-brand");
+    const p = withBrand(buildBotBrand({ name: "Divino Pizza", flagship: false, niche: "PIZZARIA", city: "Manoel Ribas - PR", loyalty: { programName: "Divino Club", unitLabel: "pontos" } }));
+    expect(p).toContain("Você é a Malu, atendente de Divino Pizza, pizzaria em Manoel Ribas");
+    expect(p).toContain("Você só fala de Divino Pizza:");
+    expect(p).toContain("pagamento confirmado, está no forno.");
+    expect(p).toContain("PROGRAMA DIVINO CLUB (regras oficiais)");
+    expect(p).not.toMatch(/Passaporte|Maringá|smash|embarque|carimbo|na chapa|milhas/i);
+  });
+});
