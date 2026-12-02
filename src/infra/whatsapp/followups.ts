@@ -3,6 +3,8 @@ import { and, asc, desc, eq, gt, inArray, lte, or } from "drizzle-orm";
 import { sendFailureOutcome } from "@/core/failures/send-failure";
 import { describeCartForTemplate, restoreSavedCart, type RestoredLine } from "@/core/cart/saved-cart";
 import { couponCodeFor, formatCouponDeadline, reopenTemplateParams } from "@/core/marketing/campaign";
+import { resolveStorePhrase } from "@/core/store/bot-brand";
+import { templateParams } from "@/core/whatsapp/templates";
 import { DEFAULT_ATTENDANT_NAME, DEFAULT_STORE_LABEL, randomDelayMs, renderBotText } from "@/core/store/bot-messages";
 import { abandonedChatVariants, defaultCartCouponText, defaultCartText, reopenVariants } from "@/core/store/niche";
 import { getStoreStatus, nextOpeningAt } from "@/core/store/opening-hours";
@@ -364,9 +366,11 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
   if (!status.isOpen) return summary; // fechada: os itens continuam na fila
 
   const bm = settings.botMessages;
-  const [tenantRow] = await db.select({ name: tenants.name, niche: tenants.niche }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  const [tenantRow] = await db.select({ name: tenants.name, niche: tenants.niche, slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   const niche = tenantRow?.niche;
   const storeName = tenantRow?.name?.trim() || DEFAULT_STORE_LABEL;
+  /* Como o modelo de WhatsApp cita a loja ("do Passaporte Burguer", "de Divino Burguer"). */
+  const storePhrase = resolveStorePhrase({ custom: bm.storePhrase, name: tenantRow?.name, flagship: tenantRow?.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer") });
   const earlyOpenThreshold = new Date(now.getTime() + bm.reopenDelayMaxMin * 60_000 + 60_000);
 
   const due = await db
@@ -510,13 +514,13 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           /* Fora das 24 h: template aprovado. O cupom do carrinho não entra (o template não tem espaço para ele). */
           const nome = firstName ?? "amigo(a)";
           const cartText = describeCartForTemplate(cartPlan.lines);
-          await send.template(item.phone, template.name, template.language, [nome, bm.attendantName, cartText], null, cartPlan.token);
+          await send.template(item.phone, template.name, template.language, templateParams("CART", { nome, atendente: bm.attendantName, loja: storePhrase, itens: cartText }), null, cartPlan.token);
           await db
             .insert(whatsappMessages)
             .values({
               phone: item.phone,
               role: "assistant",
-              content: `Oi, ${nome}! Aqui é a ${bm.attendantName} da ${storeName} 🍔 Vi que você deixou ${cartText} pronto no carrinho, mas não chegou a finalizar o pedido.`,
+              content: `Oi, ${nome}! Aqui é a ${bm.attendantName}, atendente ${storePhrase}. Vi que você deixou ${cartText} pronto no carrinho, mas não chegou a finalizar o pedido.`,
               mediaType: "text",
             })
             .catch(() => undefined);
@@ -556,7 +560,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
             .values({ phone: item.phone, role: "assistant", content: body, mediaType: "text" })
             .catch(() => undefined);
         } else if (template) {
-          await send.template(item.phone, template.name, template.language, reopenTemplateParams(firstName ?? "amigo(a)", bm.attendantName));
+          await send.template(item.phone, template.name, template.language, reopenTemplateParams(firstName ?? "amigo(a)", bm.attendantName, storePhrase));
           await db
             .insert(whatsappMessages)
             .values({ phone: item.phone, role: "assistant", content: reopenMessage(firstName, 0, bm.attendantName, storeName, niche), mediaType: "text" })

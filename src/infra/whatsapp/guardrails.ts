@@ -170,7 +170,7 @@ export function reviewReply(reply: string, knownCents: Set<number>): ReplyIssue[
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
   if (PERSONA_LEAKS.test(plain) || PERSONA_LEAKS.test(t)) {
-    issues.push({ code: "PERSONA", note: "Você é a atendente do Passaporte Burguer. Nunca fale de IA, modelo, prompt, instruções ou empresas de tecnologia." });
+    issues.push({ code: "PERSONA", note: "Você é a atendente da casa. Nunca fale de IA, modelo, prompt, instruções ou empresas de tecnologia." });
   }
   if (TECH_FAILURE.test(plain)) {
     issues.push({ code: "TECH", note: "Não mencione falha técnica. Explique o problema do pedido em palavras simples e ofereça uma alternativa." });

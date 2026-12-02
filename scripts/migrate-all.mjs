@@ -65,6 +65,7 @@ const MIGRATIONS = [
   "panel-logo",
   "storefront-hero",
   "niche",
+  "bot-persona",
   "store-theme",
   "links-page",
   "customer-portal",

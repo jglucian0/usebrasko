@@ -4,16 +4,18 @@
  * Regra PURA (sem banco nem Next).
  */
 
-/** A mensagem chegou no número da plataforma (e não no da Passaporte nem no de uma loja)? */
+/**
+ * A mensagem chegou no número da plataforma? `PLATFORM_WHATSAPP_PHONE_NUMBER_ID` definido manda: o número é SÓ da
+ * plataforma (OTP e notinha do dono), mesmo que `WHATSAPP_PHONE_NUMBER_ID` repita o mesmo valor (reserva das variáveis).
+ * A única exceção é um número que uma loja conectou como canal próprio: esse segue o fluxo da loja.
+ */
 export function isPlatformNumber(
   phoneNumberId: string | undefined,
   platformNumberId: string | undefined,
-  envNumberId: string | undefined,
   channelIds: ReadonlySet<string>,
 ): boolean {
   if (!phoneNumberId || !platformNumberId || phoneNumberId !== platformNumberId) return false;
-  /* Número igual ao do ambiente (reserva antes da troca) ou de uma loja: segue o fluxo normal do bot. */
-  return phoneNumberId !== envNumberId && !channelIds.has(phoneNumberId);
+  return !channelIds.has(phoneNumberId);
 }
 
 export const PLATFORM_NOT_ORDERS_TEXT =

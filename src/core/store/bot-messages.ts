@@ -10,6 +10,11 @@ import { z } from "zod";
 export type BotMessages = {
   /** Nome da atendente: assina as mensagens ({atendente}) e é como a IA se apresenta. */
   attendantName: string;
+  /**
+   * Como a loja é citada nos modelos de WhatsApp, COM o "do/da/de": "do Passaporte Burguer", "da Padaria Sol".
+   * Vazio = "de {nome da loja}" (a Passaporte, de marca própria, usa "do Passaporte Burguer").
+   */
+  storePhrase: string;
   /** Avisa "estamos fechados" quando o cliente chama com a loja fechada. */
   closedEnabled: boolean;
   closedText: string;
@@ -48,6 +53,7 @@ export const DEFAULT_STORE_LABEL = "nossa loja";
 
 export const DEFAULT_BOT_MESSAGES: BotMessages = {
   attendantName: DEFAULT_ATTENDANT_NAME,
+  storePhrase: "",
   closedEnabled: true,
   closedText: "",
   reopenEnabled: true,
@@ -93,6 +99,11 @@ export const botMessagesSchema = z
       .trim()
       .max(30)
       .transform((v) => v.replace(/\s+/g, " ") || DEFAULT_ATTENDANT_NAME),
+    storePhrase: z
+      .string()
+      .trim()
+      .max(60)
+      .transform((v) => v.replace(/\s+/g, " ")),
     closedEnabled: z.boolean(),
     closedText: text,
     reopenEnabled: z.boolean(),

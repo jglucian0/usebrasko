@@ -12,7 +12,7 @@ import { setDeliveryAndPaymentTool, updateCartTool } from "./draft-flow";
 import { escalateForToday, requestHumanHandoff } from "./handoff";
 import { stripUrlsAndMarkdownLinks } from "./sanitizer";
 import { signWhatsAppToken } from "./session-token";
-import { appUrl, getTenantId, GOOGLE_REVIEW_URL, type ToolContext } from "./shared";
+import { appUrl, getTenantId, GOOGLE_REVIEW_URL, isFlagshipTenant, type ToolContext } from "./shared";
 import { errorSummary } from "./log";
 
 export { getCustomerContext, type CustomerContext } from "./customer-context";
@@ -218,6 +218,8 @@ const REVIEW_MESSAGE = "Se puder, deixa sua avaliação pra gente? Leva só um m
  * No máximo uma vez por cliente a cada 30 dias.
  */
 export async function sendReviewRequestTool(ctx: ToolContext): Promise<{ queued: boolean; note: string }> {
+  // O link de avaliação do Google é o da Passaporte: outra loja não pede avaliação (ainda não há o link dela no cadastro).
+  if (!(await isFlagshipTenant())) return { queued: false, note: "Esta loja não tem link de avaliação cadastrado. Apenas agradeça o elogio com carinho." };
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const [already] = await db
     .select({ id: whatsappMessages.id })

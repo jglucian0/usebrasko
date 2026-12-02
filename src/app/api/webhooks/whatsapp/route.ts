@@ -236,9 +236,10 @@ export async function POST(request: Request) {
     const known = new Set(channels.keys());
 
     /* Número da plataforma: só donos cadastrados (notinha de compra); o resto recebe o aviso de que não há pedidos ali. */
-    const platformMessages = candidates.filter((m) => isPlatformNumber(m.phoneNumberId, platformNumberId, envNumberId, known));
+    const platformMessages = candidates.filter((m) => isPlatformNumber(m.phoneNumberId, platformNumberId, known));
     if (platformMessages.length > 0) after(() => handlePlatformMessages(platformMessages));
-    const botMessages = candidates.filter((m) => isKnownBotNumber(m.phoneNumberId, envNumberId, known));
+    /* O que é da plataforma nunca vai para a Malu, ainda que o ID repita o do ambiente. */
+    const botMessages = candidates.filter((m) => !platformMessages.includes(m) && isKnownBotNumber(m.phoneNumberId, envNumberId, known));
 
     /* Cada grupo roda com as credenciais (e a loja) do número que recebeu; sem canal = fluxo da loja original. */
     const groups = new Map<string, { scope: WhatsAppCredentials | null; messages: typeof botMessages }>();

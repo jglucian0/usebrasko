@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { channelSource, isKnownBotNumber, normalizeMetaId, validateChannelInput } from "./channel";
+import { channelSource, isKnownBotNumber, normalizeMetaId, storefrontBaseUrl, validateChannelInput } from "./channel";
 
 describe("channelSource", () => {
   it("canal próprio ativo vence tudo", () => {
@@ -45,5 +45,17 @@ describe("isKnownBotNumber", () => {
   it("sem metadado ou sem número no ambiente mantém o comportamento antigo", () => {
     expect(isKnownBotNumber(undefined, "999999999", channels)).toBe(true);
     expect(isKnownBotNumber("555555555", undefined, new Set())).toBe(true);
+  });
+});
+
+describe("storefrontBaseUrl", () => {
+  const base = { slug: "divino", host: null, baseDomain: "usebrasko.com.br", flagship: false };
+  it("domínio próprio vence; senão o subdomínio da plataforma", () => {
+    expect(storefrontBaseUrl({ ...base, host: "pedidos.divino.com.br" })).toBe("https://pedidos.divino.com.br");
+    expect(storefrontBaseUrl(base)).toBe("https://divino.usebrasko.com.br");
+  });
+  it("a loja de marca própria usa o endereço do ambiente (nulo); sem domínio da plataforma também", () => {
+    expect(storefrontBaseUrl({ ...base, flagship: true })).toBeNull();
+    expect(storefrontBaseUrl({ ...base, baseDomain: "" })).toBeNull();
   });
 });

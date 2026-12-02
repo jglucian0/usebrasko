@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getAdminBotKnowledge, getAdminBotMessages, getAdminPrintSettings, getAdminStoreSettings, getAdminTeam, getPrintAgentStatus } from "@/actions/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { BotKnowledgeForm } from "@/components/admin/bot-knowledge-form";
+import { BotPersonaForm } from "@/components/admin/bot-persona-form";
 import { BotMessagesForm } from "@/components/admin/bot-messages-form";
 import { parseConfigTab } from "@/components/admin/config-tab-ids";
 import { ConfigTabs } from "@/components/admin/config-tabs";
@@ -24,6 +25,8 @@ import { PaymentConnectionForm } from "@/components/admin/payment-connection-for
 import { requireOwner } from "@/infra/auth/admin-guard";
 import { getCachedStoreConfig } from "@/lib/cache/store-cache";
 import { loadPaymentConnectionState } from "@/infra/payments/connection-state";
+import { DEFAULT_PERSONA } from "@/core/store/bot-persona";
+import { loadStoreSettings } from "@/infra/db/store-settings";
 
 export const metadata: Metadata = { title: "Configurações | Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -32,7 +35,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
   const session = await requireOwner();
   const initial = parseConfigTab((await searchParams).aba);
 
-  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList, modules, paymentState, storeConfig, linksState] = await Promise.all([
+  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList, modules, paymentState, storeConfig, linksState, botSettings] = await Promise.all([
     getAdminStoreSettings(),
     getAdminTeam(),
     getAdminBotMessages(),
@@ -46,6 +49,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
     loadPaymentConnectionState(session.tenantId),
     getCachedStoreConfig(session.tenantId).catch(() => null),
     getLinksPageState().catch(() => null),
+    loadStoreSettings(session.tenantId).catch(() => null),
   ]);
 
   return (
@@ -58,6 +62,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
             bot: (
               <>
                 {botMessages ? <BotMessagesForm messages={botMessages} storeName={settings?.name} niche={storeConfig?.tenant.niche} /> : null}
+                <BotPersonaForm persona={botSettings?.botPersona ?? DEFAULT_PERSONA} />
                 <BotKnowledgeForm entries={knowledge} />
               </>
             ),

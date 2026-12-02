@@ -112,3 +112,16 @@ describe("variável {loja}", () => {
     expect(previewBotText("Aqui na {loja}", "x", "Malu")).toBe("Aqui na Sua Loja");
   });
 });
+
+describe("storePhrase (como citar a loja nos modelos)", () => {
+  it("vazia por padrão e guardada sem espaços duplicados", () => {
+    expect(DEFAULT_BOT_MESSAGES.storePhrase).toBe("");
+    expect(resolveBotMessages({ storePhrase: "  do   Passaporte Burguer " }).storePhrase).toBe("do Passaporte Burguer");
+  });
+  it("configuração antiga, sem o campo, continua válida", () => {
+    expect(resolveBotMessages({ attendantName: "Ana" }).storePhrase).toBe("");
+  });
+  it("acima de 60 caracteres volta ao padrão da casa (configuração inválida)", () => {
+    expect(resolveBotMessages({ storePhrase: "x".repeat(61) })).toEqual(DEFAULT_BOT_MESSAGES);
+  });
+});

@@ -6,6 +6,9 @@ import { customers, milesLedger, milesSettings, whatsappMessages, whatsappSessio
 import { sendTemplateMessage, sendTextMessage } from "@/infra/whatsapp/client";
 import { errorSummary } from "@/infra/whatsapp/log";
 import { getBrazilianPhoneVariants } from "@/infra/whatsapp/phone";
+import { hasWhatsAppChannel, runInTenantWhatsAppChannel } from "@/infra/whatsapp/channel";
+import { loadStoreVoice } from "@/infra/whatsapp/store-voice";
+import { templateParams } from "@/core/whatsapp/templates";
 
 import { loadMilesConfig } from "./config";
 
@@ -32,6 +35,9 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
   for (const { tenantId } of tenantRows) {
     const config = await loadMilesConfig(tenantId);
     if (!config.enabled || config.rollingValidityDays <= 0) continue;
+    // Loja sem número de WhatsApp próprio (e que não é a original) não envia nada: nunca usa o número de outra loja.
+    if (!(await hasWhatsAppChannel(tenantId))) continue;
+    const voice = await loadStoreVoice(tenantId);
 
     const rows = await db
       .select({
@@ -96,14 +102,18 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
         if (claimed.length === 0) continue; // já avisado neste ciclo
 
         try {
-          if (inWindow) await sendTextMessage(phone, text);
+          if (inWindow) await runInTenantWhatsAppChannel(tenantId, () => sendTextMessage(phone, text));
           else {
             const date = item.lapsesAt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
-            await sendTemplateMessage(phone, template!, process.env.WHATSAPP_TEMPLATE_LANG?.trim() || "pt_BR", [
-              firstName ?? "cliente",
-              item.miles.toLocaleString("pt-BR"),
-              date,
-            ]);
+            const params = templateParams("MILES_EXPIRY", {
+              nome: firstName ?? "cliente",
+              loja: voice.phrase,
+              saldo: `${item.miles.toLocaleString("pt-BR")} ${voice.loyaltyUnit}`,
+              data: date,
+            });
+            await runInTenantWhatsAppChannel(tenantId, () =>
+              sendTemplateMessage(phone, template!, process.env.WHATSAPP_TEMPLATE_LANG?.trim() || "pt_BR", params),
+            );
           }
           sent++;
         } catch (error) {

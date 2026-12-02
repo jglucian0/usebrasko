@@ -1,8 +1,8 @@
 import { and, eq, ne } from "drizzle-orm";
 
-import { channelSource, validateChannelInput, type ChannelInput } from "@/core/whatsapp/channel";
+import { channelSource, storefrontBaseUrl, validateChannelInput, type ChannelInput } from "@/core/whatsapp/channel";
 import { db } from "@/infra/db";
-import { tenants, tenantWhatsappChannels } from "@/infra/db/schema";
+import { tenantDomains, tenants, tenantWhatsappChannels } from "@/infra/db/schema";
 import { decryptSecret, encryptSecret } from "@/infra/security/secret-box";
 
 import {
@@ -25,6 +25,29 @@ function requireKey(): string {
   return key;
 }
 
+/** Endereço público da loja para os links da atendente (nulo = o do ambiente). Nunca lança: sem endereço, cai no do ambiente. */
+export async function tenantBaseUrl(tenantId: string): Promise<string | undefined> {
+  try {
+    const [tenant] = await db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+    if (!tenant) return undefined;
+    const [domain] = await db
+      .select({ host: tenantDomains.host })
+      .from(tenantDomains)
+      .where(and(eq(tenantDomains.tenantId, tenantId), eq(tenantDomains.kind, "STOREFRONT"), eq(tenantDomains.isPrimary, true)))
+      .limit(1);
+    return (
+      storefrontBaseUrl({
+        slug: tenant.slug,
+        host: domain?.host ?? null,
+        baseDomain: process.env.PLATFORM_BASE_DOMAIN,
+        flagship: tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"),
+      }) ?? undefined
+    );
+  } catch {
+    return undefined;
+  }
+}
+
 /** Credenciais do número de uma loja a partir do `phone_number_id` que a Meta manda no webhook. Nulo = número desconhecido. */
 export async function findChannelByNumber(phoneNumberId: string): Promise<(WhatsAppCredentials & { tenantId: string }) | null> {
   const [row] = await db
@@ -37,7 +60,8 @@ export async function findChannelByNumber(phoneNumberId: string): Promise<(Whats
     .where(and(eq(tenantWhatsappChannels.phoneNumberId, phoneNumberId), eq(tenantWhatsappChannels.status, "ACTIVE")))
     .limit(1);
   if (!row) return null;
-  return { tenantId: row.tenantId, phoneNumberId: row.phoneNumberId, accessToken: await decryptSecret(requireKey(), row.token) };
+  const baseUrl = await tenantBaseUrl(row.tenantId);
+  return { tenantId: row.tenantId, phoneNumberId: row.phoneNumberId, accessToken: await decryptSecret(requireKey(), row.token), ...(baseUrl ? { baseUrl } : {}) };
 }
 
 async function isPlatformTenant(tenantId: string): Promise<boolean> {
@@ -72,9 +96,10 @@ export async function resolveTenantChannel(tenantId: string): Promise<ResolvedCh
   });
   if (source === "PLATFORM_ENV") return { source };
   if (source === "NONE" || !row) return { source: "NONE" };
+  const baseUrl = await tenantBaseUrl(tenantId);
   return {
     source: "TENANT",
-    credentials: { tenantId, phoneNumberId: row.phoneNumberId, accessToken: await decryptSecret(requireKey(), row.token) },
+    credentials: { tenantId, phoneNumberId: row.phoneNumberId, accessToken: await decryptSecret(requireKey(), row.token), ...(baseUrl ? { baseUrl } : {}) },
   };
 }
 

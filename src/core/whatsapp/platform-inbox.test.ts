@@ -5,16 +5,16 @@ import { classifyPlatformMessage, isPlatformNumber } from "./platform-inbox";
 describe("isPlatformNumber", () => {
   const none = new Set<string>();
   it("só o número da plataforma", () => {
-    expect(isPlatformNumber("P1", "P1", "ENV", none)).toBe(true);
-    expect(isPlatformNumber("OUTRO", "P1", "ENV", none)).toBe(false);
+    expect(isPlatformNumber("P1", "P1", none)).toBe(true);
+    expect(isPlatformNumber("OUTRO", "P1", none)).toBe(false);
   });
   it("sem número de plataforma configurado, nada é da plataforma", () => {
-    expect(isPlatformNumber("P1", undefined, "ENV", none)).toBe(false);
-    expect(isPlatformNumber(undefined, "P1", "ENV", none)).toBe(false);
+    expect(isPlatformNumber("P1", undefined, none)).toBe(false);
+    expect(isPlatformNumber(undefined, "P1", none)).toBe(false);
   });
-  it("igual ao número do ambiente (reserva) ou de uma loja segue o fluxo normal do bot", () => {
-    expect(isPlatformNumber("P1", "P1", "P1", none)).toBe(false);
-    expect(isPlatformNumber("P1", "P1", "ENV", new Set(["P1"]))).toBe(false);
+  it("o ID da plataforma vale mesmo repetido em WHATSAPP_PHONE_NUMBER_ID; só um canal de loja com o mesmo ID segue o fluxo da loja", () => {
+    expect(isPlatformNumber("P1", "P1", none)).toBe(true);
+    expect(isPlatformNumber("P1", "P1", new Set(["P1"]))).toBe(false);
   });
 });
 

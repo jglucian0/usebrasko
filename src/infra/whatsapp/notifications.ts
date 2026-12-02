@@ -1,5 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 
+import { buildBotBrand } from "@/core/store/bot-brand";
 import { milesEarnedLine } from "@/infra/miles/miles";
 import { db } from "@/infra/db";
 import {
@@ -44,8 +45,12 @@ async function findChat(orderId: string) {
     .limit(1);
   if (!session) return null;
   if (Date.now() - session.lastInteractionAt.getTime() > SESSION_WINDOW_MS) return null;
-  const [tenant] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, order.tenantId)).limit(1);
-  return { order, customer, session, storeName: tenant?.name?.trim() || "a loja" };
+  const [tenant] = await db.select({ name: tenants.name, slug: tenants.slug, niche: tenants.niche }).from(tenants).where(eq(tenants.id, order.tenantId)).limit(1);
+  const storeName = tenant?.name?.trim() || "a loja";
+  const flagship = tenant?.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
+  const brand = buildBotBrand({ name: storeName, flagship, niche: tenant?.niche });
+  // "no Passaporte Burguer" é o texto de sempre; outra loja usa "em {nome}" (o gênero do nome não dá para adivinhar).
+  return { order, customer, session, storeName, cooking: brand.cooking, at: flagship ? `no ${storeName}` : `em ${storeName}` };
 }
 
 /**
@@ -81,12 +86,12 @@ async function paymentConfirmed(orderId: string): Promise<void> {
   try {
     const chat = await findChat(orderId);
     if (!chat) return;
-    const { order, customer, session, storeName } = chat;
+    const { order, customer, session, cooking, at } = chat;
 
     const text =
       order.deliveryType === "DELIVERY"
-        ? `Pagamento confirmado! ✅ Seu pedido ${orderLabel(order.orderNumber)} já está na chapa no ${storeName}. Avisaremos quando sair para entrega!`
-        : `Pagamento confirmado! ✅ Seu pedido ${orderLabel(order.orderNumber)} já está na chapa no ${storeName}. Avisaremos quando estiver pronto para retirada!`;
+        ? `Pagamento confirmado! ✅ Seu pedido ${orderLabel(order.orderNumber)} já está ${cooking} ${at}. Avisaremos quando sair para entrega!`
+        : `Pagamento confirmado! ✅ Seu pedido ${orderLabel(order.orderNumber)} já está ${cooking} ${at}. Avisaremos quando estiver pronto para retirada!`;
 
     const milesLine = await milesEarnedLine(orderId);
     const key = `notif:${orderId}:paid`;
@@ -130,7 +135,7 @@ async function offlineOrderPlaced(orderId: string): Promise<void> {
   try {
     const chat = await findChat(orderId);
     if (!chat) return;
-    const { order, session, storeName } = chat;
+    const { order, session, cooking, at } = chat;
 
     const delivery = order.deliveryType === "DELIVERY";
     const payLabel =
@@ -141,9 +146,9 @@ async function offlineOrderPlaced(orderId: string): Promise<void> {
         : "cartão na máquina";
     const status =
       order.status === "PREPARING"
-        ? "já está na chapa"
-        : "foi recebido e vai para a chapa assim que a cozinha confirmar";
-    const text = `Pedido ${orderLabel(order.orderNumber)} confirmado! ✅ Seu pedido ${status} no ${storeName}. Pagamento na ${delivery ? "entrega" : "retirada"}: ${payLabel}. Total ${formatCents(order.totalCents)}. Avisaremos quando ${delivery ? "sair para entrega" : "estiver pronto para retirada"}!`;
+        ? `já está ${cooking}`
+        : "foi recebido e vai para a cozinha assim que ela confirmar";
+    const text = `Pedido ${orderLabel(order.orderNumber)} confirmado! ✅ Seu pedido ${status} ${at}. Pagamento na ${delivery ? "entrega" : "retirada"}: ${payLabel}. Total ${formatCents(order.totalCents)}. Avisaremos quando ${delivery ? "sair para entrega" : "estiver pronto para retirada"}!`;
 
     const key = `notif:${orderId}:placed`;
     if (!(await claimNotification(session.phone, key, text))) return;

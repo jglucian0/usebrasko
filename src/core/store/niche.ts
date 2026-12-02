@@ -72,6 +72,20 @@ export function heroPlaceholders(niche: Niche | string | null | undefined): { ba
   }
 }
 
+/** Como chamar o item quando o cliente não tem um favorito ("bateu saudade do seu burger?"). */
+export function favoriteFallback(niche: Niche | string | null | undefined): string {
+  switch (resolveNiche(niche)) {
+    case "PIZZARIA":
+      return "pizza";
+    case "RESTAURANTE":
+      return "prato";
+    case "CAFETERIA":
+      return "café";
+    default:
+      return "burger";
+  }
+}
+
 /* ------------------------- Textos padrão por nicho ------------------------- */
 
 /** Aviso de que abrimos (o texto que aparece como exemplo/placeholder no painel). */

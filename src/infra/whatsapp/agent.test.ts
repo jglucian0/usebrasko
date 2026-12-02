@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   rows: new Map<unknown, unknown[]>(),
   writes: [] as { op: string; table: unknown; values?: unknown; set?: unknown }[],
+  persona: undefined as unknown,
 }));
 
 vi.mock("@/infra/db", () => {
@@ -61,9 +62,11 @@ vi.mock("@/infra/db/store-settings", () => ({
     estimatedDeliveryMinutes: 40,
     openingHours: {},
     address: null,
-    deliveryRules: {},
+    /* Sem personalidade: regras vazias (a loja não carrega, como sempre nestes testes). Com personalidade: loja válida. */
+    deliveryRules: h.persona ? { bands: [], city: "Maringá - PR", maxRadiusKm: 10 } : {},
     botMessages: { reopenEnabled: false },
     botKnowledge: [],
+    botPersona: h.persona,
   }),
 }));
 vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: () => undefined }));
@@ -93,7 +96,7 @@ import type { GeminiContent, GeminiRequest } from "./gemini";
 import type { ToolContext } from "./shared";
 import { executeTool, getAvailableMenu, getCustomerContext, resetMenuCache, TOOL_DECLARATIONS } from "./tools";
 import { checkoutUrl } from "./shared";
-import { MENU_BUTTON_BODY } from "./start-flow";
+import { INSIST_HANDOFF_REPLY, MENU_BUTTON_BODY, MENU_REMINDER_REPLIES } from "./start-flow";
 import type { InboundMessage } from "./webhook";
 
 const PHONE = "5543999999999";
@@ -116,6 +119,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_APP_URL = "https://app.test";
   h.rows.clear();
   h.writes.length = 0;
+  h.persona = undefined;
   wa.cta.mockClear();
   resetMenuCache();
   catalogLoads.n = 0;
@@ -596,6 +600,73 @@ describe("runBotTurn (Gemini mockado)", () => {
     expect(h.writes.some((w) => w.table === whatsappMessages && String((w.values as { content?: string }).content).startsWith("HANDOFF"))).toBe(true);
   });
 
+  describe("personalidade da loja", () => {
+    const persona = (emojis: string, tone = "HAPPY") => ({ style: "OBJECTIVE", tone, emojis, advanced: { enabled: false, traits: "", quirks: "", humor: "", principles: "" } });
+
+    it("emojis = Não usar: nada do que sai para o cliente leva emoji (texto da IA)", async () => {
+      h.persona = persona("NONE");
+      const { d, sent } = deps([modelText("Claro! 😄 Posso ajudar com o cardápio 🍔")]);
+      await runBotTurn(PHONE, [msg({ content: "qual o horário?" })], d);
+      expect(sent).toEqual(["Claro! Posso ajudar com o cardápio"]);
+    });
+
+    it("emojis = Não usar: o botão do cardápio também sai sem emoji, mas o histórico guarda o texto original", async () => {
+      h.persona = persona("NONE");
+      const { d, ctas } = deps([modelCall("sendQuickMenu", { messageText: "x" })]);
+      await runBotTurn(PHONE, [msg({ content: "manda o cardápio" })], d);
+      expect(ctas).toHaveLength(1);
+      expect(ctas[0].body).not.toMatch(/\p{Extended_Pictographic}/u);
+      const saved = h.writes.find((w) => w.op === "insert" && w.table === whatsappMessages);
+      expect(String((saved?.values as { content?: string }).content)).toContain("👇"); // o original fica no histórico
+    });
+
+    it("emojis moderado (padrão): a IA fica com 1 por mensagem; sem personalidade configurada nada muda", async () => {
+      h.persona = persona("MODERATE");
+      const { d, sent } = deps([modelText("Oi! 😄 Tudo bem? 🍔")]);
+      await runBotTurn(PHONE, [msg({ content: "qual o horário?" })], d);
+      expect(sent.join(" ")).toContain("😄");
+      expect(sent.join(" ")).not.toContain("🍔");
+    });
+
+    it("o tom escolhido e a personalidade avançada chegam ao prompt da IA", async () => {
+      h.persona = { ...persona("ALWAYS", "FORMAL"), advanced: { enabled: true, traits: "paciente", quirks: "", humor: "", principles: "" } };
+      const { d, requests } = deps([modelText("Pois não.")]);
+      await runBotTurn(PHONE, [msg({ content: "qual o horário?" })], d);
+      expect(requests[0].systemInstruction).toContain("Tom formal e respeitoso");
+      expect(requests[0].systemInstruction).toContain("Use emojis na maioria das mensagens");
+      expect(requests[0].systemInstruction).toContain("- Características: paciente");
+    });
+  });
+
+  describe("insistência em pedir pelo chat com o link já enviado", () => {
+    const button = { role: "assistant", content: MENU_BUTTON_BODY, createdAt: minutesAgo(6), wamid: null, phone: PHONE };
+    const reminder = { role: "assistant", content: MENU_REMINDER_REPLIES[0], createdAt: minutesAgo(3), wamid: null, phone: PHONE };
+    const insistir = () => [modelCall("sendQuickMenu", { messageText: "Abre o cardápio 👇" })];
+
+    it("1ª insistência: só lembra do link em texto, sem pausar o bot", async () => {
+      h.rows.set(whatsappMessages, [button]);
+      const { d, sent, ctas } = deps(insistir());
+      expect(await runBotTurn(PHONE, [msg({ content: "quero pedir aqui mesmo" })], d)).toBe(true);
+      expect(ctas).toEqual([]);
+      expect(sent).toHaveLength(1);
+      expect(MENU_REMINDER_REPLIES).toContain(sent[0]);
+      expect(h.writes.some((w) => w.table === whatsappSessions && (w.values as { botPausedUntil?: Date }).botPausedUntil)).toBe(false);
+    });
+
+    it("2ª insistência: avisa que uma atendente vai ajudar, pausa por 30 min e deixa o HANDOFF para o painel", async () => {
+      h.rows.set(whatsappMessages, [button, reminder]);
+      const { d, sent, ctas } = deps(insistir());
+      expect(await runBotTurn(PHONE, [msg({ content: "não, quero pedir por aqui" })], d)).toBe(true);
+      expect(ctas).toEqual([]);
+      expect(sent).toEqual([INSIST_HANDOFF_REPLY]);
+      const pause = h.writes.find((w) => w.table === whatsappSessions && (w.values as { botPausedUntil?: Date }).botPausedUntil);
+      const minutes = ((pause?.values as { botPausedUntil: Date }).botPausedUntil.getTime() - Date.now()) / 60_000;
+      expect(minutes).toBeGreaterThan(29);
+      expect(minutes).toBeLessThanOrEqual(30);
+      expect(h.writes.some((w) => w.table === whatsappMessages && String((w.values as { content?: string }).content).startsWith("HANDOFF"))).toBe(true);
+    });
+  });
+
   it("Cliente Novo: contexto vem no systemInstruction (sem round-trip de tool) e a resposta é enviada", async () => {
     h.rows.set(customers, []);
     const { d, requests, sent } = deps([modelText("Bem-vindo ao Passaporte Burguer!")]);
@@ -682,7 +753,8 @@ describe("runBotTurn (Gemini mockado)", () => {
     const { d, requests } = deps([modelText("Opa, bem-vindo!")]);
     await runBotTurn(PHONE, [msg()], d);
     const sys = requests[0].systemInstruction;
-    expect(sys).toContain("Passaporte Burguer");
+    expect(sys).toMatch(/Você é a Malu, atendente da loja/); // loja não carregada: texto neutro, nunca a marca de outra loja
+    expect(sys).not.toMatch(/Passaporte|Maringá/);
     expect(sys).not.toContain("https://app.test"); // a IA não conhece nenhuma URL
     expect(sys).toMatch(/1 a 2 frases/i);
     expect(sys).toMatch(/1 emoji/i);
@@ -700,7 +772,7 @@ describe("runBotTurn (Gemini mockado)", () => {
     const { d, requests } = deps([modelText("Opa, bem-vindo!")]);
     await runBotTurn(PHONE, [msg()], d);
     const sys = requests[0].systemInstruction;
-    expect(sys).toMatch(/Você é a Malu, atendente do Passaporte Burguer/);
+    expect(sys).toMatch(/Você é a Malu, atendente da loja/);
     expect(sys).toContain("DADOS OPERACIONAIS AGORA");
     expect(sys).toMatch(/Status da loja: /);
     // Saudação / pergunta aberta: nada de botão.

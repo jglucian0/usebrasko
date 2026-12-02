@@ -33,7 +33,7 @@ beforeEach(() => {
   f.ctx.rows.clear();
   f.ctx.writes.length = 0;
   f.ctx.rows.set(orders, order());
-  f.ctx.rows.set(tenants, [{ id: "t1", name: "Passaporte Burguer" }]);
+  f.ctx.rows.set(tenants, [{ id: "t1", name: "Passaporte Burguer", slug: "passaporteburguer", niche: "HAMBURGUERIA" }]);
   channel.run.mockClear();
   f.ctx.rows.set(customers, [{ id: "cu1", name: "Maria", phone: "43999999999", passwordHash: null, documentNumber: null }]);
   f.ctx.rows.set(whatsappSessions, [{ phone: SESSION_PHONE, lastInteractionAt: new Date() }]);

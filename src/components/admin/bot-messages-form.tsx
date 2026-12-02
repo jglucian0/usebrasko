@@ -27,6 +27,7 @@ const textareaCls =
 
 type Draft = {
   attendantName: string;
+  storePhrase: string;
   closedEnabled: boolean;
   closedText: string;
   reopenEnabled: boolean;
@@ -179,7 +180,7 @@ export function BotMessagesForm({ messages, storeName, niche }: { messages: BotM
         </p>
       </div>
 
-      <div className="max-w-sm">
+      <div className="grid max-w-3xl items-start gap-4 sm:grid-cols-2">
         <FormField label="Nome da atendente" hint="Como a IA se apresenta e o que {atendente} vira nos textos. Vazio = Malu.">
           <Input
             className={inputCls}
@@ -187,6 +188,18 @@ export function BotMessagesForm({ messages, storeName, niche }: { messages: BotM
             maxLength={30}
             placeholder="Malu"
             onChange={(e) => set("attendantName", e.target.value)}
+          />
+        </FormField>
+        <FormField
+          label="Como citar a loja nos modelos"
+          hint={`Entra nos modelos do WhatsApp fora das 24 h, depois de "atendente". Escreva com o do/da/de. Vazio = "de ${storeName?.trim() || "sua loja"}".`}
+        >
+          <Input
+            className={inputCls}
+            value={draft.storePhrase}
+            maxLength={60}
+            placeholder={`Ex.: da ${storeName?.trim() || "Padaria Sol"}`}
+            onChange={(e) => set("storePhrase", e.target.value)}
           />
         </FormField>
       </div>

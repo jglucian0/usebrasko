@@ -35,7 +35,7 @@ const CANONICAL_URL = "https://www.passaporteburguer.com.br";
 
 /** URL pública sempre absoluta, com https:// e sem barra final (nunca relativa nem "undefined"). */
 export function appUrl(): string {
-  let base = (process.env.NEXT_PUBLIC_APP_URL || CANONICAL_URL).trim().replace(/\/+$/, "");
+  let base = (getWhatsAppChannelScope()?.baseUrl || process.env.NEXT_PUBLIC_APP_URL || CANONICAL_URL).trim().replace(/\/+$/, "");
   if (!/^https?:\/\//i.test(base)) base = `https://${base}`;
   return base;
 }
@@ -66,6 +66,14 @@ export async function getTenantId(): Promise<string | null> {
   const slug = process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
   const [row] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, slug)).limit(1);
   return row?.id ?? null;
+}
+
+/** A loja desta operação é a de marca própria (a Passaporte)? Só ela tem o link de avaliação e os textos fixos de sempre. */
+export async function isFlagshipTenant(): Promise<boolean> {
+  const id = await getTenantId();
+  if (!id) return false;
+  const [row] = await db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, id)).limit(1);
+  return row?.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
 }
 
 /** Formatos possíveis de `customers.phone` (DDD+número, com e sem o 9º dígito) para um telefone E-164. */
