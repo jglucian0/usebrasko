@@ -15,8 +15,8 @@ export type HeroCardContent = {
  * `heroes/<slug>.ts` (nada disso é editável pelo dono da loja). Fotos ficam em `public/heroes/<slug>/`.
  */
 export type HeroContent = {
-  /** Foto de fundo. `srcSet` lista as larguras (ex.: "/heroes/x/bg-828.webp 828w, /heroes/x/bg-1600.webp 1600w"). */
-  background: { src: string; srcSet: string; width: number; height: number };
+  /** Foto de fundo. `srcSet` lista as larguras (ex.: "/heroes/x/bg-828.webp 828w, /heroes/x/bg-1600.webp 1600w"). Nulo = sem foto (fundo nas cores do tema, com um brilho do destaque). */
+  background: { src: string; srcSet: string; width: number; height: number } | null;
   /** Título. `*palavra*` vira destaque; quebra de linha vira nova linha. */
   headline: string;
   /** Subtítulo: versão curta (celular) e longa (computador). */

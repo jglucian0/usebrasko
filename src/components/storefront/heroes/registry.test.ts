@@ -23,9 +23,15 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("heroContentFor", () => {
-  it("cada loja tem o conteúdo próprio; loja sem arquivo usa o hero original", () => {
-    expect(heroContentFor("armazemdonaluiza")).toBe(ARMAZEM_DONA_LUIZA_HERO);
-    expect(heroContentFor("passaporteburguer")).toBe(PASSPORT_HERO_CONTENT);
+  it("cada loja tem o conteúdo próprio; a Passaporte nunca muda; loja nova recebe o hero padrão (layout do Armazém)", () => {
+    const store = { name: "Divino Burguer", niche: "HAMBURGUERIA", categories: [] };
+    expect(heroContentFor("armazemdonaluiza", store)).toBe(ARMAZEM_DONA_LUIZA_HERO);
+    expect(heroContentFor("passaporteburguer", store)).toBe(PASSPORT_HERO_CONTENT);
+    expect(heroContentFor("outra-passaporte", { ...store, flagship: true })).toBe(PASSPORT_HERO_CONTENT);
+    expect(heroContentFor("divinoburguer", store)).not.toBe(PASSPORT_HERO_CONTENT);
+    expect(heroContentFor("divinoburguer", store).quickOrder).toBe(true);
+    expect(heroContentFor("divinoburguer", store).planeTrails).toBe(false);
+    // Sem dados da loja (chamada antiga): o original, como antes.
     expect(heroContentFor("loja-qualquer")).toBe(PASSPORT_HERO_CONTENT);
     expect(heroContentFor(null)).toBe(PASSPORT_HERO_CONTENT);
   });
@@ -87,6 +93,20 @@ describe("Hero lendo o conteúdo da loja", () => {
     expect(screen.getAllByText("Feito na Hora").length).toBeGreaterThan(0);
     expect(screen.queryByText("MGA")).toBeNull();
     expect(screen.queryAllByText("Voo Direto")).toHaveLength(0);
+  });
+
+  it("Loja nova (hero padrão): layout do Armazém com o nome, o nicho e o cardápio da própria loja, sem nada da Passaporte", () => {
+    const { container } = renderHero("divinoburguer");
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.textContent).toContain("HAMBÚRGUER ARTESANAL");
+    expect(screen.getByTestId("quick-order").textContent).toContain("Cappuccino Armazém"); // o produto do cardápio dela
+    expect(screen.getByRole("button", { name: /Adicionar • / })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "Entrega" })).toBeNull();
+    expect(screen.queryByText("MGA")).toBeNull();
+    expect(screen.queryAllByText("Voo Direto")).toHaveLength(0);
+    expect(screen.getAllByText("Feito na Hora").length).toBeGreaterThan(0);
+    expect(container.querySelector("img[srcset]")).toBeNull(); // sem foto de fundo: as cores vêm do tema
+    expect(container.textContent ?? "").not.toMatch(/passaporte/i);
   });
 
   it("Armazém: clicar no cartão central leva à âncora da categoria no cardápio", () => {
