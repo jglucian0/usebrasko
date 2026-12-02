@@ -184,7 +184,21 @@ function PassportCard({ card, active, slot }: { card: CarouselCard; active: bool
  * Carrossel em leque: setas, arraste e clique nos cartões laterais trazem o
  * destino para o centro. Clicar no cartão central filtra o cardápio.
  */
-export function PassportCarousel({ cards, title = "Destinos", subtitle = "(Hambúrgueres)" }: { cards: CarouselCard[]; title?: string; subtitle?: string }) {
+export function PassportCarousel({
+  cards,
+  title = "Destinos",
+  subtitle = "(Hambúrgueres)",
+  compact = false,
+}: {
+  cards: CarouselCard[];
+  title?: string;
+  subtitle?: string;
+  /** Celular: cartões um pouco mais baixos, para o cartão de pedido rápido caber na primeira dobra. Só muda abaixo de md. */
+  compact?: boolean;
+}) {
+  const stageH = compact
+    ? "max-md:h-[clamp(180px,26svh,235px)] max-md:w-[calc(clamp(180px,26svh,235px)*0.635)] max-md:sm:w-[calc(clamp(180px,26svh,235px)*0.635)]"
+    : "max-md:h-[clamp(205px,32svh,280px)] max-md:w-[calc(clamp(205px,32svh,280px)*0.635)] max-md:sm:w-[calc(clamp(205px,32svh,280px)*0.635)]";
   const count = cards.length;
   const { index, setIndex } = useHeroSync();
   const pointerStart = useRef<number | null>(null);
@@ -290,7 +304,7 @@ export function PassportCarousel({ cards, title = "Destinos", subtitle = "(Hamb�
         }}
       >
         {/* Espaçador invisível: dá altura natural ao palco */}
-        <div aria-hidden="true" className="invisible mx-auto w-[220px] max-md:h-[clamp(205px,32svh,280px)] max-md:w-[calc(clamp(205px,32svh,280px)*0.635)] sm:w-[235px] max-md:sm:w-[calc(clamp(205px,32svh,280px)*0.635)]">
+        <div aria-hidden="true" className={cn("invisible mx-auto w-[220px] sm:w-[235px]", stageH)}>
           <PassportCard card={cards[index]} active={false} slot={0} />
         </div>
 
@@ -323,7 +337,8 @@ export function PassportCarousel({ cards, title = "Destinos", subtitle = "(Hamb�
                   else setIndex(i % count);
                 }}
                 className={cn(
-                  "absolute w-[220px] cursor-pointer will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold max-md:h-[clamp(205px,32svh,280px)] max-md:w-[calc(clamp(205px,32svh,280px)*0.635)] max-md:overflow-hidden max-md:rounded-xl sm:w-[235px] max-md:sm:w-[calc(clamp(205px,32svh,280px)*0.635)]",
+                  "absolute w-[220px] cursor-pointer will-change-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold max-md:overflow-hidden max-md:rounded-xl sm:w-[235px]",
+                  stageH,
                   isWrapping
                     ? "animate-card-wrap-in transition-none"
                     : "transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]",

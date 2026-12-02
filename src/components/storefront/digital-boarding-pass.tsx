@@ -45,7 +45,7 @@ export function DigitalBoardingPass({
   const active = cards[index] ?? cards[0] ?? null;
 
   if (quickOrder) {
-    return <QuickOrderPanel item={quickOrder.item} candidates={quickOrder.candidates} storeOpen={storeOpen} mode={mode} onModeChange={setMode} />;
+    return <QuickOrderPanel item={quickOrder.item} candidates={quickOrder.candidates} storeOpen={storeOpen} />;
   }
 
   return (
@@ -160,14 +160,10 @@ function QuickOrderPanel({
   item: fallbackItem,
   candidates,
   storeOpen,
-  mode,
-  onModeChange,
 }: {
   item: QuickOrderItem | null;
   candidates?: QuickOrderItem[];
   storeOpen: boolean;
-  mode: Mode;
-  onModeChange: (mode: Mode) => void;
 }) {
   const { addLine } = useCart();
   /* A sugestão do dia é escolhida no navegador (dia de Brasília), então a página em cache nunca fica com a de ontem. */
@@ -208,26 +204,6 @@ function QuickOrderPanel({
     setAdded(true);
   }
 
-  const modes = (
-    <div role="radiogroup" aria-label="Modalidade do pedido" className="flex gap-6">
-      {MODES.map(({ id, label }) => (
-        <button
-          key={id}
-          type="button"
-          role="radio"
-          aria-checked={mode === id}
-          onClick={() => onModeChange(id)}
-          className={cn(
-            "border-b-2 pb-1 text-sm transition-colors duration-200",
-            mode === id ? "border-[rgb(var(--brand-rgb))] font-semibold text-white" : "border-transparent text-[#CBD5E1] hover:text-white",
-          )}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-
   const step = "flex h-8 w-8 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-30";
 
   return (
@@ -238,52 +214,50 @@ function QuickOrderPanel({
       <div aria-hidden="true" className="pointer-events-none absolute inset-1.5 rounded-xl border border-dashed border-[#D4A03E]/20" />
 
       {item ? (
-        <>
-          <div className="relative space-y-1.5 border-b border-dashed border-slate-700 px-6 py-5 max-md:px-4 max-md:py-3">
+        /* Compacto no celular (cabe na primeira dobra, acima da barra inferior): selo + preço, nome + categoria e quantidade + Adicionar, uma linha cada. */
+        <div className="relative space-y-2 p-3.5 md:space-y-3 md:p-5">
+          <div className="flex items-center justify-between gap-3">
             <span className="inline-block rounded-full bg-[rgb(var(--brand-rgb))] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[rgb(var(--brand-fg))]">
               Sugestão da casa
             </span>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-lg font-bold leading-tight text-white">{item.product.name}</p>
-                <p className="mt-0.5 truncate text-xs text-[#CBD5E1]">{item.categoryName}</p>
-              </div>
-              <span data-testid="quick-order-price" className="shrink-0 text-base font-extrabold">
-                {formatCents(item.product.priceCents)}
-              </span>
-            </div>
+            <span data-testid="quick-order-price" className="shrink-0 text-base font-extrabold">
+              {formatCents(item.product.priceCents)}
+            </span>
           </div>
-
-          <div className="relative space-y-4 px-6 py-5 max-md:space-y-3 max-md:px-4 max-md:py-3">
-            {modes}
-            <div className="flex items-center gap-2">
-              <div className="flex shrink-0 items-center rounded-full bg-white/10 p-0.5">
-                <button type="button" aria-label="Diminuir quantidade" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className={step}>
-                  <Minus className="h-4 w-4" />
-                </button>
-                <span data-testid="quick-order-qty" aria-live="polite" className="w-6 text-center text-sm font-bold">
-                  {qty}
-                </span>
-                <button type="button" aria-label="Aumentar quantidade" disabled={qty >= 20} onClick={() => setQty((q) => Math.min(20, q + 1))} className={step}>
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => add(item.product)}
-                className={cn("min-w-0 flex-1 truncate rounded-full px-4 py-2.5 text-sm font-extrabold", brandButton)}
-              >
-                {added ? "Adicionado ✓" : `Adicionar • ${formatCents(item.product.priceCents * qty)}`}
+          <p className="flex min-w-0 items-baseline gap-1.5 leading-tight">
+            <span className="truncate text-base font-bold text-white md:text-xl">{item.product.name}</span>
+            <span aria-hidden="true" className="shrink-0 text-xs text-[#CBD5E1]">
+              •
+            </span>
+            <span className="min-w-0 shrink truncate text-xs text-[#CBD5E1]">{item.categoryName}</span>
+          </p>
+          <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center rounded-full bg-white/10 p-0.5">
+              <button type="button" aria-label="Diminuir quantidade" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className={step}>
+                <Minus className="h-4 w-4" />
+              </button>
+              <span data-testid="quick-order-qty" aria-live="polite" className="w-6 text-center text-sm font-bold">
+                {qty}
+              </span>
+              <button type="button" aria-label="Aumentar quantidade" disabled={qty >= 20} onClick={() => setQty((q) => Math.min(20, q + 1))} className={step}>
+                <Plus className="h-4 w-4" />
               </button>
             </div>
-            <button type="button" onClick={goToMenu} className="text-xs font-semibold text-[#CBD5E1] underline-offset-4 transition hover:text-white hover:underline">
-              Ver cardápio →
+            <button
+              type="button"
+              onClick={() => add(item.product)}
+              className={cn("min-w-0 flex-1 truncate rounded-full px-4 py-2.5 text-sm font-extrabold", brandButton)}
+            >
+              {added ? "Adicionado ✓" : `Adicionar • ${formatCents(item.product.priceCents * qty)}`}
             </button>
           </div>
-        </>
+          {/* No celular a aba Cardápio da barra inferior já leva à lista: o atalho só sobra no desktop. */}
+          <button type="button" onClick={goToMenu} className="hidden text-xs font-semibold text-[#CBD5E1] underline-offset-4 transition hover:text-white hover:underline md:inline-block">
+            Ver cardápio →
+          </button>
+        </div>
       ) : (
-        <div className="relative space-y-4 px-6 py-5 max-md:px-4 max-md:py-3">
-          {modes}
+        <div className="relative p-3.5 md:p-5">
           <button type="button" onClick={goToMenu} className={cn("w-full rounded-full px-5 py-3 text-sm font-extrabold", brandButton)}>
             Ver Cardápio Completo
           </button>

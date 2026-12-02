@@ -239,6 +239,7 @@ export function Hero({
               cards={cards}
               title={content.carouselTitle}
               subtitle={content.carouselSubtitle}
+              compact={Boolean(content.quickOrder)}
             />
           </div>
         </div>

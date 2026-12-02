@@ -70,14 +70,31 @@ describe("Pedido Rápido no cartão do hero", () => {
     expect(within(box).getByText("Cappuccino Armazém")).toBeTruthy();
     expect(within(box).getByText("Cafés")).toBeTruthy();
     expect(screen.getByTestId("quick-order-price").textContent).toMatch(/R\$\s?15,90/);
-    expect(screen.getByRole("radio", { name: "Entrega" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Retirada" })).toBeTruthy();
+    // O seletor Entrega | Retirada era só visual (não decide nada no checkout): saiu do cartão.
+    expect(screen.queryByRole("radio", { name: "Entrega" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Retirada" })).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.getByRole("button", { name: /Adicionar • / })).toBeTruthy();
     expect(container.querySelector('input[type="search"], input[type="text"]')).toBeNull();
     expect(screen.queryByPlaceholderText(/Buscar café, lanche, kombucha/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Explorar Cardápio" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Assados" })).toBeNull();
     expect(screen.queryByText(/Pedir este destino/)).toBeNull();
     expect(screen.queryByText("MGA")).toBeNull();
+  });
+
+  it("cartão compacto no celular: selo e preço na mesma linha, nome e categoria juntos, quantidade e Adicionar lado a lado", () => {
+    render(wrapPass({ quickOrder: { item } }));
+    const box = screen.getByTestId("quick-order");
+    const badge = within(box).getByText("Sugestão da casa");
+    const price = screen.getByTestId("quick-order-price");
+    expect(badge.parentElement).toBe(price.parentElement); // topo: selo + preço
+    const name = within(box).getByText("Cappuccino Armazém");
+    expect(name.parentElement).toBe(within(box).getByText("Cafés").parentElement); // meio: nome • categoria
+    const add = screen.getByRole("button", { name: /Adicionar • / });
+    expect(add.parentElement).toBe(screen.getByRole("button", { name: "Aumentar quantidade" }).parentElement?.parentElement); // base: − 1 + e Adicionar
+    expect(box.innerHTML).toContain("p-3.5");
+    expect(box.innerHTML).toContain("md:p-5");
   });
 
   it("+/- recalcula o total no botão (mínimo 1)", () => {
@@ -137,10 +154,10 @@ describe("Pedido Rápido no cartão do hero", () => {
     expect(scroll.scrollToElement).toHaveBeenCalled();
   });
 
-  it("sem produto no catálogo: só Entrega/Retirada e Ver Cardápio Completo (nunca a busca)", () => {
+  it("sem produto no catálogo: só o Ver Cardápio Completo, sem seletor e nunca a busca", () => {
     const { container } = render(wrapPass({ quickOrder: { item: null } }));
     expect(screen.queryByText("Sugestão da casa")).toBeNull();
-    expect(screen.getByRole("radio", { name: "Entrega" })).toBeTruthy();
+    expect(screen.queryByRole("radio", { name: "Entrega" })).toBeNull();
     expect(screen.getByRole("button", { name: "Ver Cardápio Completo" })).toBeTruthy();
     expect(container.querySelector("input")).toBeNull();
   });
