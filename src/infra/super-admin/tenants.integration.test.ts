@@ -83,6 +83,28 @@ describe("createTenantAtomic", () => {
   });
 });
 
+describe("cor de fundo da vitrine (tenants.theme.background)", () => {
+  const edit = (tenantId: string, over: Record<string, unknown> = {}) =>
+    updateTenantSchema.parse({ tenantId, name: "Burger do Zé", primaryColor: "#3B1F14", niche: "HAMBURGUERIA", loyaltyProgramName: "Pontos", loyaltyUnitLabel: "pontos", loyaltyMode: "CASHBACK", loyaltyIcon: "coins", ...over });
+
+  it("grava só o fundo, preserva as outras cores do tema, não mexe quando ausente e remove quando vazio", async () => {
+    const { db } = await getTestDb();
+    const created = (await createTenantAtomic(input({ backgroundColor: "#FAF6F0" }))) as { ok: true; data: { tenantId: string } };
+    const id = created.data.tenantId;
+    const theme = async () => (await db.select().from(tenants).where(eq(tenants.id, id)))[0].theme as Record<string, unknown> | null;
+    expect(await theme()).toEqual({ background: "#FAF6F0" });
+    expect((await listTenantsOverview())[0].backgroundColor).toBe("#FAF6F0");
+
+    await db.update(tenants).set({ theme: { accent: "#FFEDB4", dark: "#2C0E04", background: "#FAF6F0" } }).where(eq(tenants.id, id));
+    expect((await updateTenantAsOperator(edit(id))).ok).toBe(true); // campo ausente: não mexe
+    expect(await theme()).toEqual({ accent: "#FFEDB4", dark: "#2C0E04", background: "#FAF6F0" });
+    expect((await updateTenantAsOperator(edit(id, { backgroundColor: "#F5EFE6" }))).ok).toBe(true);
+    expect(await theme()).toEqual({ accent: "#FFEDB4", dark: "#2C0E04", background: "#F5EFE6" });
+    expect((await updateTenantAsOperator(edit(id, { backgroundColor: "" }))).ok).toBe(true);
+    expect(await theme()).toEqual({ accent: "#FFEDB4", dark: "#2C0E04" });
+  });
+});
+
 describe("updateTenantAsOperator e listagem", () => {
   const edit = (tenantId: string, over: Record<string, unknown> = {}) =>
     updateTenantSchema.parse({

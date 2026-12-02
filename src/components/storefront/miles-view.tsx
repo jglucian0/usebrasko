@@ -5,10 +5,16 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { redeemMilesCashback, redeemMilesReward } from "@/actions/miles";
-import { CASHBACK_STEP_MILES, cashbackDiscountCents, TIER_LABEL } from "@/core/miles/ledger";
+import { loyaltyIconComponent } from "@/components/admin/loyalty-icon";
+import type { LoyaltyIcon } from "@/core/loyalty/program";
+import { unitWording } from "@/core/loyalty/voice";
+import { CASHBACK_STEP_MILES, cashbackDiscountCents } from "@/core/miles/ledger";
+import { tierLabelsFor } from "@/core/miles/tier-labels";
 import { cn, formatCents } from "@/lib/utils";
 
 export type MilesViewData = {
+  /** Programa da loja (nome, unidade e ícone). Ausente = a marca própria, com milhas e avião. */
+  program?: { flagship: boolean; name: string; unitLabel: string; icon: LoyaltyIcon };
   enabled: boolean;
   firstName: string;
   available: number;
@@ -67,12 +73,17 @@ export function MilesView({ data }: { data: MilesViewData }) {
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [cashMiles, setCashMiles] = useState<number | null>(null);
 
+  const flagship = data.program?.flagship ?? true;
+  const { unit } = unitWording(data.program?.unitLabel, flagship);
+  const ProgramIcon = flagship || !data.program ? Plane : loyaltyIconComponent(data.program.icon);
+  const tierLabels = tierLabelsFor(unit);
+
   if (!data.enabled) {
     return (
       <div className={cn(card, "text-center")}>
-        <Plane className="mx-auto mb-2 h-8 w-8 text-slate-400" />
-        <p className="font-semibold">O programa de milhas está chegando!</p>
-        <p className="mt-1 text-sm text-slate-600">Em breve você vai ganhar milhas a cada pedido e trocar por descontos.</p>
+        <ProgramIcon className="mx-auto mb-2 h-8 w-8 text-slate-400" />
+        <p className="font-semibold">O programa de {unit} está chegando!</p>
+        <p className="mt-1 text-sm text-slate-600">Em breve você vai ganhar {unit} a cada pedido e trocar por descontos.</p>
       </div>
     );
   }
@@ -139,22 +150,22 @@ export function MilesView({ data }: { data: MilesViewData }) {
     <div className="space-y-4">
       <section className="rounded-2xl bg-[#071329] p-5 text-white shadow-sm">
         <p className="flex items-center gap-2 text-xs uppercase tracking-wide text-[#CBD5E1]">
-          <Plane className="h-4 w-4 text-[#F59E0B]" /> Milhas Passaporte · {data.firstName}
+          <ProgramIcon className="h-4 w-4 text-[#F59E0B]" /> {flagship ? "Milhas Passaporte" : data.program?.name} · {data.firstName}
         </p>
         <p className="mt-2 text-4xl font-extrabold text-[#F59E0B]">{fmtMiles(data.available)}</p>
-        <p className="text-sm text-[#CBD5E1]">milhas disponíveis</p>
+        <p className="text-sm text-[#CBD5E1]">{unit} disponíveis</p>
         {data.tier && (data.tier.next || data.tier.multiplierPct > 100) ? (
           <p className="mt-3 rounded-lg bg-white/10 px-3 py-2 text-xs">
-            Nível <strong>{TIER_LABEL[data.tier.name]}</strong>
-            {data.tier.multiplierPct > 100 ? ` · ${(data.tier.multiplierPct / 100).toLocaleString("pt-BR")}x milhas em cada pedido` : ""}.{" "}
+            Nível <strong>{tierLabels[data.tier.name]}</strong>
+            {data.tier.multiplierPct > 100 ? ` · ${(data.tier.multiplierPct / 100).toLocaleString("pt-BR")}x ${unit} em cada pedido` : ""}.{" "}
             {data.tier.next
-              ? `Faça mais ${data.tier.next.ordersNeeded} ${data.tier.next.ordersNeeded === 1 ? "pedido" : "pedidos"} em ${data.tier.windowDays} dias para virar ${TIER_LABEL[data.tier.next.name]} (${(data.tier.next.multiplierPct / 100).toLocaleString("pt-BR")}x).`
+              ? `Faça mais ${data.tier.next.ordersNeeded} ${data.tier.next.ordersNeeded === 1 ? "pedido" : "pedidos"} em ${data.tier.windowDays} dias para virar ${tierLabels[data.tier.next.name]} (${(data.tier.next.multiplierPct / 100).toLocaleString("pt-BR")}x).`
               : "Você está no nível mais alto!"}
           </p>
         ) : null}
         {data.expiringSoon > 0 && data.nextExpiry ? (
           <p className="mt-3 rounded-lg bg-white/10 px-3 py-2 text-xs">
-            {fmtMiles(data.expiringSoon)} milhas vencem em {fmtDate(data.nextExpiry)}. Use antes!
+            {fmtMiles(data.expiringSoon)} {unit} vencem em {fmtDate(data.nextExpiry)}. Use antes!
           </p>
         ) : null}
         {nextReward ? (
@@ -166,13 +177,13 @@ export function MilesView({ data }: { data: MilesViewData }) {
               />
             </div>
             <p className="mt-1 text-xs text-[#CBD5E1]">
-              Faltam {fmtMiles(nextReward.milesCost - data.available)} milhas para “{nextReward.name}”.
+              Faltam {fmtMiles(nextReward.milesCost - data.available)} {unit} para “{nextReward.name}”.
             </p>
           </div>
         ) : null}
         <p className="mt-3 text-xs text-[#CBD5E1]">
-          Você ganha {data.milesPerReal} milhas a cada R$ 1,00 em lanches e bebidas (sem a taxa de entrega).
-          {data.welcomeBonusMiles > 0 ? ` No primeiro pedido pago, +${fmtMiles(data.welcomeBonusMiles)} milhas de boas-vindas.` : ""}
+          Você ganha {data.milesPerReal} {unit} a cada R$ 1,00 em {flagship ? "lanches e bebidas" : "produtos"} (sem a taxa de entrega).
+          {data.welcomeBonusMiles > 0 ? ` No primeiro pedido pago, +${fmtMiles(data.welcomeBonusMiles)} ${unit} de boas-vindas.` : ""}
         </p>
       </section>
 
@@ -228,7 +239,7 @@ export function MilesView({ data }: { data: MilesViewData }) {
                     </p>
                   </div>
                   <span className="shrink-0 rounded-full bg-[#F59E0B]/15 px-2.5 py-1 text-xs font-bold text-[#B45309]">
-                    +{fmtMiles(m.bonusMiles)} milhas
+                    +{fmtMiles(m.bonusMiles)} {unit}
                   </span>
                 </div>
                 <div className="mt-3 flex items-center gap-3">
@@ -258,7 +269,7 @@ export function MilesView({ data }: { data: MilesViewData }) {
           <Ticket className="h-4 w-4" /> Desconto em dinheiro
         </h2>
         <p className="text-xs text-slate-500">
-          {fmtMiles(cb.milesPerReal)} milhas = {formatCents(100)} de desconto. A partir de {fmtMiles(cb.minMiles)} milhas
+          {fmtMiles(cb.milesPerReal)} {unit} = {formatCents(100)} de desconto. A partir de {fmtMiles(cb.minMiles)} {unit}
           ({formatCents(cashbackDiscountCents(cb.minMiles, cb.milesPerReal))}). Vale em pedidos a partir de{" "}
           {formatCents(cb.minOrderCents)} em itens
           {cb.capPercent > 0 ? ` e cobre até ${cb.capPercent}% do valor dos itens` : ""}. Não vale na taxa de entrega.
@@ -268,7 +279,7 @@ export function MilesView({ data }: { data: MilesViewData }) {
             <div className="flex items-center justify-between gap-3">
               <button
                 type="button"
-                aria-label="Menos milhas"
+                aria-label={`Menos ${unit}`}
                 disabled={chosenCash <= cb.minMiles}
                 onClick={() => setCashMiles(chosenCash - CASHBACK_STEP_MILES)}
                 className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold disabled:opacity-40"
@@ -276,14 +287,14 @@ export function MilesView({ data }: { data: MilesViewData }) {
                 −
               </button>
               <div className="text-center">
-                <p className="text-lg font-extrabold text-[#B45309]">{fmtMiles(chosenCash)} milhas</p>
+                <p className="text-lg font-extrabold text-[#B45309]">{fmtMiles(chosenCash)} {unit}</p>
                 <p className="text-sm font-semibold text-slate-700">
                   = {formatCents(cashbackDiscountCents(chosenCash, cb.milesPerReal))} de desconto
                 </p>
               </div>
               <button
                 type="button"
-                aria-label="Mais milhas"
+                aria-label={`Mais ${unit}`}
                 disabled={chosenCash + CASHBACK_STEP_MILES > maxCash}
                 onClick={() => setCashMiles(chosenCash + CASHBACK_STEP_MILES)}
                 className="h-10 w-10 rounded-lg border border-slate-300 text-lg font-bold disabled:opacity-40"
@@ -302,14 +313,14 @@ export function MilesView({ data }: { data: MilesViewData }) {
           </div>
         ) : (
           <p className="text-sm text-slate-600">
-            Junte mais {fmtMiles(cb.minMiles - data.available)} milhas para trocar por desconto em dinheiro.
+            Junte mais {fmtMiles(cb.minMiles - data.available)} {unit} para trocar por desconto em dinheiro.
           </p>
         )}
       </section>
 
       <section className={cn(card, "space-y-3")}>
         <h2 className="flex items-center gap-2 font-bold">
-          <Gift className="h-4 w-4" /> Trocar milhas por prêmios
+          <Gift className="h-4 w-4" /> Trocar {unit} por prêmios
         </h2>
         {data.rewards.length === 0 ? (
           <p className="text-sm text-slate-600">As recompensas estão sendo preparadas. Continue acumulando!</p>
@@ -324,7 +335,7 @@ export function MilesView({ data }: { data: MilesViewData }) {
                     {r.freeProductName ? `1 ${r.freeProductName} grátis` : `${formatCents(r.discountCents)} de desconto`}
                     {r.minOrderCents > 0 ? ` · pedido a partir de ${formatCents(r.minOrderCents)}` : ""}
                   </p>
-                  <p className="text-sm font-bold text-[#B45309]">{fmtMiles(r.milesCost)} milhas</p>
+                  <p className="text-sm font-bold text-[#B45309]">{fmtMiles(r.milesCost)} {unit}</p>
                 </div>
                 <button
                   type="button"
@@ -343,7 +354,7 @@ export function MilesView({ data }: { data: MilesViewData }) {
       <section className={cn(card, "space-y-2")}>
         <h2 className="font-bold">Extrato</h2>
         {data.history.length === 0 ? (
-          <p className="text-sm text-slate-600">Faça seu primeiro pedido e comece a acumular milhas.</p>
+          <p className="text-sm text-slate-600">Faça seu primeiro pedido e comece a acumular {unit}.</p>
         ) : (
           <ul className="divide-y divide-slate-100 text-sm">
             {data.history.map((h) => (

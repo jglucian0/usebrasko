@@ -62,12 +62,20 @@ function loyaltyOk(v: { loyaltyProgramName: string; loyaltyUnitLabel: string; lo
   return loyaltyProgramSchema.safeParse({ name: v.loyaltyProgramName, unitLabel: v.loyaltyUnitLabel, mode: v.loyaltyMode, icon: v.loyaltyIcon });
 }
 
+/** Cor de fundo da vitrine: vazio = sem (desenho escuro). Ausente = não mexe. */
+const backgroundColorField = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^#[0-9a-fA-F]{6}$/.test(v), "Use uma cor no formato #RRGGBB (ou deixe vazio).")
+  .optional();
+
 export const createTenantSchema = z
   .object({
     name: z.string().trim().min(2, "Informe o nome da loja.").max(80),
     slug: z.string().trim().toLowerCase().refine(isValidTenantSlug, "Slug inválido: 3 a 30 caracteres (a-z, 0-9, hífen no meio), fora dos nomes reservados."),
     host: hostField,
     primaryColor: hexColor.default(DEFAULT_PRIMARY_COLOR),
+    backgroundColor: backgroundColorField,
     /** Hamburgueria, pizzaria, restaurante ou cafeteria: ajusta o vocabulário dos textos padrão do bot. */
     niche: nicheSchema.default(DEFAULT_NICHE),
     assistantName: z.string().trim().min(2, "A assistente precisa de ao menos 2 letras.").max(30).default(DEFAULT_ASSISTANT_NAME),
@@ -95,6 +103,7 @@ export const updateTenantSchema = z
     name: z.string().trim().min(2).max(80),
     host: hostField,
     primaryColor: hexColor,
+    backgroundColor: backgroundColorField,
     niche: nicheSchema,
     ...loyaltyFields,
     ...portalFields,
@@ -132,6 +141,8 @@ export type TenantCreationPlan = {
     name: string;
     slug: string;
     primaryColor: string;
+    /** Só com cor de fundo: `{ background }` (não cria tema de cores para o resto do site). */
+    theme?: { background: string };
     niche: string;
     openingHours: OpeningHours;
     whiteLabel: false;
@@ -164,6 +175,7 @@ export function buildTenantCreationPlan(input: CreateTenantInput, ids: { tenantI
       name: input.name,
       slug: input.slug,
       primaryColor: input.primaryColor,
+      ...(input.backgroundColor ? { theme: { background: input.backgroundColor } } : {}),
       niche: input.niche,
       openingHours: STARTER_OPENING_HOURS,
       whiteLabel: false,
@@ -184,4 +196,16 @@ export function buildTenantCreationPlan(input: CreateTenantInput, ids: { tenantI
     },
     domain: input.host ? { tenantId: ids.tenantId, host: input.host, kind: "STOREFRONT", isPrimary: true } : null,
   };
+}
+
+/**
+ * Aplica a cor de fundo ao tema guardado (`tenants.theme`) sem tocar nas outras cores. `undefined` = não mexe;
+ * vazio = remove; tema sem mais nada vira nulo.
+ */
+export function themeWithBackground(current: unknown, background: string | undefined): Record<string, unknown> | null | undefined {
+  if (background === undefined) return undefined;
+  const base = current && typeof current === "object" ? { ...(current as Record<string, unknown>) } : {};
+  delete base.background;
+  if (background) base.background = background;
+  return Object.keys(base).length > 0 ? base : null;
 }

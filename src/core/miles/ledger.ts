@@ -116,10 +116,10 @@ export function milesForOrder(itemsAfterDiscountCents: number, milesPerReal: num
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /** Código do cupom gerado no resgate. Ex.: MILHAS-7K2QX. */
-export function milesCouponCode(random: () => number = Math.random): string {
+export function milesCouponCode(random: () => number = Math.random, prefix: "MILHAS" | "PREMIO" = "MILHAS"): string {
   let suffix = "";
   for (let i = 0; i < 5; i++) suffix += CODE_ALPHABET[Math.floor(random() * CODE_ALPHABET.length)];
-  return `MILHAS-${suffix}`;
+  return `${prefix}-${suffix}`;
 }
 
 /** Validade a partir de uma data, em meses (0 = sem validade). */

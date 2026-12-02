@@ -19,8 +19,8 @@ export const MODULE_LABELS: Record<ModuleKey, { title: string; description: stri
     description: "Mesas com QR Code, conta por mesa, app do garçom, reservas e desempenho dos garçons.",
   },
   marketing: {
-    title: "Marketing, Milhas e Cupons",
-    description: "Links e QR Code com UTM, régua de disparos, programa de milhas, avaliações e cupons de desconto.",
+    title: "Marketing, Fidelidade e Cupons",
+    description: "Links e QR Code com UTM, régua de disparos, programa de fidelidade, avaliações e cupons de desconto.",
   },
   erpFinance: {
     title: "Gestão avançada",

@@ -14,10 +14,10 @@ import {
   customerPortalFromInput,
   storedModulesFromInput,
   type CreateTenantInput,
-  type UpdateTenantInput,
-} from "@/core/super-admin/tenant-plan";
+  type UpdateTenantInput, themeWithBackground } from "@/core/super-admin/tenant-plan";
 import { db } from "@/infra/db";
 import { isUniqueViolation } from "@/infra/db/errors";
+import { resolveBackgroundColor } from "@/lib/color-utils";
 import { adminUsers, orders, storeSettings, tenantDomains, tenants } from "@/infra/db/schema";
 
 /** Gravação do operador: devolve a mensagem em português, sem lançar para erros previstos (duplicidade etc.). */
@@ -28,6 +28,8 @@ export type TenantOverview = {
   name: string;
   slug: string;
   primaryColor: string;
+  /** Cor de fundo da vitrine (vazio/nulo = desenho escuro). */
+  backgroundColor: string | null;
   createdAt: Date;
   /** Endereço próprio cadastrado (domínio do cliente); nulo = só o endereço da plataforma. */
   host: string | null;
@@ -52,6 +54,7 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
         name: tenants.name,
         slug: tenants.slug,
         primaryColor: tenants.primaryColor,
+        theme: tenants.theme,
         createdAt: tenants.createdAt,
         loyaltyProgramName: tenants.loyaltyProgramName,
         loyaltyUnitLabel: tenants.loyaltyUnitLabel,
@@ -91,6 +94,7 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
     name: r.name,
     slug: r.slug,
     primaryColor: r.primaryColor,
+    backgroundColor: resolveBackgroundColor(r.theme),
     createdAt: r.createdAt,
     host: hostOf.get(r.id) ?? null,
     isOpen: getStoreStatus({ openingHours: r.hours ?? r.tenantHours, isOpenOverride: r.override ?? null, now }).isOpen,
@@ -146,8 +150,9 @@ export async function createTenantAtomic(input: CreateTenantInput): Promise<Oper
  * Quem chama invalida os caches (tag store-config e tenant).
  */
 export async function updateTenantAsOperator(input: UpdateTenantInput): Promise<OperatorResult<{ slug: string }>> {
-  const [tenant] = await db.select({ id: tenants.id, slug: tenants.slug }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1);
+  const [tenant] = await db.select({ id: tenants.id, slug: tenants.slug, theme: tenants.theme }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1);
   if (!tenant) return { ok: false, error: "Loja não encontrada." };
+  const theme = themeWithBackground(tenant.theme, input.backgroundColor);
 
   if (input.host) {
     const [hostTaken] = await db.select({ tenantId: tenantDomains.tenantId }).from(tenantDomains).where(eq(tenantDomains.host, input.host)).limit(1);
@@ -176,6 +181,7 @@ export async function updateTenantAsOperator(input: UpdateTenantInput): Promise<
       .set({
         name: input.name,
         primaryColor: input.primaryColor,
+        ...(theme !== undefined ? { theme } : {}),
         niche: input.niche,
         loyaltyProgramName: input.loyaltyProgramName.trim(),
         loyaltyUnitLabel: input.loyaltyUnitLabel.trim(),

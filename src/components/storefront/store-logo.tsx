@@ -9,11 +9,11 @@ export type StoreLogoData = { name: string; logoUrl: string | null; flagship: bo
  * arquivo branco do projeto; as demais usam a logo cadastrada (numa placa clara, que serve a qualquer cor) ou, sem
  * logo, o nome em texto.
  */
-export function StoreLogo({ store, className }: { store: StoreLogoData; className?: string }) {
+export function StoreLogo({ store, className, onLight = false }: { store: StoreLogoData; className?: string; /** Sobre fundo claro: o nome em texto fica escuro. */ onLight?: boolean }) {
   if (store.flagship) {
     return <img src="/logo_passaporteburguer_nav.min.webp" alt={store.name} className={cn("h-10 w-auto object-contain", className)} />;
   }
-  const nameOnly = <span className="max-w-[14rem] truncate text-lg font-extrabold uppercase tracking-wide text-white">{store.name}</span>;
+  const nameOnly = <span className={cn("max-w-[14rem] truncate text-lg font-extrabold uppercase tracking-wide", onLight ? "text-[color:var(--surface-ink)]" : "text-white")}>{store.name}</span>;
   if (store.logoUrl) {
     // Logo que não carrega cai no nome em texto: o cabeçalho nunca mostra imagem quebrada.
     return (

@@ -30,6 +30,7 @@ export function DigitalBoardingPass({
   storeOpen,
   route = { originCode: "MGA", originLabel: "Cozinha" },
   quickOrder,
+  light = false,
 }: {
   cards: CarouselCard[];
   storeOpen: boolean;
@@ -37,6 +38,8 @@ export function DigitalBoardingPass({
   route?: { originCode: string; originLabel: string };
   /** Com valor, o cartão vira o Pedido Rápido (produto sugerido + quantidade + Adicionar) em vez da rota ✈. */
   quickOrder?: { item: QuickOrderItem | null; candidates?: QuickOrderItem[] };
+  /** Fundo claro: cartão branco com textos escuros (variáveis --surface-* do hero). Só no pedido rápido. */
+  light?: boolean;
 }) {
   const { index } = useHeroSync();
   const [mode, setMode] = useState<Mode>("DELIVERY");
@@ -45,7 +48,7 @@ export function DigitalBoardingPass({
   const active = cards[index] ?? cards[0] ?? null;
 
   if (quickOrder) {
-    return <QuickOrderPanel item={quickOrder.item} candidates={quickOrder.candidates} storeOpen={storeOpen} />;
+    return <QuickOrderPanel item={quickOrder.item} candidates={quickOrder.candidates} storeOpen={storeOpen} light={light} />;
   }
 
   return (
@@ -160,10 +163,12 @@ function QuickOrderPanel({
   item: fallbackItem,
   candidates,
   storeOpen,
+  light,
 }: {
   item: QuickOrderItem | null;
   candidates?: QuickOrderItem[];
   storeOpen: boolean;
+  light: boolean;
 }) {
   const { addLine } = useCart();
   /* A sugestão do dia é escolhida no navegador (dia de Brasília), então a página em cache nunca fica com a de ontem. */
@@ -185,7 +190,10 @@ function QuickOrderPanel({
   }, [added]);
 
   const goToMenu = () => scrollToElement(document.getElementById("cardapio"));
-  const brandButton = "bg-[rgb(var(--brand-rgb))] text-[rgb(var(--brand-fg))] transition hover:brightness-105 active:scale-[0.97]";
+  /* No fundo claro o destaque é o tom escuro da loja (a cor da marca pode ser clara demais para um botão). */
+  const accentFill = light ? "bg-[color:var(--surface-accent)] text-[color:var(--surface-on-accent)]" : "bg-[rgb(var(--brand-rgb))] text-[rgb(var(--brand-fg))]";
+  const brandButton = cn(accentFill, "transition hover:brightness-105 active:scale-[0.97]");
+  const soft = light ? "text-[color:var(--surface-muted)]" : "text-[#CBD5E1]";
 
   function add(product: CatalogProduct) {
     /* Loja fechada ou item com escolha obrigatória: o modal do produto cuida (aviso de loja fechada / complementos). */
@@ -204,20 +212,26 @@ function QuickOrderPanel({
     setAdded(true);
   }
 
-  const step = "flex h-8 w-8 items-center justify-center rounded-full text-white transition hover:bg-white/15 disabled:opacity-30";
+  const step = cn(
+    "flex h-8 w-8 items-center justify-center rounded-full transition disabled:opacity-30",
+    light ? "text-[color:var(--surface-ink)] hover:bg-stone-200" : "text-white hover:bg-white/15",
+  );
 
   return (
     <div
       data-testid="quick-order"
-      className="relative mx-auto w-full max-w-[345px] max-md:w-[345px] max-md:max-w-full rounded-2xl md:mx-0 md:max-w-md border border-[#D4A03E]/30 bg-[#0A162B] text-white shadow-[0_18px_40px_rgba(0,0,0,0.45)]"
+      className={cn(
+        "relative mx-auto w-full max-w-[345px] max-md:w-[345px] max-md:max-w-full rounded-2xl border md:mx-0 md:max-w-md",
+        light ? "border-stone-200/80 bg-white/95 text-[color:var(--surface-ink)] shadow-lg" : "border-[#D4A03E]/30 bg-[#0A162B] text-white shadow-[0_18px_40px_rgba(0,0,0,0.45)]",
+      )}
     >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-1.5 rounded-xl border border-dashed border-[#D4A03E]/20" />
+      <div aria-hidden="true" className={cn("pointer-events-none absolute inset-1.5 rounded-xl border border-dashed", light ? "border-stone-300/70" : "border-[#D4A03E]/20")} />
 
       {item ? (
         /* Compacto no celular (cabe na primeira dobra, acima da barra inferior): selo + preço, nome + categoria e quantidade + Adicionar, uma linha cada. */
         <div className="relative space-y-2 p-3.5 md:space-y-3 md:p-5">
           <div className="flex items-center justify-between gap-3">
-            <span className="inline-block rounded-full bg-[rgb(var(--brand-rgb))] px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.14em] text-[rgb(var(--brand-fg))]">
+            <span className={cn("inline-block rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.14em]", accentFill)}>
               Sugestão da casa
             </span>
             <span data-testid="quick-order-price" className="shrink-0 text-base font-extrabold">
@@ -225,14 +239,14 @@ function QuickOrderPanel({
             </span>
           </div>
           <p className="flex min-w-0 items-baseline gap-1.5 leading-tight">
-            <span className="truncate text-base font-bold text-white md:text-xl">{item.product.name}</span>
-            <span aria-hidden="true" className="shrink-0 text-xs text-[#CBD5E1]">
+            <span className={cn("truncate text-base font-bold md:text-xl", light ? "text-[color:var(--surface-ink)]" : "text-white")}>{item.product.name}</span>
+            <span aria-hidden="true" className={cn("shrink-0 text-xs", soft)}>
               •
             </span>
-            <span className="min-w-0 shrink truncate text-xs text-[#CBD5E1]">{item.categoryName}</span>
+            <span className={cn("min-w-0 shrink truncate text-xs", soft)}>{item.categoryName}</span>
           </p>
           <div className="flex items-center gap-2">
-            <div className="flex shrink-0 items-center rounded-full bg-white/10 p-0.5">
+            <div className={cn("flex shrink-0 items-center rounded-full p-0.5", light ? "bg-stone-100" : "bg-white/10")}>
               <button type="button" aria-label="Diminuir quantidade" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))} className={step}>
                 <Minus className="h-4 w-4" />
               </button>
@@ -252,7 +266,7 @@ function QuickOrderPanel({
             </button>
           </div>
           {/* No celular a aba Cardápio da barra inferior já leva à lista: o atalho só sobra no desktop. */}
-          <button type="button" onClick={goToMenu} className="hidden text-xs font-semibold text-[#CBD5E1] underline-offset-4 transition hover:text-white hover:underline md:inline-block">
+          <button type="button" onClick={goToMenu} className={cn("hidden text-xs font-semibold underline-offset-4 transition hover:underline md:inline-block", soft, !light && "hover:text-white")}>
             Ver cardápio →
           </button>
         </div>

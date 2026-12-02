@@ -7,13 +7,15 @@ import { deleteCoupon, saveCoupon, setCouponActive, type AdminCoupon } from "@/a
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  ORIGIN_LABELS,
+  originLabel,
   personalCouponOrigin,
   personalCouponStatus,
   type PersonalCouponOrigin,
   type PersonalCouponStatus,
 } from "@/core/coupons/origin";
 import { formatMinute, formatWeekdays, WEEKDAY_LABELS } from "@/core/coupons/rules";
+import { unitWording } from "@/core/loyalty/voice";
+import { usePanelBrand } from "@/components/admin/panel-brand-context";
 import { cn, formatCents } from "@/lib/utils";
 
 import { FormField } from "./form-field";
@@ -340,6 +342,7 @@ const STATUS_STYLES: Record<PersonalCouponStatus, string> = {
 
 /** Cupom pessoal (gerado pelo sistema para um cliente): só consulta, pausa e limpeza; não se edita nem se divulga. */
 function PersonalCouponRow({ coupon }: { coupon: AdminCoupon }) {
+  const points = unitWording(usePanelBrand().loyalty?.unitLabel);
   const { run, isPending, error } = useRunAction();
   const status = personalCouponStatus(coupon);
   const origin = personalCouponOrigin(coupon.code);
@@ -354,7 +357,7 @@ function PersonalCouponRow({ coupon }: { coupon: AdminCoupon }) {
               {coupon.code}
             </span>
             <span className="font-semibold text-emerald-700">{discountLabel(coupon)}</span>
-            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{ORIGIN_LABELS[origin]}</span>
+            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">{originLabel(origin, points.Unit)}</span>
           </p>
           <p className="mt-1 text-xs text-muted">
             {coupon.customerName ?? "Cliente"}
@@ -399,6 +402,7 @@ function PersonalCouponRow({ coupon }: { coupon: AdminCoupon }) {
 }
 
 function PersonalCoupons({ coupons }: { coupons: AdminCoupon[] }) {
+  const points = unitWording(usePanelBrand().loyalty?.unitLabel);
   const [origin, setOrigin] = useState<PersonalCouponOrigin | "ALL">("ALL");
   const [onlyAvailable, setOnlyAvailable] = useState(true);
   const [query, setQuery] = useState("");
@@ -417,7 +421,7 @@ function PersonalCoupons({ coupons }: { coupons: AdminCoupon[] }) {
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted">
-        Cupons que o sistema gera para um cliente só (resgate, carrinho abandonado e milhas). Eles entram sozinhos no pedido do cliente e não servem para divulgar.
+        Cupons que o sistema gera para um cliente só (resgate, carrinho abandonado e {points.unit}). Eles entram sozinhos no pedido do cliente e não servem para divulgar.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {origins.map((o) => (
@@ -431,7 +435,7 @@ function PersonalCoupons({ coupons }: { coupons: AdminCoupon[] }) {
               origin === o ? "border-brand bg-brand text-brand-fg" : "border-slate-200 bg-white text-slate-600",
             )}
           >
-            {o === "ALL" ? "Todos" : ORIGIN_LABELS[o]}
+            {o === "ALL" ? "Todos" : originLabel(o, points.Unit)}
           </button>
         ))}
         <label className="ml-auto flex items-center gap-2 text-sm text-slate-700">

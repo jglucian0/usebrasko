@@ -53,6 +53,7 @@ import { cashbackDiscountCents } from "@/core/miles/ledger";
 import { getCachedDeliveryZones, getCachedMenu, getCachedStoreConfig, getModulesOrAll } from "@/lib/cache/store-cache";
 
 import { failure, fromZod, success, type ActionFailure, type ActionResult } from "./result";
+import { resolveBackgroundColor } from "@/lib/color-utils";
 import { isPickupOnly } from "@/infra/onboarding/status";
 import { isOnlinePaymentAvailable } from "@/infra/payments/tenant-account";
 
@@ -77,6 +78,8 @@ export type PublicTenant = {
   /** Endereço de exibição (modal "Ver info"). */
   address?: string | null;
   primaryColor: string;
+  /** Cor de fundo da vitrine cadastrada no /super-admin; clara = hero e cabeçalho claros. */
+  surfaceColor?: string | null;
   minOrderCents: number;
   openingHours: OpeningHours;
   estimatedDeliveryMinutes: number;
@@ -172,6 +175,7 @@ export async function getStorefrontData(): Promise<StorefrontData | null> {
     tenant: {
       ...config.tenant,
       moduleMarketing: modules.marketing,
+      surfaceColor: resolveBackgroundColor(config.tenant.theme),
       address: config.settings.address ?? null,
       brand: buildStoreBrand({
         name: config.tenant.name,

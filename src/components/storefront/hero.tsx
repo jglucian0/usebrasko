@@ -7,6 +7,8 @@ import {
   ShoppingBag,
 } from "lucide-react";
 
+import type { CSSProperties } from "react";
+
 import type { PublicTenant } from "@/actions/storefront";
 import type {
   CatalogProduct,
@@ -16,7 +18,8 @@ import type {
 import type { StoreStatus } from "@/core/store/opening-hours";
 
 import { parseHeadline } from "@/core/storefront/headline";
-import { normalizeSearch } from "@/lib/utils";
+import { lightSurface } from "@/lib/color-utils";
+import { cn, normalizeSearch } from "@/lib/utils";
 
 import { PlaneTrail } from "./brand-marks";
 import { DESTINATIONS, matchDestination } from "./destinations";
@@ -130,13 +133,23 @@ export function Hero({
     ? buildCustomCards(content, categories)
     : buildCards(categories);
   const headline = parseHeadline(content.headline);
+  /* Fundo claro cadastrado pela loja: textos escuros e cartões claros. A loja de marca própria nunca muda. */
+  const surface = tenant.brand?.flagship ? null : lightSurface(tenant.surfaceColor, tenant.primaryColor);
+  const light = surface !== null;
   const features = content.features.map((feature, i) => ({
     ...feature,
     icon: feature.icon ? FEATURE_ICON_BY_NAME[feature.icon] : FEATURE_ICONS[i],
   }));
 
   return (
-    <section className="relative isolate flex min-h-[calc(100svh-5rem)] flex-col max-md:min-h-0 overflow-hidden bg-[#071329]">
+    <section
+      data-surface={light ? "light" : undefined}
+      style={surface?.vars as CSSProperties | undefined}
+      className={cn(
+        "relative isolate flex min-h-[calc(100svh-5rem)] flex-col max-md:min-h-0 overflow-hidden",
+        light ? "bg-[color:var(--surface-bg)]" : "bg-[#071329]",
+      )}
+    >
       {/* ----------------------------- Fundo ----------------------------- */}
       {/* <img> com srcset (e não CSS background): o preload scanner já descobre no HTML e o celular baixa ~18 KB em vez de 174 KB. */}
       {content.background ? (
@@ -154,23 +167,32 @@ export function Hero({
           draggable={false}
           className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover object-center"
         />
-      ) : (
+      ) : light ? null : (
         /* Sem foto (hero padrão de loja nova): brilho suave do destaque da loja sobre o fundo escuro do tema. */
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_70%_35%,rgba(var(--brand-rgb),0.22),transparent_60%)]"
         />
       )}
-      {/* Escurece levemente e suaviza as bordas para manter o texto legível */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_45%,rgba(1,10,40,0.15)_30%,rgba(1,10,40,0.6)_100%)]"
-      />
-      {/* Desktop: gradiente direcional sutil só atrás da coluna de texto (mapa intacto no resto) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 left-0 -z-10 hidden w-1/2 bg-gradient-to-r from-[#071329]/75 via-[#071329]/25 to-transparent md:block"
-      />
+      {surface ? (
+        /* Fundo claro: véu translúcido (a foto aparece de leve, sem escurecer a tela). */
+        content.background ? (
+          <div aria-hidden="true" data-testid="hero-veil" className="pointer-events-none absolute inset-0 -z-10 backdrop-blur-[2px]" style={{ backgroundColor: surface.veil }} />
+        ) : null
+      ) : (
+        <>
+          {/* Escurece levemente e suaviza as bordas para manter o texto legível */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_45%,rgba(1,10,40,0.15)_30%,rgba(1,10,40,0.6)_100%)]"
+          />
+          {/* Desktop: gradiente direcional sutil só atrás da coluna de texto (mapa intacto no resto) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 -z-10 hidden w-1/2 bg-gradient-to-r from-[#071329]/75 via-[#071329]/25 to-transparent md:block"
+          />
+        </>
+      )}
 
       {/* --------------------------- Conteúdo --------------------------- */}
       <HeroSyncProvider>
@@ -178,17 +200,24 @@ export function Hero({
           {/* Copy + cartão de embarque (no mobile os filhos são reordenados) */}
           <div className="max-md:contents md:portrait:contents lg:col-span-6">
             <div className="relative min-w-0 max-md:order-1 max-md:pt-5 md:portrait:order-1">
-              {/* Mobile: gradiente radial suave só atrás do bloco de texto */}
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute -inset-x-6 -inset-y-4 -z-10 bg-[radial-gradient(ellipse_at_center,rgba(7,19,41,0.7)_0%,rgba(7,19,41,0.35)_45%,transparent_75%)] md:hidden"
-              />
-              <h1 className="font-poppins text-5xl font-extrabold uppercase leading-[1.08] tracking-tight text-white max-md:text-center max-md:text-2xl max-md:leading-[1.1] sm:text-6xl max-md:sm:text-[28px] md:portrait:text-center lg:landscape:text-[44px] xl:landscape:text-6xl">
+              {/* Mobile: gradiente radial suave só atrás do bloco de texto (fundo escuro) */}
+              {light ? null : (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-x-6 -inset-y-4 -z-10 bg-[radial-gradient(ellipse_at_center,rgba(7,19,41,0.7)_0%,rgba(7,19,41,0.35)_45%,transparent_75%)] md:hidden"
+                />
+              )}
+              <h1
+                className={cn(
+                  "font-poppins text-5xl font-extrabold uppercase leading-[1.08] tracking-tight max-md:text-center max-md:text-2xl max-md:leading-[1.1] sm:text-6xl max-md:sm:text-[28px] md:portrait:text-center lg:landscape:text-[44px] xl:landscape:text-6xl",
+                  light ? "text-[color:var(--surface-ink)]" : "text-white",
+                )}
+              >
                 {headline.map((line, i) => (
                   <span key={i} className="block">
                     {line.map((segment, j) =>
                       segment.highlight ? (
-                        <span key={j} className="text-[#F59E0B]">
+                        <span key={j} className={light ? "text-[color:var(--surface-accent)]" : "text-[#F59E0B]"}>
                           {segment.text}
                         </span>
                       ) : (
@@ -199,7 +228,12 @@ export function Hero({
                 ))}
               </h1>
 
-              <p className="mt-5 max-w-lg text-base leading-relaxed text-[#CBD5E1] md:portrait:mx-auto md:portrait:text-center max-md:mx-auto max-md:mt-1.5 max-md:max-w-xs max-md:text-center max-md:text-xs max-md:leading-snug max-md:text-slate-300">
+              <p
+                className={cn(
+                  "mt-5 max-w-lg text-base leading-relaxed md:portrait:mx-auto md:portrait:text-center max-md:mx-auto max-md:mt-1.5 max-md:max-w-xs max-md:text-center max-md:text-xs max-md:leading-snug",
+                  light ? "text-[color:var(--surface-muted)]" : "text-[#CBD5E1] max-md:text-slate-300",
+                )}
+              >
                 <span className="md:hidden">{content.subtitle.short}</span>
                 <span className="hidden md:inline">
                   {content.subtitle.long}
@@ -220,6 +254,7 @@ export function Hero({
                 cards={cards}
                 storeOpen={store.isOpen}
                 route={content.route}
+                light={light}
               />
             </div>
           </div>
@@ -248,6 +283,7 @@ export function Hero({
               title={content.carouselTitle}
               subtitle={content.carouselSubtitle}
               compact={Boolean(content.quickOrder)}
+              light={light}
             />
           </div>
         </div>
@@ -256,24 +292,29 @@ export function Hero({
       {/* ------------------------- Diferenciais ------------------------- */}
       <div className="mx-auto w-full max-w-7xl px-4 pb-8 max-md:pb-3 md:px-8 lg:px-10 xl:px-8">
         {/* Mobile: faixa horizontal compacta */}
-        <ul className="grid grid-cols-3 gap-2 border-t border-white/10 pt-3 text-center md:hidden">
+        <ul className={cn("grid grid-cols-3 gap-2 border-t pt-3 text-center md:hidden", light ? "border-stone-200/70" : "border-white/10")}>
           {features.map(({ icon: Icon, title }) => (
             <li key={title} className="flex flex-col items-center gap-1">
-              <Icon className="h-4 w-4 text-[#F59E0B]" strokeWidth={1.75} />
-              <p className="text-[11px] font-medium text-slate-300">{title}</p>
+              <Icon className={cn("h-4 w-4", light ? "text-[color:var(--surface-ink)]" : "text-[#F59E0B]")} strokeWidth={1.75} />
+              <p className={cn("text-[11px] font-medium", light ? "text-[color:var(--surface-ink)]" : "text-slate-300")}>{title}</p>
             </li>
           ))}
         </ul>
-        <ul className="mx-auto hidden w-auto flex-wrap items-center justify-center gap-5 gap-x-12 text-white md:flex">
+        <ul
+          className={cn(
+            "mx-auto hidden w-auto flex-wrap items-center justify-center gap-5 gap-x-12 md:flex",
+            light ? "w-full border-t border-stone-200/70 pt-5 text-[color:var(--surface-ink)]" : "text-white",
+          )}
+        >
           {features.map(({ icon: Icon, title, subtitle }) => (
             <li key={title} className="flex items-center gap-3">
               <Icon
-                className="h-9 w-9 shrink-0 text-[#F59E0B]"
+                className={cn("h-9 w-9 shrink-0", light ? "text-[color:var(--surface-ink)]" : "text-[#F59E0B]")}
                 strokeWidth={1.5}
               />
               <div className="leading-tight">
                 <p className="text-sm font-semibold">{title}</p>
-                <p className="text-xs text-slate-400">{subtitle}</p>
+                <p className={cn("text-xs", light ? "text-stone-600" : "text-slate-400")}>{subtitle}</p>
               </div>
             </li>
           ))}

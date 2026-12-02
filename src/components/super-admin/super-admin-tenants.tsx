@@ -24,6 +24,7 @@ type Draft = {
   slug: string;
   host: string;
   primaryColor: string;
+  backgroundColor: string;
   niche: Niche;
   assistantName: string;
   loyaltyProgramName: string;
@@ -45,6 +46,7 @@ const NEW_DRAFT: Draft = {
   slug: "",
   host: "",
   primaryColor: "#FF5A1F",
+  backgroundColor: "",
   niche: "HAMBURGUERIA",
   assistantName: "Malu",
   loyaltyProgramName: "Pontos",
@@ -68,6 +70,7 @@ function draftFrom(t: TenantOverview): Draft {
     slug: t.slug,
     host: t.host ?? "",
     primaryColor: t.primaryColor,
+    backgroundColor: t.backgroundColor ?? "",
     niche: t.niche,
     loyaltyProgramName: t.loyalty.name,
     loyaltyUnitLabel: t.loyalty.unitLabel,
@@ -223,6 +226,7 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
             name: draft.name,
             host: draft.host,
             primaryColor: draft.primaryColor,
+            backgroundColor: draft.backgroundColor,
             niche: draft.niche,
             newOwnerPassword: draft.ownerPassword,
             ...loyalty,
@@ -232,6 +236,7 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
             slug: draft.slug,
             host: draft.host,
             primaryColor: draft.primaryColor,
+            backgroundColor: draft.backgroundColor,
             niche: draft.niche,
             assistantName: draft.assistantName,
             ownerName: draft.ownerName,
@@ -291,6 +296,22 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
                 </div>
               </Field>
             </div>
+            <Field
+              label="Cor de fundo da vitrine"
+              error={err("backgroundColor")}
+              hint="Opcional. Cor clara (creme, off-white) deixa o topo do cardápio claro, com textos escuros. Vazio = fundo escuro."
+            >
+              <div className="flex gap-2">
+                <input
+                  type="color"
+                  aria-label="Escolher cor de fundo"
+                  value={/^#[0-9a-fA-F]{6}$/.test(draft.backgroundColor) ? draft.backgroundColor : "#FAF6F0"}
+                  onChange={(e) => set("backgroundColor", e.target.value)}
+                  className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-white/10 bg-transparent"
+                />
+                <input className={field} value={draft.backgroundColor} placeholder="Ex.: #FAF6F0" onChange={(e) => set("backgroundColor", e.target.value)} />
+              </div>
+            </Field>
             <Field label="Tipo de negócio" error={err("niche")} hint="Ajusta o vocabulário dos textos padrão do bot (ex.: chapa quente x forno aceso).">
               <select className={field} value={draft.niche} onChange={(e) => set("niche", e.target.value as Niche)}>
                 {NICHES.map((n) => (

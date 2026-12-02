@@ -1,22 +1,19 @@
 /**
  * Compra pelo WhatsApp: a FOTO da notinha ou o TEXTO ("queijo 2kg R$ 40, agua 1,40 10un") enviados pelo telefone do
- * dono viram rascunho para conferência. A Malu NUNCA responde o número do dono (áudio, figurinha e botão são ignorados);
- * qualquer outro número segue no atendimento normal.
+ * dono ao número da PLATAFORMA viram rascunho para conferência (quem escolhe a loja é `platform-intake.ts`).
+ * O número de cada loja não tem esse fluxo: lá o dono é atendido como qualquer cliente.
  */
 import { eq } from "drizzle-orm";
 
-import { isOwnerPhone } from "@/core/fiscal/receipt-approval";
 import { db } from "@/infra/db";
 import { storeSettings } from "@/infra/db/schema";
 import { downloadMedia, sendCtaUrlButton, sendTextMessage } from "@/infra/whatsapp/client";
 import { appUrl } from "@/infra/whatsapp/shared";
-import type { InboundMessage } from "@/infra/whatsapp/webhook";
 import { extractReceipt, extractReceiptFromText, type ExtractedReceipt, type ExtractResult, type ReceiptImage } from "@/services/fiscal/receipt-ocr";
 
 import { createReceiptDraft, draftExistsForMessage } from "./drafts";
 
 export type IntakeDeps = {
-  loadOwnerPhone: (tenantId: string) => Promise<string | null>;
   download: (mediaId: string) => Promise<ReceiptImage>;
   extract: (image: ReceiptImage) => Promise<ExtractResult>;
   extractText: (text: string) => Promise<ExtractResult>;
@@ -26,10 +23,10 @@ export type IntakeDeps = {
   adminBaseUrl: string;
 };
 
-/** Telefone do dono: cadastrado no tenant; `OWNER_WHATSAPP_PHONE` serve de reserva. */
+/** Telefone do dono cadastrado na loja. */
 export async function loadOwnerPhone(tenantId: string): Promise<string | null> {
   const [row] = await db.select({ phone: storeSettings.ownerPhone }).from(storeSettings).where(eq(storeSettings.tenantId, tenantId)).limit(1);
-  return row?.phone?.trim() || process.env.OWNER_WHATSAPP_PHONE?.trim() || null;
+  return row?.phone?.trim() || null;
 }
 
 export async function saveOwnerPhone(tenantId: string, phone: string | null): Promise<void> {
@@ -42,7 +39,6 @@ export function secureBaseUrl(url: string): string {
 }
 
 export const defaultIntakeDeps = (): IntakeDeps => ({
-  loadOwnerPhone,
   download: downloadMedia,
   extract: (image) => extractReceipt(image),
   extractText: (text) => extractReceiptFromText(text),
@@ -54,36 +50,6 @@ export const defaultIntakeDeps = (): IntakeDeps => ({
   },
   adminBaseUrl: secureBaseUrl(appUrl()),
 });
-
-/**
- * Separa o que é do dono (foto -> notinha, texto -> compra por texto; o resto dele é descartado, a Malu não responde)
- * do que segue para o bot. Erro ao consultar o dono nunca desvia nem descarta mensagem: tudo fica com o bot.
- */
-export async function partitionOwnerMessages(
-  messages: InboundMessage[],
-  tenantId: string,
-  deps: Pick<IntakeDeps, "loadOwnerPhone">,
-): Promise<{ photos: InboundMessage[]; texts: InboundMessage[]; rest: InboundMessage[] }> {
-  const untouched = { photos: [], texts: [], rest: messages };
-  if (messages.length === 0) return untouched;
-  let ownerPhone: string | null;
-  try {
-    ownerPhone = await deps.loadOwnerPhone(tenantId);
-  } catch {
-    return untouched;
-  }
-  if (!ownerPhone) return untouched;
-  const photos: InboundMessage[] = [];
-  const texts: InboundMessage[] = [];
-  const rest: InboundMessage[] = [];
-  for (const m of messages) {
-    if (!isOwnerPhone(m.phone, ownerPhone)) rest.push(m);
-    else if (m.mediaType === "image" && m.mediaId) photos.push(m);
-    else if (m.mediaType === "text") texts.push(m);
-    // áudio, figurinha, botão, foto sem mídia: do dono, mas não é compra; a Malu não responde.
-  }
-  return { photos, texts, rest };
-}
 
 const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const MAX_LISTED = 8;
@@ -149,25 +115,6 @@ export async function processOwnerReceipt(
     console.error("[receipt-intake] falha:", error instanceof Error ? error.name : "erro");
     await safeReply(UNREADABLE_TEXT);
     return { status: "UNREADABLE" };
-  }
-}
-
-/**
- * Ponto de entrada do webhook: devolve o que segue para o bot, as fotos e os textos do dono (com o tenant).
- * Qualquer erro deixa tudo com o bot.
- */
-export async function splitOwnerReceipts(
-  messages: InboundMessage[],
-  deps: Pick<IntakeDeps, "loadOwnerPhone"> & { getTenantId?: () => Promise<string | null> } = { loadOwnerPhone },
-): Promise<{ rest: InboundMessage[]; photos: InboundMessage[]; texts: InboundMessage[]; tenantId: string | null }> {
-  const untouched = { rest: messages, photos: [], texts: [], tenantId: null };
-  if (messages.length === 0) return untouched;
-  try {
-    const tenantId = await (deps.getTenantId ?? (await import("@/infra/whatsapp/shared")).getTenantId)();
-    if (!tenantId) return untouched;
-    return { ...(await partitionOwnerMessages(messages, tenantId, deps)), tenantId };
-  } catch {
-    return untouched;
   }
 }
 

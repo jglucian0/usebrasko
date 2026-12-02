@@ -8,11 +8,16 @@ export const ORIGIN_LABELS: Record<PersonalCouponOrigin, string> = {
   OTHER: "Outro",
 };
 
+/** Nome da origem na tela: a da fidelidade leva a unidade do programa da loja ("Milhas", "Pontos"). */
+export function originLabel(origin: PersonalCouponOrigin, loyaltyUnit: string): string {
+  return origin === "MILES" ? loyaltyUnit : ORIGIN_LABELS[origin];
+}
+
 export function personalCouponOrigin(code: string): PersonalCouponOrigin {
   const c = code.toUpperCase();
   if (/^(VOLTA|FAMILIA|SEGUNDO|BORA)-/.test(c)) return "CAMPAIGN";
   if (c.startsWith("CARRINHO-")) return "CART";
-  if (c.startsWith("MILHAS-") || c.startsWith("BENEF-")) return "MILES";
+  if (c.startsWith("MILHAS-") || c.startsWith("PREMIO-") || c.startsWith("BENEF-")) return "MILES";
   return "OTHER";
 }
 
