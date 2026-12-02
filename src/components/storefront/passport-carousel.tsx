@@ -90,7 +90,7 @@ const CARD_IMAGES: Record<string, string> = {
   gwangju: "/cards/gwangju-desktop-card.webp",
 };
 
-function PassportCard({ card, active, slot }: { card: CarouselCard; active: boolean; slot: Slot }) {
+function PassportCard({ card, active, slot, light = false }: { card: CarouselCard; active: boolean; slot: Slot; light?: boolean }) {
   const { destination } = card;
   const imageLoading = cardImageLoading(slot);
   const artwork = card.artworkUrl ?? CARD_IMAGES[destination.id];
@@ -120,7 +120,7 @@ function PassportCard({ card, active, slot }: { card: CarouselCard; active: bool
     <article
       className={cn(
         "paper-grain relative flex aspect-[2/3] flex-col max-md:aspect-auto max-md:h-full overflow-hidden rounded-2xl bg-paper transition-shadow",
-        active ? "shadow-2xl ring-1 ring-ink/10" : "shadow-xl",
+        light ? "border border-stone-200 shadow-md" : active ? "shadow-2xl ring-1 ring-ink/10" : "shadow-xl",
       )}
     >
       {/* Faixa superior: marca d'água + carimbos, na cor do destino */}
@@ -154,7 +154,13 @@ function PassportCard({ card, active, slot }: { card: CarouselCard; active: bool
         {card.imageUrl ? (
           <ImageFrame src={card.imageUrl} alt={card.dish} fill />
         ) : (
-          <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-xl bg-gradient-to-b from-[#13264D] to-[#0A162E]">
+          <div
+            data-testid="card-placeholder"
+            className={cn(
+              "relative flex h-full w-full items-center justify-center overflow-hidden rounded-xl",
+              light ? "bg-[color:var(--surface-accent)]" : "bg-gradient-to-b from-[#13264D] to-[#0A162E]",
+            )}
+          >
             <PassportStamp
               stamp={destination.stamp}
               destinationId={destination.id}
@@ -189,12 +195,15 @@ export function PassportCarousel({
   title = "Destinos",
   subtitle = "(Hambúrgueres)",
   compact = false,
+  light = false,
 }: {
   cards: CarouselCard[];
   title?: string;
   subtitle?: string;
   /** Celular: cartões um pouco mais baixos, para o cartão de pedido rápido caber na primeira dobra. Só muda abaixo de md. */
   compact?: boolean;
+  /** Fundo claro: título, setas e indicadores escuros e cartões com moldura (variáveis --surface-* do hero). */
+  light?: boolean;
 }) {
   const stageH = compact
     ? "max-md:h-[clamp(180px,26svh,235px)] max-md:w-[calc(clamp(180px,26svh,235px)*0.635)] max-md:sm:w-[calc(clamp(180px,26svh,235px)*0.635)]"
@@ -267,20 +276,20 @@ export function PassportCarousel({
           onClick={() => go(-1)}
           disabled={count < 2}
           aria-label="Destino anterior"
-          className="flex h-10 w-10 items-center justify-center text-gold transition duration-200 hover:scale-110 hover:text-white active:scale-90 disabled:opacity-30"
+          className={cn("flex h-10 w-10 items-center justify-center transition duration-200 hover:scale-110 active:scale-90 disabled:opacity-30", light ? "text-[color:var(--surface-accent)]" : "text-gold hover:text-white")}
         >
           <ArrowLeft className="h-7 w-7" strokeWidth={2.5} />
         </button>
         <div className="text-center leading-tight">
-          <p className="font-display text-2xl font-semibold text-white">{title}</p>
-          <p className="text-sm text-slate-300">{subtitle}</p>
+          <p className={cn("font-display text-2xl font-semibold", light ? "text-[color:var(--surface-ink)]" : "text-white")}>{title}</p>
+          <p className={cn("text-sm", light ? "text-[color:var(--surface-muted)]" : "text-slate-300")}>{subtitle}</p>
         </div>
         <button
           type="button"
           onClick={() => go(1)}
           disabled={count < 2}
           aria-label="Próximo destino"
-          className="flex h-10 w-10 items-center justify-center text-gold transition hover:scale-110 hover:text-white disabled:opacity-30"
+          className={cn("flex h-10 w-10 items-center justify-center transition hover:scale-110 disabled:opacity-30", light ? "text-[color:var(--surface-accent)]" : "text-gold hover:text-white")}
         >
           <ArrowRight className="h-7 w-7" strokeWidth={2.5} />
         </button>
@@ -305,7 +314,7 @@ export function PassportCarousel({
       >
         {/* Espaçador invisível: dá altura natural ao palco */}
         <div aria-hidden="true" className={cn("invisible mx-auto w-[220px] sm:w-[235px]", stageH)}>
-          <PassportCard card={cards[index]} active={false} slot={0} />
+          <PassportCard card={cards[index]} active={false} slot={0} light={light} />
         </div>
 
         <div className="absolute inset-0 flex items-center justify-center">
@@ -346,7 +355,7 @@ export function PassportCarousel({
                   slot === 2 && "pointer-events-none",
                 )}
               >
-                <PassportCard card={card} active={isCenter} slot={slot} />
+                <PassportCard card={card} active={isCenter} slot={slot} light={light} />
               </div>
             );
           })}
@@ -361,7 +370,8 @@ export function PassportCarousel({
               key={card.destination.id}
               className={cn(
                 "h-1.5 rounded-full transition-all duration-500 ease-out",
-                i === index ? "w-6 bg-gold" : "w-1.5 bg-gold/30",
+                i === index ? "w-6" : "w-1.5",
+                light ? (i === index ? "bg-[color:var(--surface-accent)]" : "bg-stone-300") : i === index ? "bg-gold" : "bg-gold/30",
               )}
             />
           ))}

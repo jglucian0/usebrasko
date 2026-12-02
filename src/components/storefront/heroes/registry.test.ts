@@ -49,12 +49,13 @@ describe("heroContentFor", () => {
   });
 });
 
-function renderHero(slug: string) {
+function renderHero(slug: string, over: Record<string, unknown> = {}) {
   const tenant = {
     slug,
     name: "Loja",
     brand: { flagship: false },
     openingHours: {},
+    ...over,
   } as unknown as PublicTenant;
   const categories = [
     {
@@ -72,6 +73,53 @@ function renderHero(slug: string) {
     }),
   );
 }
+
+describe("Hero em fundo claro (cor de fundo cadastrada pela loja)", () => {
+  const light = { surfaceColor: "#FAF6F0", primaryColor: "#3B1F14" };
+
+  it("aplica o contraste escuro no título, no cartão de pedido rápido, no carrossel e nos diferenciais", () => {
+    const { container } = renderHero("divinoburguer", light);
+    const section = container.querySelector("section")!;
+    expect(section.getAttribute("data-surface")).toBe("light");
+    expect(section.getAttribute("style")).toContain("--surface-ink: #1F1612");
+    expect(section.getAttribute("style")).toContain("--surface-accent: #3B1F14");
+    expect(section.className).toContain("bg-[color:var(--surface-bg)]");
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1.className).toContain("text-[color:var(--surface-ink)]");
+    expect(h1.className).not.toContain("text-white");
+    const card = screen.getByTestId("quick-order");
+    expect(card.className).toContain("bg-white/95");
+    expect(card.className).not.toContain("bg-[#0A162B]");
+    expect(screen.getByRole("button", { name: /Adicionar • / }).className).toContain("bg-[color:var(--surface-accent)]");
+    expect(screen.getByText("Destaques da Casa").className).toContain("text-[color:var(--surface-ink)]");
+    expect(container.innerHTML).toContain("border-stone-200/70");
+    expect(screen.queryByTestId("hero-veil")).toBeNull(); // hero padrão não tem foto
+  });
+
+  it("com foto de fundo (Armazém com cor clara): véu claro translúcido no lugar do gradiente escuro", () => {
+    const { container } = renderHero("armazemdonaluiza", light);
+    expect(screen.getByTestId("hero-veil").getAttribute("style")).toContain("rgba(250, 246, 240, 0.88)");
+    expect(container.innerHTML).not.toContain("rgba(1,10,40,0.6)");
+  });
+
+  it.each([
+    ["sem cor de fundo", {}],
+    ["fundo escuro", { surfaceColor: "#1E120C", primaryColor: "#3B1F14" }],
+  ])("%s: o desenho escuro de sempre", (_label, over) => {
+    const { container } = renderHero("armazemdonaluiza", over);
+    expect(container.querySelector("section")!.getAttribute("data-surface")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).className).toContain("text-white");
+    expect(screen.getByTestId("quick-order").className).toContain("bg-[#0A162B]");
+    expect(container.innerHTML).toContain("rgba(1,10,40,0.6)");
+  });
+
+  it("a Passaporte (marca própria) nunca fica clara, mesmo com cor de fundo salva", () => {
+    const { container } = renderHero("passaporteburguer", { ...light, brand: { flagship: true } });
+    expect(container.querySelector("section")!.getAttribute("data-surface")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1 }).className).toContain("text-white");
+    expect(screen.getByText("MGA")).toBeTruthy();
+  });
+});
 
 describe("Hero lendo o conteúdo da loja", () => {
   it("Passaporte: textos e bilhete originais", () => {
