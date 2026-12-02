@@ -125,7 +125,7 @@ export function Hero({
   zones: CatalogDeliveryZone[];
   categories: CatalogCategory[];
 }) {
-  const content = heroContentFor(tenant.slug);
+  const content = heroContentFor(tenant.slug, { name: tenant.name, niche: tenant.niche, categories, flagship: tenant.brand?.flagship });
   const cards = content.cards
     ? buildCustomCards(content, categories)
     : buildCards(categories);
@@ -139,20 +139,28 @@ export function Hero({
     <section className="relative isolate flex min-h-[calc(100svh-5rem)] flex-col max-md:min-h-0 overflow-hidden bg-[#071329]">
       {/* ----------------------------- Fundo ----------------------------- */}
       {/* <img> com srcset (e não CSS background): o preload scanner já descobre no HTML e o celular baixa ~18 KB em vez de 174 KB. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        aria-hidden="true"
-        alt=""
-        src={content.background.src}
-        srcSet={content.background.srcSet}
-        sizes="100vw"
-        width={content.background.width}
-        height={content.background.height}
-        fetchPriority="high"
-        decoding="async"
-        draggable={false}
-        className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover object-center"
-      />
+      {content.background ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          aria-hidden="true"
+          alt=""
+          src={content.background.src}
+          srcSet={content.background.srcSet}
+          sizes="100vw"
+          width={content.background.width}
+          height={content.background.height}
+          fetchPriority="high"
+          decoding="async"
+          draggable={false}
+          className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover object-center"
+        />
+      ) : (
+        /* Sem foto (hero padrão de loja nova): brilho suave do destaque da loja sobre o fundo escuro do tema. */
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_70%_35%,rgba(var(--brand-rgb),0.22),transparent_60%)]"
+        />
+      )}
       {/* Escurece levemente e suaviza as bordas para manter o texto legível */}
       <div
         aria-hidden="true"
