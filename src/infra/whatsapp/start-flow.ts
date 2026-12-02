@@ -30,6 +30,15 @@ export const MENU_REMINDER_REPLIES: readonly string[] = [
   "Aqui no chat eu não anoto pedido, mas é rapidinho: abre o link do cardápio que te mandei, monta a sacola e finaliza. Qualquer dúvida é só falar 😊",
 ];
 
+/**
+ * Quantos lembretes o bot dá antes de chamar uma atendente. Com 1: o cliente pede pelo chat, recebe o lembrete do link;
+ * se INSISTIR de novo (2ª tentativa), o bot para por 30 min e avisa que uma atendente vai ajudar.
+ */
+export const MENU_REMINDERS_BEFORE_HANDOFF = 1;
+
+/** Aviso ao cliente quando o bot passa o atendimento para uma pessoa por causa da insistência em pedir pelo chat. */
+export const INSIST_HANDOFF_REPLY = "Entendi! Vou chamar uma atendente para te ajudar com o pedido por aqui. Já já ela fala com você 😊";
+
 /** Escolhe um lembrete que não tenha saído nas últimas mensagens do bot. */
 export function pickMenuReminder(sentRecently: string[]): string {
   const fresh = MENU_REMINDER_REPLIES.filter((r) => !sentRecently.includes(r));

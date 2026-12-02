@@ -93,7 +93,7 @@ import type { GeminiContent, GeminiRequest } from "./gemini";
 import type { ToolContext } from "./shared";
 import { executeTool, getAvailableMenu, getCustomerContext, resetMenuCache, TOOL_DECLARATIONS } from "./tools";
 import { checkoutUrl } from "./shared";
-import { MENU_BUTTON_BODY } from "./start-flow";
+import { INSIST_HANDOFF_REPLY, MENU_BUTTON_BODY, MENU_REMINDER_REPLIES } from "./start-flow";
 import type { InboundMessage } from "./webhook";
 
 const PHONE = "5543999999999";
@@ -594,6 +594,35 @@ describe("runBotTurn (Gemini mockado)", () => {
     expect(await runBotTurn(PHONE, [msg({ content: "aaa" })], d)).toBe(true);
     expect(sent).toEqual([]);
     expect(h.writes.some((w) => w.table === whatsappMessages && String((w.values as { content?: string }).content).startsWith("HANDOFF"))).toBe(true);
+  });
+
+  describe("insistência em pedir pelo chat com o link já enviado", () => {
+    const button = { role: "assistant", content: MENU_BUTTON_BODY, createdAt: minutesAgo(6), wamid: null, phone: PHONE };
+    const reminder = { role: "assistant", content: MENU_REMINDER_REPLIES[0], createdAt: minutesAgo(3), wamid: null, phone: PHONE };
+    const insistir = () => [modelCall("sendQuickMenu", { messageText: "Abre o cardápio 👇" })];
+
+    it("1ª insistência: só lembra do link em texto, sem pausar o bot", async () => {
+      h.rows.set(whatsappMessages, [button]);
+      const { d, sent, ctas } = deps(insistir());
+      expect(await runBotTurn(PHONE, [msg({ content: "quero pedir aqui mesmo" })], d)).toBe(true);
+      expect(ctas).toEqual([]);
+      expect(sent).toHaveLength(1);
+      expect(MENU_REMINDER_REPLIES).toContain(sent[0]);
+      expect(h.writes.some((w) => w.table === whatsappSessions && (w.values as { botPausedUntil?: Date }).botPausedUntil)).toBe(false);
+    });
+
+    it("2ª insistência: avisa que uma atendente vai ajudar, pausa por 30 min e deixa o HANDOFF para o painel", async () => {
+      h.rows.set(whatsappMessages, [button, reminder]);
+      const { d, sent, ctas } = deps(insistir());
+      expect(await runBotTurn(PHONE, [msg({ content: "não, quero pedir por aqui" })], d)).toBe(true);
+      expect(ctas).toEqual([]);
+      expect(sent).toEqual([INSIST_HANDOFF_REPLY]);
+      const pause = h.writes.find((w) => w.table === whatsappSessions && (w.values as { botPausedUntil?: Date }).botPausedUntil);
+      const minutes = ((pause?.values as { botPausedUntil: Date }).botPausedUntil.getTime() - Date.now()) / 60_000;
+      expect(minutes).toBeGreaterThan(29);
+      expect(minutes).toBeLessThanOrEqual(30);
+      expect(h.writes.some((w) => w.table === whatsappMessages && String((w.values as { content?: string }).content).startsWith("HANDOFF"))).toBe(true);
+    });
   });
 
   it("Cliente Novo: contexto vem no systemInstruction (sem round-trip de tool) e a resposta é enviada", async () => {

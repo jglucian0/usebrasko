@@ -5,7 +5,7 @@ import { db } from "@/infra/db";
 import { whatsappInboxBuffer, whatsappMessages, whatsappSessions, type PaymentMethod } from "@/infra/db/schema";
 
 import { downloadMedia, sendCtaUrlButton, sendInteractiveButtons, sendTextMessage } from "./client";
-import { escalateForToday, requestHumanHandoff } from "./handoff";
+import { escalateForToday, HANDOFF_MINUTES, requestHumanHandoff } from "./handoff";
 import { ORDER_CHANGE_HANDOFF_MINUTES, orderChangeFor, orderChangeReply } from "./order-change";
 import { repeatLastOrder } from "./repeat-order";
 import {
@@ -13,6 +13,8 @@ import {
   MENU_BUTTON_BODY,
   MENU_BUTTON_FRESH_MS,
   MENU_REMINDER_REPLIES,
+  MENU_REMINDERS_BEFORE_HANDOFF,
+  INSIST_HANDOFF_REPLY,
   REPEAT_BUTTON_ID,
   REPEAT_BUTTON_TITLE,
   buildStartFlow,
@@ -686,8 +688,11 @@ export async function runBotTurn(
       const lastButton = [...sentAll].reverse().find((r) => MENU_BUTTON_BODIES.some((b) => r.content.includes(b)));
       if (lastButton && Date.now() - new Date(lastButton.createdAt).getTime() < MENU_BUTTON_FRESH_MS) {
         const reminders = sentAll.filter((r) => MENU_REMINDER_REPLIES.includes(r.content)).length;
-        if (reminders >= 3) {
-          await escalateForToday(phone, "Cliente insiste em pedir pelo chat mesmo com o link do cardápio enviado");
+        if (reminders >= MENU_REMINDERS_BEFORE_HANDOFF) {
+          // 2ª insistência: avisa o cliente, pausa o bot por 30 min e deixa o HANDOFF para o painel de atendimentos.
+          await deps.sendText(phone, INSIST_HANDOFF_REPLY);
+          await recordAssistant(phone, INSIST_HANDOFF_REPLY);
+          await requestHumanHandoff(phone, "Cliente insiste em pedir pelo chat mesmo com o link do cardápio enviado", HANDOFF_MINUTES);
           await cancelFollowups(phone, "CUSTOMER_ACTIVE").catch(() => undefined);
           return true;
         }
