@@ -190,7 +190,7 @@ export type LockedModule = { id: "team" | "marketing" | "dineIn" | "erpFinance";
 /** Recursos que serão liberados depois da ativação (mostrados com cadeado, só para educar o dono). */
 export const LOCKED_MODULES: readonly LockedModule[] = [
   { id: "team", title: "Equipe & Motoboys", description: "Contas da cozinha, garçons e entregadores." },
-  { id: "marketing", title: "Marketing & Milhas", description: "Cupons, links com QR Code e programa de fidelidade." },
+  { id: "marketing", title: "Marketing & Fidelidade", description: "Cupons, links com QR Code e programa de fidelidade." },
   { id: "dineIn", title: "Salão & Mesas", description: "Mesas com QR Code, conta por mesa e garçons." },
   { id: "erpFinance", title: "Estoque & DRE", description: "Fichas técnicas, custo médio e DRE gerencial." },
 ];

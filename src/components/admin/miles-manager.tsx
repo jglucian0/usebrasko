@@ -544,7 +544,7 @@ export function MilesManager({ data, unit = "milhas", icon = "plane" }: { data: 
               </Field>
               <Field label="Item grátis (opcional)">
                 <select
-                  className={`${inputCls} w-full rounded-md border px-3`}
+                  className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900"
                   value={draft.freeProductId}
                   onChange={(e) => setDraft({ ...draft, freeProductId: e.target.value })}
                 >
@@ -575,12 +575,12 @@ export function MilesManager({ data, unit = "milhas", icon = "plane" }: { data: 
                 />
               </Field>
             </div>
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <Switch aria-label="Recompensa ativa" checked={draft.isActive} onCheckedChange={(v) => setDraft({ ...draft, isActive: v })} />
                 Ativa (aparece para o cliente)
               </label>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-[auto_1fr] gap-2 sm:flex">
                 <Button variant="outline" className="border-slate-300 text-slate-700" onClick={() => setDraft(null)}>
                   Cancelar
                 </Button>
@@ -698,12 +698,12 @@ export function MilesManager({ data, unit = "milhas", icon = "plane" }: { data: 
                 <Input className={inputCls} value={mission.minOrder} onChange={(e) => setMission({ ...mission, minOrder: e.target.value })} inputMode="decimal" />
               </Field>
             </div>
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <label className="flex items-center gap-2 text-sm text-slate-700">
                 <Switch aria-label="Missão ativa" checked={mission.isActive} onCheckedChange={(v) => setMission({ ...mission, isActive: v })} />
                 Ativa (aparece para o cliente)
               </label>
-              <div className="flex gap-2">
+              <div className="grid grid-cols-[auto_1fr] gap-2 sm:flex">
                 <Button variant="outline" className="border-slate-300 text-slate-700" onClick={() => setMission(null)}>
                   Cancelar
                 </Button>

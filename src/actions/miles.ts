@@ -34,7 +34,7 @@ export async function redeemMilesCashback(
 ): Promise<ActionResult<{ couponCode: string; discountCents: number }>> {
   const session = await getAuthSession();
   if (!session) return failure("Sessão expirada. Entre novamente.");
-  if (typeof miles !== "number" || !Number.isInteger(miles)) return failure("Quantidade de milhas inválida.");
+  if (typeof miles !== "number" || !Number.isInteger(miles)) return failure("Quantidade inválida.");
 
   const limit = await checkRateLimit({
     identifier: session.customerId,

@@ -1424,12 +1424,12 @@ export async function saveMarketingSettings(input: unknown): Promise<ActionResul
 
 const milesSettingsInputSchema = z.object({
   enabled: z.boolean(),
-  milesPerReal: z.number().int().min(1, "Milhas por R$ 1: de 1 a 100.").max(100),
+  milesPerReal: z.number().int().min(1, "Acúmulo por R$ 1: de 1 a 100.").max(100),
   validityMonths: z.number().int().min(0, "Validade: de 0 (sem validade) a 60 meses.").max(60),
   rewardCouponValidDays: z.number().int().min(1, "Validade do cupom: de 1 a 180 dias.").max(180),
   welcomeBonusMiles: z.number().int().min(0, "Bônus de boas-vindas: de 0 a 10.000.").max(10_000),
-  cashbackMilesPerReal: z.number().int().min(1, "Milhas por R$ 1 de desconto: de 1 a 10.000.").max(10_000),
-  cashbackMinMiles: z.number().int().min(100, "Mínimo do cashback: no mínimo 100 milhas.").max(1_000_000),
+  cashbackMilesPerReal: z.number().int().min(1, "Quanto vale R$ 1 de desconto: de 1 a 10.000.").max(10_000),
+  cashbackMinMiles: z.number().int().min(100, "Mínimo para trocar: pelo menos 100.").max(1_000_000),
   cashbackCapPercent: z.number().int().min(0, "Teto do cashback: de 0 (sem teto) a 100%.").max(100),
   redeemMinOrderCents: z.number().int().min(0).max(1_000_000),
   rollingValidityDays: z.number().int().min(0, "Validade renovável: de 0 (desligada) a 365 dias.").max(365),
@@ -1446,7 +1446,7 @@ const milesSettingsInputSchema = z.object({
 const milesRewardInputSchema = z.object({
   id: z.string().uuid().nullish(),
   name: z.string().trim().min(2, "Informe o nome da recompensa.").max(80),
-  milesCost: z.number().int().min(1, "Custo em milhas: no mínimo 1.").max(1_000_000),
+  milesCost: z.number().int().min(1, "Custo da recompensa: no mínimo 1.").max(1_000_000),
   discountCents: z.number().int().min(0).max(1_000_000),
   minOrderCents: z.number().int().min(0).max(1_000_000),
   /** Item grátis: 1 unidade deste produto (substitui o desconto em R$). */
@@ -1460,7 +1460,7 @@ const milesMissionInputSchema = z.object({
   period: z.enum(["WEEK", "MONTH"]),
   targetOrders: z.number().int().min(1, "Meta: de 1 a 31 pedidos.").max(31),
   minOrderCents: z.number().int().min(0).max(1_000_000),
-  bonusMiles: z.number().int().min(1, "Bônus: no mínimo 1 milha.").max(1_000_000),
+  bonusMiles: z.number().int().min(1, "Bônus da missão: no mínimo 1.").max(1_000_000),
   isActive: z.boolean(),
 });
 

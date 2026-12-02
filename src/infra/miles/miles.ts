@@ -13,9 +13,11 @@ import {
   type MilesBalance,
   type MilesConfig,
 } from "@/core/miles/ledger";
+import { earnedLine, rewardCouponPrefix } from "@/core/loyalty/voice";
 import { db } from "@/infra/db";
 import { loadMilesConfig } from "./config";
 import { evaluateMissions } from "./missions";
+import { loadProgramUnit } from "./unit";
 import { coupons, milesLedger, milesRewards, orders, products } from "@/infra/db/schema";
 
 export { loadMilesConfig };
@@ -176,7 +178,7 @@ export async function redeemReward(
   now: Date = new Date(),
 ): Promise<RedeemResult> {
   const config = await loadMilesConfig(tenantId);
-  if (!config.enabled) return { ok: false, error: "O programa de milhas não está ativo." };
+  if (!config.enabled) return { ok: false, error: `O programa de ${await loadProgramUnit(tenantId)} não está ativo.` };
 
   const [reward] = await db
     .select()
@@ -220,16 +222,17 @@ export async function redeemCashback(
   now: Date = new Date(),
 ): Promise<RedeemResult> {
   const config = await loadMilesConfig(tenantId);
-  if (!config.enabled) return { ok: false, error: "O programa de milhas não está ativo." };
-  if (!Number.isInteger(miles) || miles <= 0) return { ok: false, error: "Quantidade de milhas inválida." };
+  const unit = await loadProgramUnit(tenantId);
+  if (!config.enabled) return { ok: false, error: `O programa de ${unit} não está ativo.` };
+  if (!Number.isInteger(miles) || miles <= 0) return { ok: false, error: `Quantidade de ${unit} inválida.` };
   if (miles < config.cashbackMinMiles) {
-    return { ok: false, error: `O resgate em desconto começa em ${config.cashbackMinMiles} milhas.` };
+    return { ok: false, error: `O resgate em desconto começa em ${config.cashbackMinMiles} ${unit}.` };
   }
   if (miles % CASHBACK_STEP_MILES !== 0) {
-    return { ok: false, error: `Escolha um múltiplo de ${CASHBACK_STEP_MILES} milhas.` };
+    return { ok: false, error: `Escolha um múltiplo de ${CASHBACK_STEP_MILES} ${unit}.` };
   }
   const discountCents = cashbackDiscountCents(miles, config.cashbackMilesPerReal);
-  if (discountCents <= 0) return { ok: false, error: "Quantidade de milhas inválida." };
+  if (discountCents <= 0) return { ok: false, error: `Quantidade de ${unit} inválida.` };
 
   return issueMilesCoupon(tenantId, customerId, config, now, {
     milesCost: miles,
@@ -248,16 +251,16 @@ async function issueMilesCoupon(
   now: Date,
   spec: RedeemSpec,
 ): Promise<RedeemResult> {
-  const balance = await getMilesBalance(tenantId, customerId, now);
+  const [balance, unit] = await Promise.all([getMilesBalance(tenantId, customerId, now), loadProgramUnit(tenantId)]);
   if (balance.available < spec.milesCost) {
-    return { ok: false, error: `Você precisa de ${spec.milesCost} milhas (saldo: ${balance.available}).` };
+    return { ok: false, error: `Você precisa de ${spec.milesCost} ${unit} (saldo: ${balance.available}).` };
   }
 
   const validUntil = new Date(now.getTime() + config.rewardCouponValidDays * 24 * 60 * 60 * 1000);
   let couponId: string | null = null;
   let code = "";
   for (let attempt = 0; attempt < 5 && !couponId; attempt++) {
-    code = milesCouponCode();
+    code = milesCouponCode(Math.random, rewardCouponPrefix(unit));
     try {
       const [row] = await db
         .insert(coupons)
@@ -381,7 +384,7 @@ export async function getMilesAccount(tenantId: string, customerId: string, now:
           eq(coupons.tenantId, tenantId),
           eq(coupons.customerId, customerId),
           eq(coupons.isActive, true),
-          or(like(coupons.code, "MILHAS-%"), like(coupons.code, "BENEF-%")),
+          or(like(coupons.code, "MILHAS-%"), like(coupons.code, "PREMIO-%"), like(coupons.code, "BENEF-%")),
           or(isNull(coupons.expiresAt), gt(coupons.expiresAt, now)),
         ),
       ),
@@ -415,8 +418,8 @@ export async function milesEarnedLine(orderId: string): Promise<string> {
       .where(and(eq(milesLedger.orderId, orderId), eq(milesLedger.type, "EARN")))
       .limit(1);
     if (!earn) return "";
-    const balance = await getMilesBalance(earn.tenantId, earn.customerId);
-    return `\n\nVocê ganhou ${earn.miles.toLocaleString("pt-BR")} milhas ✈️ Seu saldo: ${balance.available.toLocaleString("pt-BR")} milhas.`;
+    const [balance, unit] = await Promise.all([getMilesBalance(earn.tenantId, earn.customerId), loadProgramUnit(earn.tenantId)]);
+    return earnedLine(unit, earn.miles, balance.available);
   } catch {
     return "";
   }

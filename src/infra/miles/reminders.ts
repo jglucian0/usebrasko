@@ -1,5 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 
+import { unitWording } from "@/core/loyalty/voice";
 import { computeBalance, MILES_REMINDER_LEAD_DAYS } from "@/core/miles/ledger";
 import { db } from "@/infra/db";
 import { customers, milesLedger, milesSettings, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
@@ -16,10 +17,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_MS = DAY_MS; // texto livre só até 24 h após a última mensagem do cliente
 const MAX_PER_RUN = 100;
 
-export function milesExpiryMessage(firstName: string | null, miles: number, lapsesAt: Date, storeName?: string | null): string {
+export function milesExpiryMessage(firstName: string | null, miles: number, lapsesAt: Date, storeName?: string | null, unitLabel = "milhas"): string {
+  const { unit, mine, travel } = unitWording(unitLabel);
+  const feminine = mine === "Minhas";
   const name = firstName ? ` ${firstName}` : "";
   const date = lapsesAt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
-  return `Oi${name}! Suas ${miles.toLocaleString("pt-BR")} milhas${storeName?.trim() ? ` da ${storeName.trim()}` : ""} vencem em ${date} ✈️ Faça um pedido até lá para renová-las e não perder nada!`;
+  return `Oi${name}! ${feminine ? "Suas" : "Seus"} ${miles.toLocaleString("pt-BR")} ${unit}${storeName?.trim() ? ` da ${storeName.trim()}` : ""} vencem em ${date} ${travel ? "✈️" : "⏳"} Faça um pedido até lá para ${feminine ? "renová-las" : "renová-los"} e não perder nada!`;
 }
 
 /**
@@ -85,7 +88,7 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
           continue;
         }
         const firstName = customer.name.trim().split(/\s+/)[0] || null;
-        const text = milesExpiryMessage(firstName, item.miles, item.lapsesAt);
+        const text = milesExpiryMessage(firstName, item.miles, item.lapsesAt, null, voice.loyaltyUnit);
         const inWindow = !!session && now.getTime() - session.lastInteractionAt.getTime() <= WINDOW_MS;
         const template = process.env.WHATSAPP_TEMPLATE_MILES_EXPIRY?.trim();
         if (!inWindow && !template) {

@@ -6,6 +6,8 @@ import { useMemo, useState } from "react";
 import type { AdminCoupon } from "@/actions/admin";
 import { Button } from "@/components/ui/button";
 
+import { unitWording } from "@/core/loyalty/voice";
+import { usePanelBrand } from "@/components/admin/panel-brand-context";
 import { CouponsManager, type CouponProduct } from "./coupons-manager";
 import { PageHeader } from "./page-header";
 import { TabBar } from "./tab-bar";
@@ -14,6 +16,7 @@ type View = "promo" | "personal";
 
 /** Tela de Cupons: cabeçalho próprio ("Cupons Promocionais") e sub-abas Promocionais | Pessoais. */
 export function CouponsView({ coupons, products }: { coupons: AdminCoupon[]; products: CouponProduct[] }) {
+  const points = unitWording(usePanelBrand().loyalty?.unitLabel);
   const [view, setView] = useState<View>("promo");
   const [creating, setCreating] = useState(false);
   const counts = useMemo(() => {
@@ -28,7 +31,7 @@ export function CouponsView({ coupons, products }: { coupons: AdminCoupon[]; pro
         description={
           view === "promo"
             ? "Crie e controle os cupons promocionais da loja."
-            : "Cupons gerados para clientes específicos (campanhas, carrinho e milhas)."
+            : `Cupons gerados para clientes específicos (campanhas, carrinho e ${points.unit}).`
         }
         tabs={
           <TabBar

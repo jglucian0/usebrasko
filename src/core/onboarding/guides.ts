@@ -32,12 +32,12 @@ export const MODULE_GUIDES: Record<ModuleKey, ModuleGuide> = {
   },
   marketing: {
     id: "marketing",
-    title: "Marketing, Milhas e Cupons",
+    title: "Marketing, Fidelidade e Cupons",
     intro: "Comece pelo que traz o cliente de volta.",
     steps: [
       { title: "Crie um cupom de boas-vindas", href: "/admin/cupons" },
       { title: "Gere o link e o QR Code com UTM", href: "/admin/marketing" },
-      { title: "Configure o programa de milhas", href: "/admin/milhas" },
+      { title: "Configure o programa de fidelidade", href: "/admin/milhas" },
     ],
   },
 };

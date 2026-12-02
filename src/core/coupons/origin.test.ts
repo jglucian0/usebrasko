@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { personalCouponOrigin, personalCouponStatus } from "./origin";
+import { personalCouponOrigin, personalCouponStatus, originLabel } from "./origin";
 
 describe("personalCouponOrigin", () => {
   it("reconhece os prefixos gerados pelo sistema", () => {
@@ -32,5 +32,13 @@ describe("personalCouponStatus", () => {
 
   it("sem limite de usos nunca fica 'usado'", () => {
     expect(personalCouponStatus({ ...base, maxUses: null, usedCount: 50 }, now)).toBe("AVAILABLE");
+  });
+});
+
+describe("rótulo da origem", () => {
+  it("a fidelidade usa a unidade da loja; as outras não mudam", () => {
+    expect(originLabel("MILES", "Pontos")).toBe("Pontos");
+    expect(originLabel("MILES", "Milhas")).toBe("Milhas");
+    expect(originLabel("CART", "Pontos")).toBe("Carrinho abandonado");
   });
 });

@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { AdminCustomerRow, AdminCustomersPage } from "@/infra/db/customers-admin";
+import { unitWording } from "@/core/loyalty/voice";
+import { usePanelBrand } from "@/components/admin/panel-brand-context";
 import { cn, formatCents, formatPhone } from "@/lib/utils";
 
 import { PageHeader } from "./page-header";
@@ -85,6 +87,7 @@ function CrmEditor({ customer, onDone }: { customer: AdminCustomerRow; onDone: (
 /** CRM: clientes com busca (nome/telefone), métricas, observação interna e bloqueio. Paginado no servidor. */
 export function CustomersView({ data }: { data: AdminCustomersPage }) {
   const router = useRouter();
+  const points = unitWording(usePanelBrand().loyalty?.unitLabel);
   const [query, setQuery] = useState(data.query);
   const [editingId, setEditingId] = useState<string | null>(null);
   const lastPage = Math.max(1, Math.ceil(data.total / data.pageSize));
@@ -93,7 +96,7 @@ export function CustomersView({ data }: { data: AdminCustomersPage }) {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Clientes" description="Quem pede na loja: histórico de compras, saldo de milhas e observações internas." />
+      <PageHeader title="Clientes" description={`Quem pede na loja: histórico de compras, saldo de ${points.unit} e observações internas.`} />
 
       <form
         onSubmit={(e) => {
@@ -139,7 +142,7 @@ export function CustomersView({ data }: { data: AdminCustomersPage }) {
                   <th className="px-3 py-2.5 text-right font-semibold">Total gasto</th>
                   <th className="px-3 py-2.5 text-right font-semibold">Ticket médio</th>
                   <th className="px-3 py-2.5 font-semibold">Último pedido</th>
-                  <th className="px-3 py-2.5 text-right font-semibold">Milhas</th>
+                  <th className="px-3 py-2.5 text-right font-semibold">{points.Unit}</th>
                   <th className="px-4 py-2.5 text-right font-semibold">Obs.</th>
                 </tr>
               </thead>

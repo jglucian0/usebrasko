@@ -57,7 +57,7 @@ export function BotKnowledgeForm({ entries }: { entries: KnowledgeEntry[] }) {
         <p className="mt-1 text-xs text-slate-500">
           Escreva aqui as respostas oficiais da casa para o que o cardápio e as regras da loja não cobrem. A Malu usa só o que
           está escrito: se perguntarem algo que não está aqui, ela confirma com a equipe em vez de inventar. Horário, frete,
-          pedido mínimo, pagamento online e milhas ela já sabe sozinha.
+          pedido mínimo, pagamento online e fidelidade ela já sabe sozinha.
         </p>
       </div>
 

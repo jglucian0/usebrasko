@@ -4,6 +4,8 @@ import { redirect, notFound } from "next/navigation";
 import { getStorefrontData } from "@/actions/storefront";
 import { MilesView } from "@/components/storefront/miles-view";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
+import { resolveLoyalty } from "@/core/loyalty/program";
+import { unitWording } from "@/core/loyalty/voice";
 import { getAuthSession } from "@/infra/auth/customer-session";
 import { db } from "@/infra/db";
 import { customers } from "@/infra/db/schema";
@@ -11,7 +13,11 @@ import { getMilesAccount } from "@/infra/miles/miles";
 import { getMissionViews } from "@/infra/miles/missions";
 import { eq } from "drizzle-orm";
 
-export const metadata: Metadata = { title: "Minhas milhas", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const tenant = (await getStorefrontData())?.tenant;
+  const { mine, unit } = unitWording(tenant?.loyaltyUnitLabel, tenant?.brand.flagship ?? true);
+  return { title: `${mine} ${unit}`, robots: { index: false, follow: false } };
+}
 export const dynamic = "force-dynamic";
 
 export default async function MilesPage() {
@@ -38,20 +44,26 @@ export default async function MilesPage() {
     console.error("[miles] falha ao carregar a página:", error instanceof Error ? error.message.split("\n")[0] : "erro");
   }
   const { tenant, categories, store } = storefront;
+  const flagship = tenant.brand.flagship;
+  const loyalty = resolveLoyalty({ name: tenant.loyaltyProgramName, unitLabel: tenant.loyaltyUnitLabel, mode: tenant.loyaltyMode, icon: tenant.loyaltyIcon });
+  const words = unitWording(loyalty.unitLabel, flagship);
 
   return (
     <StorefrontShell tenant={tenant} store={store} categories={categories}>
       <div className="bg-[#071329] px-4 pb-10 pt-8 text-center">
         <h1 className="font-display text-3xl font-bold uppercase tracking-wide text-white">
-          Minhas <span className="text-[#F59E0B]">Milhas</span>
+          {words.mine} <span className="text-[#F59E0B]">{words.Unit}</span>
         </h1>
-        <p className="mx-auto mt-2 max-w-sm text-sm text-[#CBD5E1]">Cada pedido te leva mais longe. Acumule e troque por descontos e prêmios.</p>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-[#CBD5E1]">
+          {flagship ? "Cada pedido te leva mais longe." : `Cada pedido vale ${words.unit}.`} Acumule e troque por descontos e prêmios.
+        </p>
       </div>
 
       <div className="min-h-[calc(100dvh-64px)] bg-[#F4F6F9] px-4 pb-24 pt-6 text-[#0A2540]">
         <div className="mx-auto max-w-xl">
           <MilesView
             data={{
+              program: { flagship, name: loyalty.name, unitLabel: loyalty.unitLabel, icon: loyalty.icon },
               enabled: account?.config.enabled ?? false,
               firstName: (customer?.name ?? "").trim().split(/\s+/)[0] ?? "",
               available: account?.balance.available ?? 0,
