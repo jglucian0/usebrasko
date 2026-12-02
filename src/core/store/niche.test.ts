@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  favoriteFallback,
   heroPlaceholders,
   preparingStage,
   abandonedChatVariants,
@@ -97,5 +98,14 @@ describe("heroPlaceholders", () => {
   it("nulo ou lixo cai na hamburgueria", () => {
     expect(heroPlaceholders(null)).toEqual(heroPlaceholders("HAMBURGUERIA"));
     expect(heroPlaceholders("X")).toEqual(heroPlaceholders("HAMBURGUERIA"));
+  });
+});
+
+describe("favoriteFallback", () => {
+  it("o item genérico acompanha o nicho; desconhecido cai em burger", () => {
+    expect(favoriteFallback("PIZZARIA")).toBe("pizza");
+    expect(favoriteFallback("RESTAURANTE")).toBe("prato");
+    expect(favoriteFallback("CAFETERIA")).toBe("café");
+    expect(favoriteFallback(null)).toBe("burger");
   });
 });

@@ -114,3 +114,13 @@ export function welcomeBackLine(brand: BotBrand, firstContactToday: boolean, fir
 export function startMenuBody(brand: BotBrand): string {
   return brand.flagship ? "Escolha o destino de hoje 👇" : "Escolha seu pedido pelo cardápio 👇";
 }
+
+/**
+ * A frase que cita a loja nos modelos de WhatsApp ("do Passaporte Burguer", "de Divino Burguer"). O que o dono escreveu
+ * vence; senão sai do nome da loja ("de {nome}", ou "do Passaporte Burguer" para a loja de marca própria).
+ */
+export function resolveStorePhrase(input: { custom?: string | null; name: string | null | undefined; flagship: boolean }): string {
+  const custom = input.custom?.replace(/\s+/g, " ").trim();
+  if (custom) return custom;
+  return buildBotBrand({ name: input.name, flagship: input.flagship, niche: null }).of;
+}

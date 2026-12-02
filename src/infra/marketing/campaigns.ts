@@ -22,6 +22,8 @@ import { errorSummary, sendErrorReason } from "@/infra/whatsapp/log";
 import { sendFailureOutcome } from "@/core/failures/send-failure";
 import { getBrazilianPhoneVariants } from "@/infra/whatsapp/phone";
 import { appUrl, getTenantId } from "@/infra/whatsapp/shared";
+import { loadStoreVoice } from "@/infra/whatsapp/store-voice";
+import { favoriteFallback } from "@/core/store/niche";
 import { generateQuickMenuLink } from "@/infra/whatsapp/tools";
 
 import { loadCustomerProfiles } from "./profile";
@@ -113,6 +115,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
 
   const store = await loadStoreSettings(tenantId);
   if (!store) return { ...summary, reason: "NO_STORE" };
+  const voice = await loadStoreVoice(tenantId);
   if (!getStoreStatus({ openingHours: store.openingHours, isOpenOverride: store.isOpenOverride, now }).isOpen) {
     return { ...summary, reason: "STORE_CLOSED" };
   }
@@ -285,7 +288,8 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
             isSecondOrder: isNew,
             nome: profile.firstName,
             atendente: store.botMessages.attendantName,
-            lanche: favoriteName ?? "burger",
+            loja: voice.phrase,
+            lanche: favoriteName ?? favoriteFallback(voice.niche),
             desconto: `${percent}%`,
             validade: deadline,
           });

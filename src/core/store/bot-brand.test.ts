@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildBotBrand, NEUTRAL_BRAND, startMenuBody, welcomeBackLine, welcomeLine } from "./bot-brand";
+import { buildBotBrand, NEUTRAL_BRAND, resolveStorePhrase, startMenuBody, welcomeBackLine, welcomeLine } from "./bot-brand";
 
 describe("buildBotBrand", () => {
   it("a Passaporte mantém os textos de sempre", () => {
@@ -38,5 +38,16 @@ describe("buildBotBrand", () => {
 
   it("niche desconhecido cai na hamburgueria", () => {
     expect(buildBotBrand({ name: "X", flagship: false, niche: "???" }).cooking).toBe("na chapa");
+  });
+});
+
+describe("resolveStorePhrase", () => {
+  it("o que o dono escreveu vence (com do/da/de), sem espaços sobrando", () => {
+    expect(resolveStorePhrase({ custom: "  da   Padaria Sol ", name: "Padaria Sol", flagship: false })).toBe("da Padaria Sol");
+  });
+  it("sem frase: a Passaporte usa 'do Passaporte Burguer' e as outras 'de {nome}'", () => {
+    expect(resolveStorePhrase({ custom: "", name: "Passaporte Burguer", flagship: true })).toBe("do Passaporte Burguer");
+    expect(resolveStorePhrase({ custom: null, name: "Divino Burguer", flagship: false })).toBe("de Divino Burguer");
+    expect(resolveStorePhrase({ custom: undefined, name: null, flagship: false })).toBe("da loja");
   });
 });

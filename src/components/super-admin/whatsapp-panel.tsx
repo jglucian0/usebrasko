@@ -8,6 +8,8 @@ import { connectWhatsappChannelAction, disconnectWhatsappChannelAction } from "@
 import type { ChecklistItem } from "@/core/whatsapp/platform-checklist";
 import type { WhatsappChannelOverview } from "@/infra/super-admin/whatsapp";
 
+import { WhatsappTemplates, type TemplateStoreUrl } from "./whatsapp-templates";
+
 const field =
   "h-10 w-full rounded-lg border border-white/10 bg-white/5 px-3 text-sm text-white placeholder:text-slate-500 focus:border-[#FF5A1F] focus:outline-none focus:ring-1 focus:ring-[#FF5A1F]";
 const card = "rounded-2xl border border-white/10 bg-white/[0.03] p-5";
@@ -26,11 +28,15 @@ export function WhatsappPanel({
   stores,
   webhookUrl,
   tableReady,
+  templatesConfigured,
+  storeUrls,
 }: {
   checklist: ChecklistItem[];
   stores: WhatsappChannelOverview[];
   webhookUrl: string | null;
   tableReady: boolean;
+  templatesConfigured: Record<string, boolean>;
+  storeUrls: TemplateStoreUrl[];
 }) {
   const pending = checklist.filter((i) => !i.ok).length;
 
@@ -72,6 +78,8 @@ export function WhatsappPanel({
           ))}
         </ol>
       </section>
+
+      <WhatsappTemplates configured={templatesConfigured} stores={storeUrls} />
 
       <section className="space-y-3">
         <h2 className="text-base font-bold text-white">Número de cada loja</h2>

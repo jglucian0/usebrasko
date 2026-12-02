@@ -79,17 +79,21 @@ describe("frequentMessage", () => {
 });
 
 describe("variáveis dos templates", () => {
-  const base = { nome: "Ana", atendente: "Malu", lanche: "Tokyo", desconto: "10%", validade: "25/11" };
+  const base = { nome: "Ana", atendente: "Malu", loja: "de Divino Burguer", lanche: "Tokyo", desconto: "10%", validade: "25/11" };
 
-  it("segundo pedido leva a atendente em {{2}} (5 variáveis)", () => {
-    expect(campaignTemplateParams({ ...base, isSecondOrder: true })).toEqual(["Ana", "Malu", "Tokyo", "10%", "25/11"]);
+  it("segundo pedido: a loja (com do/da/de) é a {{3}} (6 variáveis)", () => {
+    expect(campaignTemplateParams({ ...base, isSecondOrder: true })).toEqual(["Ana", "Malu", "de Divino Burguer", "Tokyo", "10%", "25/11"]);
   });
 
-  it("resgate segue com 4 variáveis, sem atendente", () => {
-    expect(campaignTemplateParams({ ...base, isSecondOrder: false })).toEqual(["Ana", "Tokyo", "10%", "25/11"]);
+  it("resgate: nome, loja, lanche, desconto e validade (5 variáveis, sem atendente)", () => {
+    expect(campaignTemplateParams({ ...base, isSecondOrder: false })).toEqual(["Ana", "de Divino Burguer", "Tokyo", "10%", "25/11"]);
   });
 
-  it("loja aberta: nome e atendente", () => {
-    expect(reopenTemplateParams("Ana", "Malu")).toEqual(["Ana", "Malu"]);
+  it("loja aberta: nome, atendente e loja", () => {
+    expect(reopenTemplateParams("Ana", "Malu", "do Passaporte Burguer")).toEqual(["Ana", "Malu", "do Passaporte Burguer"]);
+  });
+
+  it("valor vazio é recusado (a Meta não aceita variável em branco)", () => {
+    expect(() => reopenTemplateParams("Ana", "Malu", "")).toThrow(/loja/);
   });
 });
