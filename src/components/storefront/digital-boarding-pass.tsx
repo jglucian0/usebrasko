@@ -9,7 +9,7 @@ import { scrollToElement } from "@/lib/smooth-scroll";
 
 import { useCart } from "./cart-provider";
 import { useHeroSync } from "./hero-sync";
-import type { QuickOrderItem } from "./menu-bridge";
+import { brasiliaDayKey, pickDailyItem, type QuickOrderItem } from "./menu-bridge";
 import type { CarouselCard } from "./passport-carousel";
 import { ProductModal } from "./product-modal";
 import { isOneTap } from "./upsell";
@@ -36,7 +36,7 @@ export function DigitalBoardingPass({
   /** Origem exibida no bilhete (código grande + rótulo). */
   route?: { originCode: string; originLabel: string };
   /** Com valor, o cartão vira o Pedido Rápido (produto sugerido + quantidade + Adicionar) em vez da rota ✈. */
-  quickOrder?: { item: QuickOrderItem | null };
+  quickOrder?: { item: QuickOrderItem | null; candidates?: QuickOrderItem[] };
 }) {
   const { index } = useHeroSync();
   const [mode, setMode] = useState<Mode>("DELIVERY");
@@ -45,7 +45,7 @@ export function DigitalBoardingPass({
   const active = cards[index] ?? cards[0] ?? null;
 
   if (quickOrder) {
-    return <QuickOrderPanel item={quickOrder.item} storeOpen={storeOpen} mode={mode} onModeChange={setMode} />;
+    return <QuickOrderPanel item={quickOrder.item} candidates={quickOrder.candidates} storeOpen={storeOpen} mode={mode} onModeChange={setMode} />;
   }
 
   return (
@@ -157,17 +157,27 @@ export function DigitalBoardingPass({
 
 /** Cartão do Pedido Rápido: produto sugerido da casa, quantidade e "Adicionar • R$" (modal quando há escolha obrigatória). */
 function QuickOrderPanel({
-  item,
+  item: fallbackItem,
+  candidates,
   storeOpen,
   mode,
   onModeChange,
 }: {
   item: QuickOrderItem | null;
+  candidates?: QuickOrderItem[];
   storeOpen: boolean;
   mode: Mode;
   onModeChange: (mode: Mode) => void;
 }) {
   const { addLine } = useCart();
+  /* A sugestão do dia é escolhida no navegador (dia de Brasília), então a página em cache nunca fica com a de ontem. */
+  const [daily, setDaily] = useState<QuickOrderItem | null>(null);
+  const candidatesKey = (candidates ?? []).map((c) => c.product.id).join(",");
+  useEffect(() => {
+    setDaily(pickDailyItem(candidates ?? [], brasiliaDayKey()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [candidatesKey]);
+  const item = daily ?? fallbackItem;
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
   const [ordering, setOrdering] = useState<CatalogProduct | null>(null);

@@ -21,7 +21,7 @@ import { normalizeSearch } from "@/lib/utils";
 import { PlaneTrail } from "./brand-marks";
 import { DESTINATIONS, matchDestination } from "./destinations";
 import { DigitalBoardingPass } from "./digital-boarding-pass";
-import { pickQuickOrderItem } from "./menu-bridge";
+import { pickQuickOrderItem, quickOrderCandidates } from "./menu-bridge";
 import { HeroCartSpacer } from "./hero-cart-spacer";
 import { HeroSyncProvider } from "./hero-sync";
 import { PassportCarousel, type CarouselCard } from "./passport-carousel";
@@ -201,7 +201,14 @@ export function Hero({
 
             <div className="mt-7 max-md:order-3 max-md:mt-0 max-md:w-full md:portrait:order-3 md:portrait:mt-0 md:portrait:w-full md:portrait:max-w-md">
               <DigitalBoardingPass
-                quickOrder={content.quickOrder ? { item: pickQuickOrderItem(categories) } : undefined}
+                quickOrder={
+                  content.quickOrder
+                    ? (() => {
+                        const candidates = quickOrderCandidates(categories, content.quickOrderCategories ?? []);
+                        return { item: candidates[0] ?? pickQuickOrderItem(categories), candidates };
+                      })()
+                    : undefined
+                }
                 cards={cards}
                 storeOpen={store.isOpen}
                 route={content.route}

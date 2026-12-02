@@ -7,6 +7,7 @@ import { saveStoreSettings, type AdminStoreSettings } from "@/actions/admin";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { AdminRole } from "@/core/schemas/common";
+import { heroPlaceholders } from "@/core/store/niche";
 import { closesNextDay, type OpeningHours } from "@/core/store/opening-hours";
 import { formatPhone } from "@/lib/utils";
 
@@ -39,10 +40,13 @@ const ENABLE_WHITE_LABEL = true;
 export function StoreSettingsForm({
   settings,
   role,
+  niche,
 }: {
   settings: AdminStoreSettings;
   role: AdminRole;
+  niche?: string | null;
 }) {
+  const heroHints = heroPlaceholders(niche);
   const { run, isPending, error, setError } = useRunAction();
   const [toast, setToast] = useState<ToastState>(null);
   const dismiss = useCallback(() => setToast(null), []);
@@ -189,17 +193,17 @@ export function StoreSettingsForm({
             ) : null}
             {ENABLE_WHITE_LABEL ? (
               <FormField label="Selo do topo da vitrine" hint="Texto curto acima do título. Opcional.">
-                <Input className={inputCls} value={heroBadge} onChange={(e) => setHeroBadge(e.target.value)} maxLength={60} placeholder="Cafeteria • Empório • Produtos Naturais" />
+                <Input className={inputCls} value={heroBadge} onChange={(e) => setHeroBadge(e.target.value)} maxLength={60} placeholder={heroHints.badge} />
               </FormField>
             ) : null}
             {ENABLE_WHITE_LABEL ? (
               <FormField label="Título da vitrine" hint="Vazio = usa um título padrão com o nome da loja.">
-                <Input className={inputCls} value={heroTitle} onChange={(e) => setHeroTitle(e.target.value)} maxLength={80} placeholder="Sabor artesanal em cada pausa" />
+                <Input className={inputCls} value={heroTitle} onChange={(e) => setHeroTitle(e.target.value)} maxLength={80} placeholder={heroHints.title} />
               </FormField>
             ) : null}
             {ENABLE_WHITE_LABEL ? (
               <FormField label="Subtítulo da vitrine" hint="Vazio = usa o texto padrão da loja.">
-                <Input className={inputCls} value={heroSubtitle} onChange={(e) => setHeroSubtitle(e.target.value)} maxLength={200} placeholder="Cafés especiais, salgados assados na hora…" />
+                <Input className={inputCls} value={heroSubtitle} onChange={(e) => setHeroSubtitle(e.target.value)} maxLength={200} placeholder={heroHints.subtitle} />
               </FormField>
             ) : null}
             {ENABLE_WHITE_LABEL ? (
