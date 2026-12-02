@@ -13,6 +13,8 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
 vi.mock("@/lib/cache/cache-tags", () => ({ revalidateStoreCache: vi.fn(), CACHE_TAGS: { storeConfig: "store-config", menu: "menu" } }));
 vi.mock("@/infra/security/rate-limit", () => ({ checkRateLimit: vi.fn(), getClientIp: () => "1.1.1.1" }));
+vi.mock("@/infra/super-admin/whatsapp", () => ({ disconnectWhatsappChannel: vi.fn() }));
+vi.mock("@/infra/whatsapp/channel", () => ({ connectTenantChannel: vi.fn() }));
 vi.mock("@/infra/super-admin/tenants", () => ({
   createTenantAtomic: calls.create,
   updateTenantAsOperator: calls.update,
@@ -69,5 +71,18 @@ describe("ações do super-admin exigem a sessão de operador", () => {
     jar.value = await signSuperAdminToken("dono@brasko.com.br");
     expect((await deleteTenantAction({ tenantId: "abc", confirmSlug: "x" })).ok).toBe(false);
     expect(calls.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("WhatsApp das lojas (super-admin)", () => {
+  it("sem sessão de operador, conectar e desconectar são recusados e nada é gravado", async () => {
+    const { connectWhatsappChannelAction, disconnectWhatsappChannelAction } = await import("@/actions/super-admin");
+    const { connectTenantChannel } = await import("@/infra/whatsapp/channel");
+    const { disconnectWhatsappChannel } = await import("@/infra/super-admin/whatsapp");
+    const input = { tenantId: "11111111-1111-4111-8111-111111111111", phoneNumberId: "123456789012", wabaId: "123456789013", accessToken: "x".repeat(40) };
+    expect((await connectWhatsappChannelAction(input)).ok).toBe(false);
+    expect((await disconnectWhatsappChannelAction({ tenantId: input.tenantId })).ok).toBe(false);
+    expect(connectTenantChannel).not.toHaveBeenCalled();
+    expect(disconnectWhatsappChannel).not.toHaveBeenCalled();
   });
 });

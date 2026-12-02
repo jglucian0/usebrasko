@@ -14,6 +14,8 @@ import {
 } from "@/infra/auth/super-admin-session";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
 import { createTenantAtomic, deleteTenantAsOperator, updateTenantAsOperator } from "@/infra/super-admin/tenants";
+import { disconnectWhatsappChannel } from "@/infra/super-admin/whatsapp";
+import { connectTenantChannel } from "@/infra/whatsapp/channel";
 import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
 
 import { failure, fromZod, success, type ActionFailure, type ActionResult } from "./result";
@@ -90,5 +92,38 @@ export async function deleteTenantAction(input: unknown): Promise<ActionResult> 
   const result = await deleteTenantAsOperator({ ...parsed.data, defaultSlug: process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer" });
   if (!result.ok) return failure(result.error, result.field ? { [result.field]: [result.error] } : undefined);
   invalidateTenantCaches();
+  return success(null);
+}
+
+const connectWhatsappSchema = z.object({
+  tenantId: z.string().uuid(),
+  phoneNumberId: z.string().trim().max(30),
+  wabaId: z.string().trim().max(30),
+  accessToken: z.string().max(600),
+});
+
+/** Conecta (ou troca) o número de WhatsApp de uma loja. O token é cifrado no servidor e nunca volta para a tela. */
+export async function connectWhatsappChannelAction(
+  input: unknown,
+): Promise<ActionResult<{ displayPhone: string | null; subscribed: boolean; subscribeError: string | null }>> {
+  if (!(await getSuperAdminSession())) return failure("Sessão de operador expirada. Entre de novo.");
+  const parsed = connectWhatsappSchema.safeParse(input);
+  if (!parsed.success) return failure("Dados inválidos.");
+
+  try {
+    const result = await connectTenantChannel(parsed.data.tenantId, parsed.data);
+    if (!result.ok) return failure(result.error);
+    return success({ displayPhone: result.displayPhone, subscribed: result.subscribed, subscribeError: result.subscribeError });
+  } catch (error) {
+    console.error("[super-admin] falha ao conectar o WhatsApp da loja:", (error as Error).message);
+    return failure("Não foi possível guardar o token. Confira se a chave de cifra (WHATSAPP_ENCRYPTION_KEY) está definida.");
+  }
+}
+
+export async function disconnectWhatsappChannelAction(input: unknown): Promise<ActionResult> {
+  if (!(await getSuperAdminSession())) return failure("Sessão de operador expirada. Entre de novo.");
+  const parsed = z.object({ tenantId: z.string().uuid() }).safeParse(input);
+  if (!parsed.success) return failure("Dados inválidos.");
+  await disconnectWhatsappChannel(parsed.data.tenantId);
   return success(null);
 }
