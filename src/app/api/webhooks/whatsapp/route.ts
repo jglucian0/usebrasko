@@ -16,7 +16,6 @@ import { db } from "@/infra/db";
 import { maskPhone } from "@/infra/security/mask";
 import { whatsappOtps } from "@/infra/db/schema";
 import { bufferInbound, processAfterDebounce } from "@/infra/whatsapp/inbox";
-import { processOwnerReceipt, processOwnerText, splitOwnerReceipts } from "@/infra/receipts/whatsapp-intake";
 import { errorSummary } from "@/infra/whatsapp/log";
 import { isKnownBotNumber } from "@/core/whatsapp/channel";
 import { isPlatformNumber } from "@/core/whatsapp/platform-inbox";
@@ -103,27 +102,11 @@ function inChannel<T>(scope: WhatsAppCredentials | null, fn: () => Promise<T>): 
   return scope ? runWithWhatsAppChannel(scope, fn) : fn();
 }
 
-/** Mensagens do bot de UM número: notinha do dono, buffer com debounce e resposta (sempre no escopo do número). */
-async function processBotMessages(botMessages: InboundMessage[], scope: WhatsAppCredentials | null) {
-  /* Mensagens do telefone do DONO nunca vão para a Malu: foto = notinha de compra, texto = compra descrita em
-     palavras (rascunho para conferência); áudio/figurinha são ignorados. Outros números seguem o atendimento normal. */
-  const { rest: forBot, photos, texts, tenantId: receiptTenantId } = await splitOwnerReceipts(botMessages);
-  if (receiptTenantId) {
-    const guard = (job: Promise<unknown> | unknown) =>
-      Promise.resolve(job).then(
-        () => undefined,
-        (error) => console.error("[whatsapp-receipt] falha:", errorSummary(error)),
-      );
-    for (const r of photos) {
-      if (!r.mediaId) continue;
-      const job = { wamid: r.wamid, phone: r.phone, mediaId: r.mediaId };
-      after(() => guard(inChannel(scope, () => processOwnerReceipt(receiptTenantId, job))));
-    }
-    for (const t of texts) {
-      const job = { wamid: t.wamid, phone: t.phone, text: t.content };
-      after(() => guard(inChannel(scope, () => processOwnerText(receiptTenantId, job))));
-    }
-  }
+/**
+ * Mensagens do bot de UM número: buffer com debounce e resposta (sempre no escopo do número). O telefone do dono é um
+ * cliente como outro qualquer aqui: notinha de compra só existe no número da plataforma.
+ */
+async function processBotMessages(forBot: InboundMessage[], scope: WhatsAppCredentials | null) {
   if (forBot.length > 0) {
     const fresh = await bufferInbound(forBot);
     const lastByPhone = new Map<string, string>();

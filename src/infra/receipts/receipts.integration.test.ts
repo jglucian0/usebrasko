@@ -13,7 +13,7 @@ import { ingredientState, seedIngredient, seedTenant } from "@/test/seed";
 vi.mock("@/infra/db", async () => (await import("@/test/pg-db-module")).makeModule());
 
 import { approveReceiptDraft, createReceiptDraft, loadReceiptDraft, loadSavedMappings, rejectReceiptDraft } from "./drafts";
-import { partitionOwnerMessages, processOwnerReceipt, processOwnerText, secureBaseUrl, type IntakeDeps } from "./whatsapp-intake";
+import { processOwnerReceipt, processOwnerText, secureBaseUrl, type IntakeDeps } from "./whatsapp-intake";
 
 const OWNER = "5544999112233";
 const RECEIPT: ExtractedReceipt = {
@@ -50,7 +50,6 @@ function deps(over: Partial<IntakeDeps> = {}): IntakeDeps & { replies: { to: str
   const replies: { to: string; text: string }[] = [];
   const buttons: { to: string; body: string; buttonText: string; url: string }[] = [];
   return {
-    loadOwnerPhone: async () => "(44) 99911-2233",
     download: async () => ({ buffer: Buffer.from("img"), mimeType: "image/jpeg" }),
     extract: vi.fn(async () => ({ ok: true as const, method: "SEFAZ_QR" as const, receipt: RECEIPT })),
     extractText: vi.fn(async () => ({ ok: true as const, method: "VISION_AI" as const, receipt: TEXT_RECEIPT })),
@@ -68,8 +67,6 @@ function deps(over: Partial<IntakeDeps> = {}): IntakeDeps & { replies: { to: str
   };
 }
 
-const img = (phone: string, wamid: string) => ({ wamid, phone, mediaType: "image" as const, content: "[imagem]", mediaId: "m-" + wamid, raw: {} });
-
 async function counts() {
   const { db } = await getTestDb();
   const [m, e] = await Promise.all([
@@ -78,44 +75,6 @@ async function counts() {
   ]);
   return { movements: m.length, entries: e.length };
 }
-
-const ownerMsg = (wamid: string, mediaType: "text" | "audio" | "sticker" | "interactive", content = "x") => ({ wamid, phone: OWNER, mediaType, content, raw: {} });
-
-describe("só o dono aciona o fluxo de compras — e a Malu nunca responde o número dele", () => {
-  it("foto do dono vira notinha, texto do dono vira lançamento por texto; outro número segue com o bot", async () => {
-    const d = deps();
-    const { photos, texts, rest } = await partitionOwnerMessages(
-      [img("5544988887777", "w1"), img(OWNER, "w2"), img("554499112233", "w3"), ownerMsg("t1", "text", "queijo 2kg R$ 40")],
-      tenantId,
-      d,
-    );
-    expect(photos.map((m) => m.wamid)).toEqual(["w2", "w3"]);
-    expect(texts.map((m) => m.wamid)).toEqual(["t1"]);
-    expect(rest.map((m) => m.wamid)).toEqual(["w1"]);
-  });
-  it("áudio, figurinha e botão do dono não vão para a Malu (descartados em silêncio)", async () => {
-    const { photos, texts, rest } = await partitionOwnerMessages(
-      [ownerMsg("a1", "audio"), ownerMsg("s1", "sticker"), ownerMsg("i1", "interactive"), { wamid: "c1", phone: "5544988887777", mediaType: "text" as const, content: "oi", raw: {} }],
-      tenantId,
-      deps(),
-    );
-    expect(photos).toEqual([]);
-    expect(texts).toEqual([]);
-    expect(rest.map((m) => m.wamid)).toEqual(["c1"]);
-  });
-  it("sem telefone do dono configurado, ninguém é desviado", async () => {
-    const { photos, texts, rest } = await partitionOwnerMessages([img(OWNER, "w1"), ownerMsg("t1", "text")], tenantId, deps({ loadOwnerPhone: async () => null }));
-    expect(photos).toEqual([]);
-    expect(texts).toEqual([]);
-    expect(rest).toHaveLength(2);
-  });
-  it("falha ao consultar o dono: nada é desviado (fica com o bot)", async () => {
-    const { photos, texts, rest } = await partitionOwnerMessages([img(OWNER, "w1")], tenantId, deps({ loadOwnerPhone: async () => { throw new Error("db"); } }));
-    expect(photos).toEqual([]);
-    expect(texts).toEqual([]);
-    expect(rest).toHaveLength(1);
-  });
-});
 
 describe("processOwnerText — lançamento por texto", () => {
   const job = (wamid: string, text: string) => ({ wamid, phone: OWNER, text });
