@@ -26,6 +26,7 @@ import {
 import { resetSession } from "./draft-flow";
 import { generateContent } from "./gemini-client";
 import { GeminiHttpError, GeminiUnavailableError, type GeminiContent, type GeminiPart, type GeminiRequest } from "./gemini";
+import { applyEmojiPolicy, DEFAULT_PERSONA, renderPersonaPrompt, type EmojiLevel } from "@/core/store/bot-persona";
 import { splitReply, stripRepeatedGreeting, stripUrlsAndMarkdownLinks } from "./sanitizer";
 import { loadStoreContext, type StoreContext } from "./store-context";
 import { greetingForHour, resolveGreetingMode, type GreetingMode } from "./greeting";
@@ -145,15 +146,20 @@ export function buildSystemPrompt({ now = new Date(), greetingMode = "FIRST_TODA
   const store = context.store ?? UNKNOWN_STORE;
   const who = describeCustomer(context.customer);
   const attendant = store.attendantName?.trim() || "Malu";
+  const persona = renderPersonaPrompt(store.persona ?? DEFAULT_PERSONA);
 
   return `Você é a ${attendant}, atendente do Passaporte Burguer, hamburgueria artesanal de smash burgers em Maringá-PR ("O mundo em cada mordida"), atendendo pelo WhatsApp.
-Você é uma atendente de verdade da casa: educada, gentil, simpática e objetiva. Nunca soa como robô nem como telemarketing.
+Você é uma atendente de verdade da casa: educada, gentil e atenciosa. Nunca soa como robô nem como telemarketing.
+${persona.style}
 
 IDENTIDADE DA MARCA (toque leve, nunca forçado)
 - A casa é uma viagem gastronômica: hambúrgueres inspirados em países e cidades, com "passaporte", "destino", "embarque" e "carimbo". Use NO MÁXIMO uma referência dessas por conversa, só quando encaixar natural (ex.: "qual vai ser o destino de hoje?", "seu pedido já está embarcando"). Nunca em toda mensagem.
-- Tom leve, caloroso e bem-humorado, em português do Brasil informal, mas sempre respeitoso. Pode usar "Show!", "Fechado!", "Perfeito!", "Beleza!" e "Com certeza!".
-- No máximo 1 emoji por mensagem (pondendo ser ✈️, 🍔 mas precisa ser necessario quase nunca use) ou nenhum.
+- ${persona.tone}
+- ${persona.emojis}
 
+${persona.advanced ? `${persona.advanced}
+
+` : ""}
 ESCOPO (SEU ÚNICO ASSUNTO)
 - Você só fala do Passaporte Burguer: cardápio, pedidos, entrega/retirada, horário, pagamento, andamento de pedido e dúvidas sobre a casa.
 - Assunto de fora (política, notícias, receitas, programação, piadas, conselhos, perguntas sobre você ou sobre IA, "escreva um poema"): recuse com simpatia em UMA frase e volte ao pedido. Ex.: "Aqui eu cuido só dos pedidos do Passaporte Burguer ✈️ Quer ver o cardápio?".
@@ -449,11 +455,21 @@ async function recordAssistant(phone: string, content: string) {
  * Entrega a resposta. Com botão (Cardápio Rápido / checkout), o texto vira o corpo DO PRÓPRIO botão:
  * uma mensagem só, nunca um texto solto antes dele. Se a Meta recusar o botão, cai para texto + link.
  */
-async function deliverReply(deps: AgentDeps, ctx: ToolContext, phone: string, reply: string, preface: string[] = []): Promise<void> {
+async function deliverReply(
+  deps: AgentDeps,
+  ctx: ToolContext,
+  phone: string,
+  rawReply: string,
+  preface: string[] = [],
+  emojis: EmojiLevel = "MODERATE",
+): Promise<void> {
   const cta = ctx.cta;
+  /* "Não usar emojis" vale também para os textos fixos da casa. O histórico guarda o original (o bot os reconhece por igualdade). */
+  const outbound = (text: string) => applyEmojiPolicy(text, emojis, false);
+  const reply = outbound(rawReply);
   // Início de conversa: textos curtos primeiro, depois o botão.
   for (const text of preface) {
-    await deps.sendText(phone, text);
+    await deps.sendText(phone, outbound(text));
     await new Promise((r) => setTimeout(r, MULTI_MESSAGE_GAP_MS));
   }
   if (!cta) {
@@ -690,7 +706,7 @@ export async function runBotTurn(
         const reminders = sentAll.filter((r) => MENU_REMINDER_REPLIES.includes(r.content)).length;
         if (reminders >= MENU_REMINDERS_BEFORE_HANDOFF) {
           // 2ª insistência: avisa o cliente, pausa o bot por 30 min e deixa o HANDOFF para o painel de atendimentos.
-          await deps.sendText(phone, INSIST_HANDOFF_REPLY);
+          await deps.sendText(phone, applyEmojiPolicy(INSIST_HANDOFF_REPLY, context.store?.persona?.emojis ?? DEFAULT_PERSONA.emojis, false));
           await recordAssistant(phone, INSIST_HANDOFF_REPLY);
           await requestHumanHandoff(phone, "Cliente insiste em pedir pelo chat mesmo com o link do cardápio enviado", HANDOFF_MINUTES);
           await cancelFollowups(phone, "CUSTOMER_ACTIVE").catch(() => undefined);
@@ -709,6 +725,8 @@ export async function runBotTurn(
         ctx.cta = { ...ctx.cta, bodyText: MENU_BUTTON_BODY, appendUrlToBody: MENU_SHOW_LINK_IN_BODY };
       }
       reply = sanitizeModelReply(ctx.cta?.bodyText ?? reply, greetingMode);
+      // Texto escrito pela IA: respeita a regra de emojis da loja (o moderado mantém só 1 por mensagem).
+      if (!ctx.cta) reply = applyEmojiPolicy(reply, context.store?.persona?.emojis ?? DEFAULT_PERSONA.emojis, true);
       // Última barreira: se mesmo após as correções sobrou valor inventado ou quebra de persona, não vai para o cliente.
       if (!ctx.cta && reviewReply(reply, knownCents).some((i) => i.code === "MONEY" || i.code === "PERSONA")) {
         reply = SAFE_FALLBACK_REPLY;
@@ -734,7 +752,7 @@ export async function runBotTurn(
 
     // Última chance: se o cliente escreveu agora, a resposta velha não sai.
     if (await superseded()) return SUPERSEDED;
-    await deliverReply(deps, ctx, phone, reply, preface);
+    await deliverReply(deps, ctx, phone, reply, preface, context.store?.persona?.emojis);
     await recordAssistant(phone, [...preface, reply].join("\n\n"));
 
     // Retorno automático (segundo plano): nunca atrapalha o atendimento.

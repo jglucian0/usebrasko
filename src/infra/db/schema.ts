@@ -21,6 +21,7 @@ import type { ReconciliationStatus } from "@/core/banking/schemas";
 import type { FinanceSettings } from "@/core/finance/ledger-rules";
 import type { BotMessages } from "@/core/store/bot-messages";
 import type { KnowledgeEntry } from "@/core/store/bot-knowledge";
+import type { BotPersona } from "@/core/store/bot-persona";
 import type { PrintSettings } from "@/core/store/print-settings";
 import type { DineInSettings } from "@/core/store/dine-in-settings";
 import type { StoredAssistant } from "@/core/onboarding/assistant";
@@ -212,6 +213,8 @@ export const storeSettings = pgTable(
     botMessages: jsonb("bot_messages").$type<Partial<BotMessages>>(),
     /** Base de conhecimento da Malu (perguntas e respostas escritas pela loja); nulo = vazia. */
     botKnowledge: jsonb("bot_knowledge").$type<KnowledgeEntry[]>(),
+    /** Personalidade da atendente (estilo, tom, emojis, texto livre); nulo = padrão de `DEFAULT_PERSONA`. */
+    botPersona: jsonb("bot_persona").$type<Partial<BotPersona>>(),
     /** Impressão automática de comandas (modo, papel, vias); nulo = desligada com os padrões. */
     printSettings: jsonb("print_settings").$type<Partial<PrintSettings>>(),
     /** Salão (mesas, QR, garçons); nulo = desligado com os padrões de `DEFAULT_DINE_IN_SETTINGS`. */

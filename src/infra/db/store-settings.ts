@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "./index";
 import { resolveKnowledge, type KnowledgeEntry } from "@/core/store/bot-knowledge";
 import { resolveBotMessages, type BotMessages } from "@/core/store/bot-messages";
+import { resolvePersona, type BotPersona } from "@/core/store/bot-persona";
 import { resolveDeliveryRules } from "@/core/store/delivery-rules";
 import { resolvePrintSettings, type PrintSettings } from "@/core/store/print-settings";
 
@@ -17,6 +18,7 @@ export type StoreSettingsRow = {
   openingHours: OpeningHours;
   botMessages: BotMessages;
   botKnowledge: KnowledgeEntry[];
+  botPersona: BotPersona;
   printSettings: PrintSettings;
   /** Página de links crua do banco (use resolveLinksPage). */
   linksPage: unknown;
@@ -35,6 +37,7 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
         deliveryRules: storeSettings.deliveryRules,
         botMessages: storeSettings.botMessages,
         botKnowledge: storeSettings.botKnowledge,
+        botPersona: storeSettings.botPersona,
         printSettings: storeSettings.printSettings,
         linksPage: storeSettings.linksPage,
       })
@@ -47,6 +50,7 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
     deliveryRules: resolveDeliveryRules(row.deliveryRules),
     botMessages: resolveBotMessages(row.botMessages),
     botKnowledge: resolveKnowledge(row.botKnowledge),
+    botPersona: resolvePersona(row.botPersona),
     printSettings: resolvePrintSettings(row.printSettings),
   });
 

@@ -1,4 +1,5 @@
 import { renderKnowledge } from "@/core/store/bot-knowledge";
+import type { BotPersona } from "@/core/store/bot-persona";
 import { getStoreStatus, DEFAULT_TIME_ZONE, type OpeningHours } from "@/core/store/opening-hours";
 import { effectiveMinOrderCents } from "@/core/store/min-order";
 import { db } from "@/infra/db";
@@ -20,6 +21,8 @@ export type StoreContext = {
   knowledgeText?: string;
   /** Nome da loja (variável {loja} dos textos automáticos). */
   storeName?: string;
+  /** Personalidade da atendente configurada no painel (ausente = padrão). */
+  persona?: BotPersona;
   /** Nome da atendente configurado no painel (ausente = "Malu"). */
   attendantName?: string;
   /** Aviso de loja fechada configurado no painel (ausente = padrão da casa). */
@@ -149,6 +152,7 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
   return {
     statusText: describeStoreStatus(settings, now),
     attendantName: settings.botMessages.attendantName,
+    persona: settings.botPersona,
     ...(tenant?.name ? { storeName: tenant.name } : {}),
     closedMessage: {
       enabled: settings.botMessages.closedEnabled,

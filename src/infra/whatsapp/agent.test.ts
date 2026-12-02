@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   rows: new Map<unknown, unknown[]>(),
   writes: [] as { op: string; table: unknown; values?: unknown; set?: unknown }[],
+  persona: undefined as unknown,
 }));
 
 vi.mock("@/infra/db", () => {
@@ -61,9 +62,11 @@ vi.mock("@/infra/db/store-settings", () => ({
     estimatedDeliveryMinutes: 40,
     openingHours: {},
     address: null,
-    deliveryRules: {},
+    /* Sem personalidade: regras vazias (a loja não carrega, como sempre nestes testes). Com personalidade: loja válida. */
+    deliveryRules: h.persona ? { bands: [], city: "Maringá - PR", maxRadiusKm: 10 } : {},
     botMessages: { reopenEnabled: false },
     botKnowledge: [],
+    botPersona: h.persona,
   }),
 }));
 vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: () => undefined }));
@@ -116,6 +119,7 @@ beforeEach(() => {
   process.env.NEXT_PUBLIC_APP_URL = "https://app.test";
   h.rows.clear();
   h.writes.length = 0;
+  h.persona = undefined;
   wa.cta.mockClear();
   resetMenuCache();
   catalogLoads.n = 0;
@@ -594,6 +598,44 @@ describe("runBotTurn (Gemini mockado)", () => {
     expect(await runBotTurn(PHONE, [msg({ content: "aaa" })], d)).toBe(true);
     expect(sent).toEqual([]);
     expect(h.writes.some((w) => w.table === whatsappMessages && String((w.values as { content?: string }).content).startsWith("HANDOFF"))).toBe(true);
+  });
+
+  describe("personalidade da loja", () => {
+    const persona = (emojis: string, tone = "HAPPY") => ({ style: "OBJECTIVE", tone, emojis, advanced: { enabled: false, traits: "", quirks: "", humor: "", principles: "" } });
+
+    it("emojis = Não usar: nada do que sai para o cliente leva emoji (texto da IA)", async () => {
+      h.persona = persona("NONE");
+      const { d, sent } = deps([modelText("Claro! 😄 Posso ajudar com o cardápio 🍔")]);
+      await runBotTurn(PHONE, [msg({ content: "qual o horário?" })], d);
+      expect(sent).toEqual(["Claro! Posso ajudar com o cardápio"]);
+    });
+
+    it("emojis = Não usar: o botão do cardápio também sai sem emoji, mas o histórico guarda o texto original", async () => {
+      h.persona = persona("NONE");
+      const { d, ctas } = deps([modelCall("sendQuickMenu", { messageText: "x" })]);
+      await runBotTurn(PHONE, [msg({ content: "manda o cardápio" })], d);
+      expect(ctas).toHaveLength(1);
+      expect(ctas[0].body).not.toMatch(/\p{Extended_Pictographic}/u);
+      const saved = h.writes.find((w) => w.op === "insert" && w.table === whatsappMessages);
+      expect(String((saved?.values as { content?: string }).content)).toContain("👇"); // o original fica no histórico
+    });
+
+    it("emojis moderado (padrão): a IA fica com 1 por mensagem; sem personalidade configurada nada muda", async () => {
+      h.persona = persona("MODERATE");
+      const { d, sent } = deps([modelText("Oi! 😄 Tudo bem? 🍔")]);
+      await runBotTurn(PHONE, [msg({ content: "qual o horário?" })], d);
+      expect(sent.join(" ")).toContain("😄");
+      expect(sent.join(" ")).not.toContain("🍔");
+    });
+
+    it("o tom escolhido e a personalidade avançada chegam ao prompt da IA", async () => {
+      h.persona = { ...persona("ALWAYS", "FORMAL"), advanced: { enabled: true, traits: "paciente", quirks: "", humor: "", principles: "" } };
+      const { d, requests } = deps([modelText("Pois não.")]);
+      await runBotTurn(PHONE, [msg({ content: "qual o horário?" })], d);
+      expect(requests[0].systemInstruction).toContain("Tom formal e respeitoso");
+      expect(requests[0].systemInstruction).toContain("Use emojis na maioria das mensagens");
+      expect(requests[0].systemInstruction).toContain("- Características: paciente");
+    });
   });
 
   describe("insistência em pedir pelo chat com o link já enviado", () => {
