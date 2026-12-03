@@ -140,6 +140,10 @@ export const tenants = pgTable(
     theme: jsonb("theme"),
     /** Plano "marca própria": painel, login, erro e apps da equipe com o nome da loja (sem Brasko). O cardápio é sempre da loja. */
     whiteLabel: boolean("white_label").notNull().default(false),
+    /** SUSPENDED = cardápio visível e fechado, sem pedidos nem mensagens (ver `infra/tenant/suspension.ts`). */
+    status: text("status").$type<"ACTIVE" | "SUSPENDED">().notNull().default("ACTIVE"),
+    suspendedAt: timestamp("suspended_at", { withTimezone: true }),
+    suspensionReason: text("suspension_reason"),
     primaryColor: text("primary_color").notNull().default("#f5a623"),
     /** Programa de fidelidade governado pela plataforma (core/loyalty/program.ts); o dono da loja só lê. */
     loyaltyProgramName: text("loyalty_program_name").notNull().default("Pontos"),
@@ -965,6 +969,54 @@ export const paymentEvents = pgTable(
     index("payment_events_provider_payment_idx").on(t.providerPaymentId),
   ],
 );
+
+/* ------------------------------------------------------------------ */
+/* operador da plataforma                                              */
+/* ------------------------------------------------------------------ */
+
+/** O que o operador fez. Sem chave estrangeira: o registro sobrevive à exclusão da loja. */
+export const operatorAuditLog = pgTable(
+  "operator_audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    operatorEmail: text("operator_email").notNull(),
+    action: text("action").notNull(),
+    tenantRef: uuid("tenant_ref"),
+    tenantSlug: text("tenant_slug"),
+    details: jsonb("details").$type<Record<string, string | number | boolean>>().notNull().default({}),
+    ip: text("ip"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("operator_audit_log_created_idx").on(t.createdAt)],
+);
+
+/** Um registro por problema aberto na plataforma (ver `infra/super-admin/alerts.ts`). */
+export const operatorAlerts = pgTable("operator_alerts", {
+  key: text("key").primaryKey(),
+  kind: text("kind").notNull(),
+  tenantRef: uuid("tenant_ref"),
+  tenantSlug: text("tenant_slug"),
+  message: text("message").notNull(),
+  firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  notifiedAt: timestamp("notified_at", { withTimezone: true }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+});
+
+/** Última execução de cada agendamento e desde quando roda sem falhas. */
+export const operatorHeartbeats = pgTable("operator_heartbeats", {
+  job: text("job").primaryKey(),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }).notNull(),
+  streakStartedAt: timestamp("streak_started_at", { withTimezone: true }).notNull(),
+});
+
+export const superAdminTotp = pgTable("super_admin_totp", {
+  email: text("email").primaryKey(),
+  secretEncrypted: text("secret_encrypted").notNull(),
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  lastUsedStep: integer("last_used_step"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /* ------------------------------------------------------------------ */
 /* integrações por loja                                                */

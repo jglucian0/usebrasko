@@ -25,6 +25,7 @@ import {
   type TableSessionPayment,
 } from "@/infra/db/schema";
 import { recordTimelineEvent } from "@/infra/db/timeline";
+import { isTenantSuspended, SUSPENDED_ORDER_ERROR } from "@/infra/tenant/suspension";
 
 /* ------------------------------------------------------------------ */
 /* Configurações do salão                                              */
@@ -104,7 +105,7 @@ export async function saveTable(tenantId: string, input: TableInput): Promise<{ 
               db
                 .select({ id: tableSessions.id })
                 .from(tableSessions)
-                .where(and(eq(tableSessions.tableId, input.id), eq(tableSessions.status, "OPEN"))),
+                .where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.tableId, input.id), eq(tableSessions.status, "OPEN"))),
             ),
           ),
         );
@@ -320,14 +321,14 @@ export async function openTableSession(
   if (!table) return { ok: false, error: "Mesa não encontrada." };
   if (!table.isActive) return { ok: false, error: "Esta mesa está desativada." };
 
-  const link = await linkedSessionForTable(input.tableId);
+  const link = await linkedSessionForTable(input.tenantId, input.tableId);
   if (link) return { ok: false, error: `Esta mesa está junta com a mesa ${link.mainLabel}. Peça pela conta dela ou separe as mesas.` };
 
   const findOpen = async () => {
     const [row] = await db
       .select({ id: tableSessions.id })
       .from(tableSessions)
-      .where(and(eq(tableSessions.tableId, input.tableId), eq(tableSessions.status, "OPEN")))
+      .where(and(eq(tableSessions.tenantId, input.tenantId), eq(tableSessions.tableId, input.tableId), eq(tableSessions.status, "OPEN")))
       .limit(1);
     return row?.id ?? null;
   };
@@ -395,6 +396,7 @@ async function findTableOrderByKey(input: TableOrderInput): Promise<TableOrderRe
 export async function createTableOrder(input: TableOrderInput): Promise<TableOrderResult> {
   const repeated = await findTableOrderByKey(input);
   if (repeated) return repeated;
+  if (await isTenantSuspended(input.tenantId)) return { ok: false, error: SUSPENDED_ORDER_ERROR };
 
   const [table] = await db
     .select({ id: diningTables.id, label: diningTables.label, isActive: diningTables.isActive })
@@ -412,10 +414,10 @@ export async function createTableOrder(input: TableOrderInput): Promise<TableOrd
   let [open] = await db
     .select({ id: tableSessions.id })
     .from(tableSessions)
-    .where(and(eq(tableSessions.tableId, table.id), eq(tableSessions.status, "OPEN")))
+    .where(and(eq(tableSessions.tenantId, input.tenantId), eq(tableSessions.tableId, table.id), eq(tableSessions.status, "OPEN")))
     .limit(1);
   if (!open) {
-    const link = await linkedSessionForTable(table.id);
+    const link = await linkedSessionForTable(input.tenantId, table.id);
     if (link) open = { id: link.sessionId };
   }
   if (!open) {
@@ -665,7 +667,7 @@ export async function moveTableSession(
     .limit(1);
   if (!session) return { ok: false, error: "Conta não encontrada ou já fechada." };
   if (session.tableId === toTableId) return { ok: true };
-  const targetLink = await linkedSessionForTable(toTableId);
+  const targetLink = await linkedSessionForTable(tenantId, toTableId);
   if (targetLink) return { ok: false, error: `A mesa de destino está junta com a mesa ${targetLink.mainLabel}. Separe-a antes.` };
 
   try {
@@ -756,7 +758,7 @@ export async function closeTableSession(input: CloseSessionInput): Promise<Close
   const predominant = [...byMethod.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] as BillPayment["method"] | undefined;
 
   const valid = sessionOrders.filter((o) => o.status !== "CANCELED");
-  const linkedIds = (await db.select({ tableId: tableSessionLinks.tableId }).from(tableSessionLinks).where(eq(tableSessionLinks.sessionId, input.sessionId))).map((l) => l.tableId);
+  const linkedIds = (await db.select({ tableId: tableSessionLinks.tableId }).from(tableSessionLinks).where(and(eq(tableSessionLinks.tenantId, input.tenantId), eq(tableSessionLinks.sessionId, input.sessionId)))).map((l) => l.tableId);
   const statements = [
     db
       .update(orders)
@@ -807,12 +809,12 @@ export async function clearTableRequests(tenantId: string, tableId: string): Pro
     .from(tableSessions)
     .where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.tableId, tableId), eq(tableSessions.status, "OPEN")))
     .limit(1);
-  const link = own ? null : await linkedSessionForTable(tableId);
+  const link = own ? null : await linkedSessionForTable(tenantId, tableId);
   const sessionId = own?.id ?? link?.sessionId;
   if (sessionId) {
-    const [main] = await db.select({ tableId: tableSessions.tableId }).from(tableSessions).where(eq(tableSessions.id, sessionId)).limit(1);
+    const [main] = await db.select({ tableId: tableSessions.tableId }).from(tableSessions).where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.id, sessionId))).limit(1);
     if (main) ids.add(main.tableId);
-    for (const l of await db.select({ tableId: tableSessionLinks.tableId }).from(tableSessionLinks).where(eq(tableSessionLinks.sessionId, sessionId))) ids.add(l.tableId);
+    for (const l of await db.select({ tableId: tableSessionLinks.tableId }).from(tableSessionLinks).where(and(eq(tableSessionLinks.tenantId, tenantId), eq(tableSessionLinks.sessionId, sessionId)))) ids.add(l.tableId);
   }
   await db
     .update(diningTables)
@@ -867,9 +869,9 @@ export async function findTableByQrToken(token: string): Promise<QrTable | null>
   const [open] = await db
     .select({ id: tableSessions.id })
     .from(tableSessions)
-    .where(and(eq(tableSessions.tableId, row.id), eq(tableSessions.status, "OPEN")))
+    .where(and(eq(tableSessions.tenantId, row.tenantId), eq(tableSessions.tableId, row.id), eq(tableSessions.status, "OPEN")))
     .limit(1);
-  const link = open ? null : await linkedSessionForTable(row.id);
+  const link = open ? null : await linkedSessionForTable(row.tenantId, row.id);
   return { ...row, hasOpenSession: !!open || !!link };
 }
 
@@ -885,13 +887,14 @@ export async function requestFromTable(table: QrTable, kind: "CALL" | "BILL"): P
 }
 
 /** Quantos pedidos do QR essa mesa já recebeu nos últimos minutos (freio simples contra spam). */
-export async function recentQrOrdersCount(tableId: string, minutes: number): Promise<number> {
+export async function recentQrOrdersCount(tenantId: string, tableId: string, minutes: number): Promise<number> {
   const rows = await db
     .select({ id: orders.id })
     .from(orders)
     .innerJoin(tableSessions, eq(tableSessions.id, orders.tableSessionId))
     .where(
       and(
+        eq(orders.tenantId, tenantId),
         eq(tableSessions.tableId, tableId),
         eq(orders.origin, "QR"),
         sql`${orders.createdAt} > now() - make_interval(mins => ${minutes})`,
@@ -916,13 +919,13 @@ export async function lastClosedSession(tenantId: string, tableId: string) {
 /* ------------------------------------------------------------------ */
 
 /** A mesa está ligada à conta de outra? Devolve a conta e o nome da mesa principal. */
-export async function linkedSessionForTable(tableId: string): Promise<{ sessionId: string; mainLabel: string } | null> {
+export async function linkedSessionForTable(tenantId: string, tableId: string): Promise<{ sessionId: string; mainLabel: string } | null> {
   const [row] = await db
     .select({ sessionId: tableSessionLinks.sessionId, mainLabel: diningTables.label })
     .from(tableSessionLinks)
     .innerJoin(tableSessions, eq(tableSessions.id, tableSessionLinks.sessionId))
     .innerJoin(diningTables, eq(diningTables.id, tableSessions.tableId))
-    .where(and(eq(tableSessionLinks.tableId, tableId), eq(tableSessions.status, "OPEN")))
+    .where(and(eq(tableSessionLinks.tenantId, tenantId), eq(tableSessionLinks.tableId, tableId), eq(tableSessions.status, "OPEN")))
     .limit(1);
   return row ?? null;
 }
@@ -950,7 +953,7 @@ export async function mergeTables(
   if (!session) return { ok: false, error: "Conta não encontrada ou já fechada." };
   if (ids.includes(session.tableId)) return { ok: false, error: "A mesa principal já faz parte da conta." };
 
-  const current = await db.select({ id: tableSessionLinks.id }).from(tableSessionLinks).where(eq(tableSessionLinks.sessionId, sessionId));
+  const current = await db.select({ id: tableSessionLinks.id }).from(tableSessionLinks).where(and(eq(tableSessionLinks.tenantId, tenantId), eq(tableSessionLinks.sessionId, sessionId)));
   if (current.length + ids.length > MAX_MERGED_TABLES) return { ok: false, error: `Uma conta junta no máximo ${MAX_MERGED_TABLES} mesas extras.` };
 
   const found = await db
@@ -965,7 +968,7 @@ export async function mergeTables(
     .select({ label: diningTables.label })
     .from(tableSessions)
     .innerJoin(diningTables, eq(diningTables.id, tableSessions.tableId))
-    .where(and(eq(tableSessions.status, "OPEN"), inArray(tableSessions.tableId, ids)));
+    .where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.status, "OPEN"), inArray(tableSessions.tableId, ids)));
   if (busy.length > 0) return { ok: false, error: `A mesa ${busy[0].label} já tem uma conta aberta.` };
 
   try {
@@ -1014,12 +1017,12 @@ export async function requestBillOnce(
     .from(tableSessions)
     .where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.tableId, tableId), eq(tableSessions.status, "OPEN")))
     .limit(1);
-  const link = own ? null : await linkedSessionForTable(tableId);
+  const link = own ? null : await linkedSessionForTable(tenantId, tableId);
   const sessionId = own?.id ?? link?.sessionId;
   if (!sessionId) return { ok: false };
 
-  const [main] = await db.select({ tableId: tableSessions.tableId }).from(tableSessions).where(eq(tableSessions.id, sessionId)).limit(1);
-  const linked = await db.select({ tableId: tableSessionLinks.tableId }).from(tableSessionLinks).where(eq(tableSessionLinks.sessionId, sessionId));
+  const [main] = await db.select({ tableId: tableSessions.tableId }).from(tableSessions).where(and(eq(tableSessions.tenantId, tenantId), eq(tableSessions.id, sessionId))).limit(1);
+  const linked = await db.select({ tableId: tableSessionLinks.tableId }).from(tableSessionLinks).where(and(eq(tableSessionLinks.tenantId, tenantId), eq(tableSessionLinks.sessionId, sessionId)));
   const groupIds = [main?.tableId ?? tableId, ...linked.map((l) => l.tableId)];
   const asked = await db
     .select({ id: diningTables.id })

@@ -109,7 +109,7 @@ export async function runRatingRequests(
       }
       decided.add(order.customerId);
 
-      const [customer] = await db.select().from(customers).where(eq(customers.id, order.customerId)).limit(1);
+      const [customer] = await db.select().from(customers).where(and(eq(customers.tenantId, tenantId), eq(customers.id, order.customerId))).limit(1);
       if (!customer) continue;
       const candidates = getBrazilianPhoneVariants(customer.phone).filter((v) => v.startsWith("55"));
       const [session] = candidates.length

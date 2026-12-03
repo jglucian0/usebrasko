@@ -97,6 +97,8 @@ import { recordTimelineEvent } from "@/infra/db/timeline";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
 import { ownerPhoneTakenByOtherTenant } from "@/infra/receipts/platform-intake";
+import { isTenantSuspended, SUSPENDED_ORDER_ERROR } from "@/infra/tenant/suspension";
+import { checkProductImage } from "@/core/admin/avatar";
 
 /* ------------------------------------------------------------------ */
 /* Infra interna                                                       */
@@ -457,6 +459,7 @@ export async function createManualOrder(input: unknown): Promise<ActionResult<{ 
     };
     const existingNumber = await repeatedNumber();
     if (existingNumber !== null) return success({ orderNumber: existingNumber });
+    if (await isTenantSuspended(session.tenantId)) return failure(SUSPENDED_ORDER_ERROR);
 
     const catalog = (await loadCatalog(session.tenantId)).flatMap((c) => c.products);
     const isDelivery = data.deliveryType === "DELIVERY";
@@ -627,6 +630,8 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
         ? await db.select({ imageUrl: products.imageUrl }).from(products).where(and(eq(products.id, id), eq(products.tenantId, session.tenantId))).limit(1)
         : [];
       if (values.imageUrl !== existing?.imageUrl) {
+        const foreign = checkProductImage(values.imageUrl, session.tenantId, process.env.R2_PUBLIC_URL, process.env.MEDIA_EXTRA_HOSTS);
+        if (foreign) return failure(foreign);
         const imageCheck = await verifyMediaImage(values.imageUrl);
         if (!imageCheck.ok) return failure(imageCheck.error);
       }
@@ -960,6 +965,7 @@ export async function setStoreOpenOverride(input: unknown): Promise<ActionResult
     const parsed = setOpenOverrideSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
 
+    if (await isTenantSuspended(session.tenantId)) return failure("A loja está suspensa: não é possível abrir. Fale com a Brasko.");
     await loadStoreSettings(session.tenantId);
     await db
       .update(storeSettings)
@@ -1412,7 +1418,7 @@ export async function getAdminMarketing(): Promise<AdminMarketing | null> {
     ? await db
         .select({ id: orders.id })
         .from(orders)
-        .where(and(inArray(orders.couponId, sentCouponIds), isNotNull(orders.couponConsumedAt)))
+        .where(and(eq(orders.tenantId, session.tenantId), inArray(orders.couponId, sentCouponIds), isNotNull(orders.couponConsumedAt)))
     : [];
 
   return {

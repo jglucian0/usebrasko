@@ -6,10 +6,10 @@ import { db } from "@/infra/db";
 import { coupons, orders, products } from "@/infra/db/schema";
 
 /** Nomes dos produtos de cupons de item grátis (para mensagens). */
-async function freeProductNames(ids: (string | null)[]): Promise<Map<string, string>> {
+async function freeProductNames(tenantId: string, ids: (string | null)[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids.filter((id): id is string => !!id))];
   if (unique.length === 0) return new Map();
-  const rows = await db.select({ id: products.id, name: products.name }).from(products).where(inArray(products.id, unique));
+  const rows = await db.select({ id: products.id, name: products.name }).from(products).where(and(eq(products.tenantId, tenantId), inArray(products.id, unique)));
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
@@ -20,12 +20,12 @@ export type CouponLookup =
 export const normalizeCouponCode = (code: string): string => code.trim().toUpperCase().replace(/\s+/g, "");
 
 /** Quantos pedidos NÃO cancelados seguram cada cupom (pagos ou ainda pendentes). */
-export async function liveClaimCounts(couponIds: string[]): Promise<Map<string, number>> {
+export async function liveClaimCounts(tenantId: string, couponIds: string[]): Promise<Map<string, number>> {
   if (couponIds.length === 0) return new Map();
   const rows = await db
     .select({ couponId: orders.couponId, n: sql<number>`count(*)::int` })
     .from(orders)
-    .where(and(inArray(orders.couponId, couponIds), ne(orders.status, "CANCELED")))
+    .where(and(eq(orders.tenantId, tenantId), inArray(orders.couponId, couponIds), ne(orders.status, "CANCELED")))
     .groupBy(orders.couponId);
   return new Map(rows.filter((r) => r.couponId).map((r) => [r.couponId as string, r.n]));
 }
@@ -37,18 +37,18 @@ export async function liveClaimCounts(couponIds: string[]): Promise<Map<string, 
  */
 export async function isCouponClaimWithinLimit(orderId: string): Promise<boolean> {
   const [order] = await db
-    .select({ couponId: orders.couponId, customerId: orders.customerId, createdAt: orders.createdAt })
+    .select({ tenantId: orders.tenantId, couponId: orders.couponId, customerId: orders.customerId, createdAt: orders.createdAt })
     .from(orders)
     .where(eq(orders.id, orderId))
     .limit(1);
   if (!order?.couponId) return true;
-  const [coupon] = await db.select().from(coupons).where(eq(coupons.id, order.couponId)).limit(1);
+  const [coupon] = await db.select().from(coupons).where(and(eq(coupons.id, order.couponId), eq(coupons.tenantId, order.tenantId))).limit(1);
   if (!coupon) return true;
 
   const live = await db
     .select({ id: orders.id, customerId: orders.customerId })
     .from(orders)
-    .where(and(eq(orders.couponId, coupon.id), ne(orders.status, "CANCELED")))
+    .where(and(eq(orders.tenantId, order.tenantId), eq(orders.couponId, coupon.id), ne(orders.status, "CANCELED")))
     .orderBy(asc(orders.createdAt), asc(orders.id));
   return claimWithinLimit(
     live,
@@ -98,7 +98,7 @@ export async function lookupCoupon(tenantId: string, rawCode: string, customerId
   if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) return { ok: false, error: "Este cupom expirou." };
   if (row.maxUses != null) {
     /* Pedido pendente também segura o cupom: senão N pedidos "aguardando pagamento" usam o mesmo cupom de uso único. */
-    const live = (await liveClaimCounts([row.id])).get(row.id) ?? 0;
+    const live = (await liveClaimCounts(tenantId, [row.id])).get(row.id) ?? 0;
     if (Math.max(row.usedCount, live) >= row.maxUses) return { ok: false, error: "Este cupom já foi utilizado." };
   }
 
@@ -132,11 +132,11 @@ export async function lookupCoupon(tenantId: string, rawCode: string, customerId
     const [used] = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(orders)
-      .where(and(eq(orders.couponId, row.id), eq(orders.customerId, customerId), ne(orders.status, "CANCELED")));
+      .where(and(eq(orders.tenantId, tenantId), eq(orders.couponId, row.id), eq(orders.customerId, customerId), ne(orders.status, "CANCELED")));
     if ((used?.n ?? 0) >= row.maxUsesPerCustomer) return { ok: false, error: "Você já usou este cupom o máximo de vezes." };
   }
 
-  const names = await freeProductNames([row.freeProductId]);
+  const names = await freeProductNames(tenantId, [row.freeProductId]);
   return {
     ok: true,
     couponId: row.id,
@@ -194,9 +194,9 @@ export async function findPersonalCoupons(tenantId: string, customerId: string):
       ),
     )
     .orderBy(desc(coupons.createdAt));
-  const held = await liveClaimCounts(rows.map((r) => r.id));
+  const held = await liveClaimCounts(tenantId, rows.map((r) => r.id));
   const free = rows.filter((r) => r.maxUses == null || (held.get(r.id) ?? 0) < r.maxUses);
-  const names = await freeProductNames(free.map((r) => r.freeProductId));
+  const names = await freeProductNames(tenantId, free.map((r) => r.freeProductId));
   return free.map((row) => ({
     ok: true as const,
     couponId: row.id,

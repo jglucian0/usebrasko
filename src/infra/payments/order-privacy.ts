@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 
 import { db } from "@/infra/db";
 import { customers, orderItems, orders } from "@/infra/db/schema";
@@ -37,10 +37,10 @@ export function maskOrderSummary(input: {
 export async function loadMaskedOrderSummary(orderId: string): Promise<MaskedOrderSummary | null> {
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   if (!order) return null;
-  const [customer] = await db.select({ name: customers.name }).from(customers).where(eq(customers.id, order.customerId)).limit(1);
+  const [customer] = await db.select({ name: customers.name }).from(customers).where(and(eq(customers.tenantId, order.tenantId), eq(customers.id, order.customerId))).limit(1);
   const items = await db
     .select({ productNameSnapshot: orderItems.productNameSnapshot, quantity: orderItems.quantity })
     .from(orderItems)
-    .where(eq(orderItems.orderId, orderId));
+    .where(and(eq(orderItems.tenantId, order.tenantId), eq(orderItems.orderId, orderId)));
   return maskOrderSummary({ customerName: customer?.name ?? "", items, order });
 }

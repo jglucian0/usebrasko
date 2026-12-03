@@ -274,7 +274,7 @@ export async function rematerializeOrderLedger(orderId: string): Promise<void> {
     const tenantId = row.tenantId;
     // Pedido cancelado por inteiro segue o fluxo normal de estorno. Só o que foi cancelado por ficar SEM itens (todos os
     // itens retirados) não teve venda: os lançamentos dele deixam de valer.
-    const emptied = row.status === "CANCELED" && (await db.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, orderId)).limit(1)).length === 0;
+    const emptied = row.status === "CANCELED" && (await db.select({ id: orderItems.id }).from(orderItems).where(and(eq(orderItems.tenantId, tenantId), eq(orderItems.orderId, orderId))).limit(1)).length === 0;
     if (row.status === "CANCELED" && !emptied) return;
 
     const existing = await db

@@ -44,7 +44,7 @@ export async function submitQrOrder(input: unknown): Promise<ActionResult<{ orde
   const settings = await loadDineInSettings(table.tenantId);
   if (!settings.enabled || !settings.qrOrdering) return failure("Pedidos pelo QR estão desligados. Chame o garçom.");
 
-  if ((await recentQrOrdersCount(table.id, 10)) >= MAX_QR_ORDERS_PER_10_MIN) {
+  if ((await recentQrOrdersCount(table.tenantId, table.id, 10)) >= MAX_QR_ORDERS_PER_10_MIN) {
     return failure("Esta mesa fez muitos pedidos em pouco tempo. Chame o garçom.");
   }
 

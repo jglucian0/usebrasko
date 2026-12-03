@@ -7,6 +7,7 @@ const state = vi.hoisted(() => ({
   updates: [] as Array<Record<string, unknown>>,
 }));
 
+vi.mock("@/infra/super-admin/webhook-refusal", () => ({ noteWebhookRefusal: async () => {} }));
 vi.mock("@/infra/db", () => ({
   db: {
     select: () => ({ from: () => ({ where: () => ({ limit: async () => (state.otp ? [state.otp] : []) }) }) }),

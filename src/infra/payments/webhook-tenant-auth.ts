@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 
 import { db } from "@/infra/db";
 import { tenantPaymentCredentials } from "@/infra/db/schema";
+import { noteWebhookRefusal } from "@/infra/super-admin/webhook-refusal";
 
 import { sha256Hex, tokenMatches } from "./webhook-auth";
 
@@ -26,5 +27,7 @@ export async function authorizeTenantWebhook(request: NextRequest): Promise<{ te
     .limit(1);
 
   const matches = tokenMatches(received ? sha256Hex(received) : null, row?.hash ?? DUMMY_HASH);
+  /* Chave de uma loja que existe com token errado: é a conta dela falhando, o operador precisa saber. */
+  if (row && !matches) await noteWebhookRefusal("asaas", row.tenantId);
   return row && matches ? { tenantId: row.tenantId } : null;
 }

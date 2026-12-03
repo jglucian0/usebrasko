@@ -34,7 +34,7 @@ export const REGISTRATION_TOKEN_MINUTES = 1440;
 async function findChat(orderId: string) {
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   if (!order) return null;
-  const [customer] = await db.select().from(customers).where(eq(customers.id, order.customerId)).limit(1);
+  const [customer] = await db.select().from(customers).where(and(eq(customers.tenantId, order.tenantId), eq(customers.id, order.customerId))).limit(1);
   if (!customer) return null;
 
   // customers.phone pode estar com/sem 9º dígito e a sessão guarda o wa_id da Meta: casa pelas variações.

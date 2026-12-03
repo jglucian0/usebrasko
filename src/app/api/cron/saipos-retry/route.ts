@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { watchFromSaiposRetry } from "@/infra/super-admin/monitor";
 import { OUTSIDE_HOURS_BODY } from "@/lib/cron/business-hours";
 import { isAnyStoreWithinOperatingWindow } from "@/lib/cron/guard";
 import { retryPendingSaiposOrders } from "@/lib/saipos";
@@ -29,5 +30,6 @@ export async function GET(request: NextRequest) {
   }
   if (!(await isAnyStoreWithinOperatingWindow("saiposRetry"))) return NextResponse.json(OUTSIDE_HOURS_BODY);
   const result = await retryPendingSaiposOrders().catch(() => ({ checked: 0, synced: 0 }));
+  await watchFromSaiposRetry();
   return NextResponse.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
 }

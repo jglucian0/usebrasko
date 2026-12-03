@@ -59,7 +59,7 @@ export async function getCustomerContext(phone: string): Promise<CustomerContext
   const [last] = await db
     .select()
     .from(orders)
-    .where(and(eq(orders.customerId, customer.id), eq(orders.status, "DELIVERED")))
+    .where(and(eq(orders.tenantId, tenantId), eq(orders.customerId, customer.id), eq(orders.status, "DELIVERED")))
     .orderBy(desc(orders.createdAt))
     .limit(1);
 
@@ -68,6 +68,7 @@ export async function getCustomerContext(phone: string): Promise<CustomerContext
     .from(orders)
     .where(
       and(
+        eq(orders.tenantId, tenantId),
         eq(orders.customerId, customer.id),
         gte(orders.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
         notInArray(orders.status, ["DELIVERED", "CANCELED"]),
@@ -82,7 +83,7 @@ export async function getCustomerContext(phone: string): Promise<CustomerContext
 
   let lastOrderItems: Extract<CustomerContext, { isRegistered: true }>["lastOrderItems"] = [];
   if (last) {
-    const items = await db.select().from(orderItems).where(eq(orderItems.orderId, last.id));
+    const items = await db.select().from(orderItems).where(and(eq(orderItems.tenantId, tenantId), eq(orderItems.orderId, last.id)));
     lastOrderItems = items.map((i) => ({
       productId: i.productId,
       name: i.productNameSnapshot,
@@ -105,7 +106,7 @@ export async function getCustomerContext(phone: string): Promise<CustomerContext
     const [addr] = await db
       .select()
       .from(customerAddresses)
-      .where(eq(customerAddresses.customerId, customer.id))
+      .where(and(eq(customerAddresses.tenantId, tenantId), eq(customerAddresses.customerId, customer.id)))
       .limit(1);
     if (addr) {
       defaultAddress = {

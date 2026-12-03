@@ -9,6 +9,7 @@ import { db } from "@/infra/db";
 import { isUndefinedTable } from "@/infra/db/errors";
 import { tenantIntegrations, tenants } from "@/infra/db/schema";
 import { decryptSecret, encryptSecret } from "@/infra/security/secret-box";
+import { noteWebhookRefusal } from "@/infra/super-admin/webhook-refusal";
 
 export function integrationsEncryptionKey(): string | undefined {
   return process.env.INTEGRATIONS_ENCRYPTION_KEY || process.env.PAYMENTS_ENCRYPTION_KEY || process.env.FISCAL_ENCRYPTION_KEY || undefined;
@@ -157,5 +158,7 @@ export async function authorizeSaiposWebhook(key: string, secret: string | null)
   if (!row?.hash || !row.storeId) return null;
   const a = Buffer.from(sha256(secret));
   const b = Buffer.from(row.hash);
-  return a.length === b.length && timingSafeEqual(a, b) ? { tenantId: row.tenantId, storeId: row.storeId } : null;
+  if (a.length === b.length && timingSafeEqual(a, b)) return { tenantId: row.tenantId, storeId: row.storeId };
+  await noteWebhookRefusal("saipos", row.tenantId);
+  return null;
 }

@@ -351,6 +351,7 @@ async function orderedSince(tenantId: string, phone: string, since: Date): Promi
     .from(orders)
     .where(
       and(
+        eq(orders.tenantId, tenantId),
         inArray(
           orders.customerId,
           rows.map((r) => r.id),

@@ -8,6 +8,7 @@ const m = vi.hoisted(() => ({
   afterCbs: [] as Array<() => unknown>,
 }));
 
+vi.mock("@/infra/super-admin/webhook-refusal", () => ({ noteWebhookRefusal: async () => {} }));
 vi.mock("next/server", () => ({ after: (cb: () => unknown) => m.afterCbs.push(cb) }));
 vi.mock("@/infra/db", () => ({ db: {} }));
 vi.mock("@/infra/whatsapp/inbox", () => ({

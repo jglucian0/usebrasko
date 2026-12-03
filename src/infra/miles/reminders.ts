@@ -14,6 +14,7 @@ import { templateParams } from "@/core/whatsapp/templates";
 
 import { loadMilesConfig } from "./config";
 import { sessionAnyWhere } from "@/infra/whatsapp/tenant-data";
+import { isTenantSuspended } from "@/infra/tenant/suspension";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_MS = DAY_MS; // texto livre só até 24 h após a última mensagem do cliente
@@ -41,7 +42,7 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
     const config = await loadMilesConfig(tenantId);
     if (!config.enabled || config.rollingValidityDays <= 0) continue;
     // Loja sem número de WhatsApp próprio (e que não é a original) não envia nada: nunca usa o número de outra loja.
-    if (!(await hasWhatsAppChannel(tenantId))) continue;
+    if (!(await hasWhatsAppChannel(tenantId)) || (await isTenantSuspended(tenantId))) continue;
     const voice = await loadStoreVoice(tenantId);
 
     const rows = await db
@@ -74,7 +75,7 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
 
     for (const item of due.slice(0, MAX_PER_RUN)) {
       try {
-        const [customer] = await db.select().from(customers).where(eq(customers.id, item.customerId)).limit(1);
+        const [customer] = await db.select().from(customers).where(and(eq(customers.tenantId, tenantId), eq(customers.id, item.customerId))).limit(1);
         if (!customer) continue;
         const candidates = getBrazilianPhoneVariants(customer.phone).filter((v) => v.startsWith("55"));
         const [session] = candidates.length

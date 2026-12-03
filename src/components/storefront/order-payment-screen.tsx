@@ -101,7 +101,7 @@ export async function OrderPaymentScreen({ orderId, token }: { orderId: string; 
   const [customer] = await db
     .select({ email: customers.email, name: customers.name, documentNumber: customers.documentNumber })
     .from(customers)
-    .where(eq(customers.id, access.customerId))
+    .where(and(eq(customers.tenantId, access.tenantId), eq(customers.id, access.customerId)))
     .limit(1);
 
   const summary = anonymous ? await loadMaskedOrderSummary(order.id) : null;

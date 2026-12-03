@@ -16,6 +16,8 @@ export type StoreSettingsRow = {
   /** false = só delivery: o endereço fica interno e não há retirada no balcão. */
   hasPhysicalAddress: boolean;
   deliveryRules: DeliveryRules;
+  /** Loja suspensa pelo operador: `isOpenOverride` já vem `false` (fechada) para todo o sistema. */
+  suspended: boolean;
   isOpenOverride: boolean | null;
   autoAcceptOrders: boolean;
   estimatedDeliveryMinutes: number;
@@ -33,6 +35,7 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
   const select = () =>
     db
       .select({
+        tenantStatus: tenants.status,
         isOpenOverride: storeSettings.isOpenOverride,
         autoAcceptOrders: storeSettings.autoAcceptOrders,
         estimatedDeliveryMinutes: storeSettings.estimatedDeliveryMinutes,
@@ -47,6 +50,7 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
         linksPage: storeSettings.linksPage,
       })
       .from(storeSettings)
+      .innerJoin(tenants, eq(tenants.id, storeSettings.tenantId))
       .where(eq(storeSettings.tenantId, tenantId))
       .limit(1);
 
@@ -59,8 +63,12 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
 
   const normalize = async (row: Awaited<ReturnType<typeof select>>[number]): Promise<StoreSettingsRow> => {
     const rules = await rulesFor(row.deliveryRules);
+    const { tenantStatus, ...settings } = row;
+    const suspended = tenantStatus === "SUSPENDED";
     return {
-    ...row,
+    ...settings,
+    suspended,
+    isOpenOverride: suspended ? false : row.isOpenOverride,
     hasPhysicalAddress: row.hasPhysicalAddress !== false,
     /* O endereço base do frete É o endereço da loja (fonte única); o das regras antigas só vale se não houver outro. */
     deliveryRules: { ...rules, baseAddress: row.address?.trim() || rules.baseAddress },

@@ -25,6 +25,7 @@ import { runInDefaultStore } from "@/infra/whatsapp/web-scope";
 import { runWithWhatsAppChannel, type WhatsAppCredentials } from "@/infra/whatsapp/channel-scope";
 import { extractInboundMessages, safeEqual, verifyMetaSignature, type InboundMessage } from "@/infra/whatsapp/webhook";
 import { extractEchoes, pauseBotForOwnerReply } from "@/infra/whatsapp/echo";
+import { noteWebhookRefusal } from "@/infra/super-admin/webhook-refusal";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -139,6 +140,7 @@ async function processBotMessages(forBot: InboundMessage[], scope: WhatsAppCrede
 export async function POST(request: Request) {
   const raw = await request.text();
   if (!validSignature(raw, request.headers.get("x-hub-signature-256"))) {
+    if (request.headers.get("x-hub-signature-256")) await noteWebhookRefusal("whatsapp");
     return new Response("Invalid signature", { status: 401 });
   }
 

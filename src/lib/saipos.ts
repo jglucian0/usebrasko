@@ -110,9 +110,9 @@ async function buildPayload(orderId: string, config: SaiposConfig) {
   const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
   if (!order) throw new Error("Pedido não encontrado.");
 
-  const [customer] = await db.select().from(customers).where(eq(customers.id, order.customerId)).limit(1);
+  const [customer] = await db.select().from(customers).where(and(eq(customers.tenantId, order.tenantId), eq(customers.id, order.customerId))).limit(1);
   const settings = await loadStoreSettings(order.tenantId);
-  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+  const items = await db.select().from(orderItems).where(and(eq(orderItems.tenantId, order.tenantId), eq(orderItems.orderId, order.id)));
 
   /* Códigos PDV (produtos e adicionais). */
   const productIds = items.map((i) => i.productId).filter((id): id is string => !!id);

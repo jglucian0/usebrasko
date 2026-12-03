@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { OUTSIDE_HOURS_BODY } from "@/lib/cron/business-hours";
 import { isAnyStoreWithinOperatingWindow } from "@/lib/cron/guard";
+import { watchFromFollowups } from "@/infra/super-admin/monitor";
 import { runWhatsAppCron } from "@/infra/whatsapp/cron-run";
 
 export const dynamic = "force-dynamic";
@@ -30,5 +31,6 @@ export async function GET(request: NextRequest) {
   /* Nenhuma loja em horário (só cache): nem acorda o banco. */
   if (!(await isAnyStoreWithinOperatingWindow("whatsappFollowups"))) return NextResponse.json(OUTSIDE_HOURS_BODY);
   const summary = await runWhatsAppCron();
+  await watchFromFollowups();
   return NextResponse.json({ ok: true, ...summary }, { headers: { "Cache-Control": "no-store" } });
 }

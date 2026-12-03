@@ -47,7 +47,7 @@ export async function cancelOrderItem(input: { tenantId: string; itemId: string;
   const period = await assertPeriodsOpen(input.tenantId, [storeDate(row.createdAt), storeDate(new Date())]);
   if (!period.ok) return { ok: false, error: period.error };
 
-  const siblings = await db.select({ id: orderItems.id, totalItemCents: orderItems.totalItemCents }).from(orderItems).where(eq(orderItems.orderId, row.orderId));
+  const siblings = await db.select({ id: orderItems.id, totalItemCents: orderItems.totalItemCents }).from(orderItems).where(and(eq(orderItems.tenantId, input.tenantId), eq(orderItems.orderId, row.orderId)));
   const remaining = siblings.filter((i) => i.id !== row.item.id);
   const totals = orderTotalsFromItems(remaining);
   const emptied = remaining.length === 0;
@@ -127,7 +127,7 @@ export async function transferItems(input: { tenantId: string; itemIds: string[]
   if (!period.ok) return { ok: false, error: period.error };
 
   const sourceOrderIds = [...new Set(moving.map((m) => m.orderId))];
-  const allItems = await db.select({ id: orderItems.id, orderId: orderItems.orderId, totalItemCents: orderItems.totalItemCents }).from(orderItems).where(inArray(orderItems.orderId, sourceOrderIds));
+  const allItems = await db.select({ id: orderItems.id, orderId: orderItems.orderId, totalItemCents: orderItems.totalItemCents }).from(orderItems).where(and(eq(orderItems.tenantId, input.tenantId), inArray(orderItems.orderId, sourceOrderIds)));
   const plan = planTransfer(
     moving.map((m) => ({ id: m.item.id, orderId: m.orderId, totalItemCents: m.item.totalItemCents })),
     new Map(sourceOrderIds.map((id) => [id, allItems.filter((i) => i.orderId === id)])),

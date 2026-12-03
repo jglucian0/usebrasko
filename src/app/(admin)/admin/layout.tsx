@@ -9,7 +9,8 @@ import { getStorefrontOrigin } from "@/infra/tenant/storefront-origin";
 import { PLATFORM_SITE_ICONS } from "@/infra/brand/icons";
 import { getPanelBrand } from "@/infra/brand/panel-brand";
 import { getAdminSession } from "@/infra/auth/session";
-import { getModulesOrAll } from "@/lib/cache/store-cache";
+import { getCachedStoreConfig, getModulesOrAll } from "@/lib/cache/store-cache";
+import { SuspendedNotice } from "@/components/admin/suspended-notice";
 import { ALL_MODULES } from "@/core/store/modules";
 
 /** Aba do painel: ícone da loja só no plano "marca própria"; nos demais, o da Brasko (o cardápio segue com o da loja). */
@@ -28,11 +29,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const modules = session ? await getModulesOrAll(session.tenantId) : ALL_MODULES;
   const panelBrand = session ? await getPanelBrand(session.tenantId) : { own: false, storeName: "" };
   const storefront = session ? await getStorefrontOrigin(session.tenantId) : null;
+  const suspended = session ? !!(await getCachedStoreConfig(session.tenantId).catch(() => null))?.settings.suspended : false;
   return (
     <PanelBrandProvider brand={panelBrand}>
       <AdminProfileProvider profile={{ avatarUrl: session?.avatarUrl ?? null }}>
         <StorefrontOriginProvider origin={storefront}>
           <ModulesProvider modules={modules}>{children}</ModulesProvider>
+          {suspended ? <SuspendedNotice /> : null}
         </StorefrontOriginProvider>
       </AdminProfileProvider>
     </PanelBrandProvider>

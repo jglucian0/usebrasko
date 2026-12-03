@@ -3,7 +3,7 @@ import Link from "next/link";
 
 import { SuperAdminShell } from "@/components/super-admin/super-admin-shell";
 import { WhatsappSimulator } from "@/components/super-admin/whatsapp-simulator";
-import { requireSuperAdmin } from "@/infra/auth/super-admin-session";
+import { requireOperator } from "@/infra/super-admin/guard";
 import { listTenantsOverview } from "@/infra/super-admin/tenants";
 import { loadStoreSimulation } from "@/infra/super-admin/whatsapp-simulator";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Simulador de WhatsApp | Brasko", rob
 export const dynamic = "force-dynamic";
 
 export default async function SuperAdminSimulatorPage({ searchParams }: { searchParams: Promise<{ loja?: string | string[] }> }) {
-  const session = await requireSuperAdmin();
+  const session = await requireOperator();
   const raw = (await searchParams).loja;
   const stores = await listTenantsOverview();
   const selected = stores.find((s) => s.slug === raw) ?? stores[0] ?? null;

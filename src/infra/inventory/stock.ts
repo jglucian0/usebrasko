@@ -123,7 +123,7 @@ async function currentConsumptionLines(tenantId: string, orderId: string) {
   const items = await db
     .select({ productId: orderItems.productId, quantity: orderItems.quantity, addons: orderItems.addonsSnapshot })
     .from(orderItems)
-    .where(eq(orderItems.orderId, orderId));
+    .where(and(eq(orderItems.tenantId, tenantId), eq(orderItems.orderId, orderId)));
   const input = items.map((i) => ({
     productId: i.productId,
     quantity: i.quantity,

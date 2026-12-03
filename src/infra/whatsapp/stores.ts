@@ -26,6 +26,10 @@ export async function listWhatsAppStoreIds(): Promise<string[]> {
     const [fallback] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, defaultTenantSlug())).limit(1);
     if (fallback) ids.add(fallback.id);
   }
+  if (ids.size === 0) return [];
+  /* Loja suspensa não dispara nada. */
+  const suspended = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.status, "SUSPENDED"));
+  for (const s of suspended) ids.delete(s.id);
   return [...ids];
 }
 
