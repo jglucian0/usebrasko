@@ -71,6 +71,7 @@ vi.mock("@/infra/db/store-settings", () => ({
 }));
 vi.mock("next/server", async (orig) => ({ ...(await orig<object>()), after: () => undefined }));
 vi.mock("@/infra/db/timeline", () => ({ recordTimelineEvent: async () => undefined }));
+vi.mock("@/infra/payments/tenant-account", () => ({ isOnlinePaymentAvailable: async () => true }));
 vi.mock("@/lib/saipos", () => ({ sendOrderToSaipos: vi.fn().mockResolvedValue(undefined) }));
 const pix = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock("@/infra/payments/asaas", () => ({ createPixCharge: pix.fn }));

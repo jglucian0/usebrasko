@@ -18,6 +18,8 @@ import { coupons, customers, orders, tenants, whatsappFollowups, whatsappMessage
 import { loadStoreSettings } from "@/infra/db/store-settings";
 
 import { hasWhatsAppChannel } from "./channel";
+import { trackSend } from "@/infra/marketing/delivery";
+
 import { sendCtaUrlButton, sendTemplateMessage, sendTextMessage } from "./client";
 import { errorSummary, sendErrorReason } from "./log";
 import { getBrazilianPhoneVariants } from "./phone";
@@ -521,12 +523,13 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
       const firstName = customer && customer.isRegistered ? customer.firstName : null;
 
       let couponId: string | null = null;
+      let response: unknown;
       try {
         if (isCart && !insideWindow && template && cartPlan) {
           /* Fora das 24 h: template aprovado. O cupom do carrinho não entra (o template não tem espaço para ele). */
           const nome = firstName ?? "amigo(a)";
           const cartText = describeCartForTemplate(cartPlan.lines);
-          await send.template(item.phone, template.name, template.language, templateParams("CART", { nome, atendente: bm.attendantName, loja: storePhrase, itens: cartText }), null, cartPlan.token);
+          response = await send.template(item.phone, template.name, template.language, templateParams("CART", { nome, atendente: bm.attendantName, loja: storePhrase, itens: cartText }), null, cartPlan.token);
           await db
             .insert(whatsappMessages)
             .values({
@@ -553,7 +556,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           });
           /* Com carrinho salvo, o botão devolve o carrinho como ele deixou; sem, abre o Cardápio Rápido. */
           const url = cartPlan ? `${appUrl()}/carrinho/${cartPlan.token}` : generateQuickMenuLink(item.phone, MENU_LINK_MINUTES).url;
-          await send.cta(item.phone, coupon ? `${body}\nVálido até ${coupon.deadline}.` : body, "Finalizar pedido", url);
+          response = await send.cta(item.phone, coupon ? `${body}\nVálido até ${coupon.deadline}.` : body, "Finalizar pedido", url);
           await db
             .insert(whatsappMessages)
             .values({ tenantId, phone: item.phone, role: "assistant", content: body, mediaType: "text" })
@@ -567,19 +570,28 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
               ? abandonedChatMessage(firstName, variant, niche)
               : reopenMessage(firstName, variant, bm.attendantName, storeName, niche);
           const { url } = generateQuickMenuLink(item.phone, MENU_LINK_MINUTES);
-          await send.cta(item.phone, body, isAbandoned ? "Ver cardápio" : "Cardápio Rápido", url);
+          response = await send.cta(item.phone, body, isAbandoned ? "Ver cardápio" : "Cardápio Rápido", url);
           await db
             .insert(whatsappMessages)
             .values({ tenantId, phone: item.phone, role: "assistant", content: body, mediaType: "text" })
             .catch(() => undefined);
         } else if (template) {
-          await send.template(item.phone, template.name, template.language, reopenTemplateParams(firstName ?? "amigo(a)", bm.attendantName, storePhrase));
+          response = await send.template(item.phone, template.name, template.language, reopenTemplateParams(firstName ?? "amigo(a)", bm.attendantName, storePhrase));
           await db
             .insert(whatsappMessages)
             .values({ tenantId, phone: item.phone, role: "assistant", content: reopenMessage(firstName, 0, bm.attendantName, storeName, niche), mediaType: "text" })
             .catch(() => undefined);
         }
         summary.sent++;
+        await trackSend({
+          tenantId,
+          kind: isCart ? "CART" : isAbandoned ? "CHAT" : "REOPEN",
+          phone: item.phone,
+          response,
+          template: insideWindow ? null : (template?.name ?? null),
+          sourceId: item.id,
+          now,
+        });
       } catch (error) {
         // Sem nova tentativa (evita spam): o motivo fica registrado.
         console.error("[whatsapp-followups] falha no envio:", errorSummary(error));

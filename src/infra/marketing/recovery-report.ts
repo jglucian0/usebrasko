@@ -26,8 +26,8 @@ export type RecoveryReport = {
   winbackCents: number;
 };
 
-/** Liga cada lembrete de carrinho ao cliente (por telefone) e devolve os pedidos feitos depois dele, dentro da janela. */
-async function cartRecoveredOrders(tenantId: string, since: Date, reminders: { phone: string; sentAt: Date | null }[]) {
+/** Liga cada mensagem ao cliente (por telefone) e devolve os pedidos reais feitos depois dela, dentro da janela. */
+export async function ordersAfterMessages(tenantId: string, since: Date, reminders: { phone: string; sentAt: Date | null }[], windowMs?: number) {
   const sent = reminders.filter((r): r is { phone: string; sentAt: Date } => r.sentAt !== null);
   if (sent.length === 0) return [];
   const variantsByPhone = new Map(sent.map((r) => [r.phone, customerPhoneVariants(r.phone)]));
@@ -57,6 +57,7 @@ async function cartRecoveredOrders(tenantId: string, since: Date, reminders: { p
   return attributeCartRecoveries(
     customerReminders,
     rows.flatMap((o) => (o.customerId ? [{ id: o.id, customerId: o.customerId, createdAt: o.createdAt, totalCents: o.totalCents }] : [])),
+    windowMs,
   );
 }
 
@@ -87,7 +88,7 @@ export async function getRecoveryReport(tenantId: string, days = 30): Promise<Re
         gte(whatsappFollowups.sentAt, since),
       ),
     );
-  const cartRecovery = await cartRecoveredOrders(tenantId, since, cartReminders);
+  const cartRecovery = await ordersAfterMessages(tenantId, since, cartReminders);
 
   const reminders = await db
     .select({ wamid: whatsappMessages.wamid })

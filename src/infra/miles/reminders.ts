@@ -6,6 +6,7 @@ import { storePhrases } from "@/core/store/store-article";
 import { db } from "@/infra/db";
 import { customers, milesLedger, milesSettings, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { sendTemplateMessage, sendTextMessage } from "@/infra/whatsapp/client";
+import { trackSend } from "@/infra/marketing/delivery";
 import { errorSummary } from "@/infra/whatsapp/log";
 import { getBrazilianPhoneVariants } from "@/infra/whatsapp/phone";
 import { hasWhatsAppChannel, runInTenantWhatsAppChannel } from "@/infra/whatsapp/channel";
@@ -108,7 +109,8 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
         if (claimed.length === 0) continue; // já avisado neste ciclo
 
         try {
-          if (inWindow) await runInTenantWhatsAppChannel(tenantId, () => sendTextMessage(phone, text));
+          let response: unknown;
+          if (inWindow) response = await runInTenantWhatsAppChannel(tenantId, () => sendTextMessage(phone, text));
           else {
             const date = item.lapsesAt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
             const params = templateParams("MILES_EXPIRY", {
@@ -117,11 +119,12 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
               saldo: `${item.miles.toLocaleString("pt-BR")} ${voice.loyaltyUnit}`,
               data: date,
             });
-            await runInTenantWhatsAppChannel(tenantId, () =>
+            response = await runInTenantWhatsAppChannel(tenantId, () =>
               sendTemplateMessage(phone, template!, process.env.WHATSAPP_TEMPLATE_LANG?.trim() || "pt_BR", params),
             );
           }
           sent++;
+          await trackSend({ tenantId, kind: "MILES", phone, response, template: inWindow ? null : (template ?? null), now });
         } catch (error) {
           await db.delete(whatsappMessages).where(and(eq(whatsappMessages.tenantId, tenantId), eq(whatsappMessages.wamid, key))).catch(() => undefined);
           throw error;

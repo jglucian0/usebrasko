@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getCheckoutCustomer, getStorefrontData } from "@/actions/storefront";
 import { CheckoutForm } from "@/components/storefront/checkout-form";
 import { effectiveMinOrderCents } from "@/core/store/min-order";
+import { isOnlinePaymentAvailable } from "@/infra/payments/tenant-account";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 
 export const metadata: Metadata = { title: "Finalizar pedido", robots: { index: false, follow: false } };
@@ -17,11 +18,14 @@ export default async function CheckoutPage() {
   if (!data) notFound();
 
   const catalog = data.categories.flatMap((c) => c.products);
+  /* Sem conta de cobrança a opção nem aparece (o servidor recusa do mesmo jeito). */
+  const onlinePaymentAvailable = await isOnlinePaymentAvailable(data.tenant.id);
 
   return (
     <StorefrontShell tenant={data.tenant} store={data.store} showCartBar={false} categories={data.categories}>
       <CheckoutForm
         flagship={data.tenant.brand.flagship}
+        onlinePaymentAvailable={onlinePaymentAvailable}
         pickupAvailable={data.tenant.hasPhysicalAddress !== false}
         area={data.tenant.deliveryArea}
         etaMinutes={data.tenant.estimatedDeliveryMinutes}

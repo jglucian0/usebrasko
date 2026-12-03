@@ -26,6 +26,7 @@ import { loadStoreVoice } from "@/infra/whatsapp/store-voice";
 import { favoriteFallback } from "@/core/store/niche";
 import { generateQuickMenuLink } from "@/infra/whatsapp/tools";
 
+import { recordCampaignRun, trackSend } from "./delivery";
 import { loadCustomerProfiles } from "./profile";
 import { loadMarketingConfig } from "./settings";
 import { sessionAnyWhere } from "@/infra/whatsapp/tenant-data";
@@ -109,6 +110,14 @@ function eligibleSegment(profile: CustomerProfile, config: MarketingConfig): boo
 const saoPauloDay = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
 
 export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = defaultDeps): Promise<CampaignSummary> {
+  const summary = await runCampaign(now, deps);
+  const tenantId = await getTenantId();
+  /* Fica registrado o que aconteceu (inclusive o motivo de não enviar): é como a loja sabe que o envio está vivo. */
+  if (tenantId) await recordCampaignRun(tenantId, summary, now);
+  return summary;
+}
+
+async function runCampaign(now: Date, deps: Deps): Promise<CampaignSummary> {
   const summary: CampaignSummary = { ran: false, candidates: 0, sent: 0, skipped: 0, failed: 0 };
 
   const tenantId = await getTenantId();
@@ -147,12 +156,12 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
   // Limite por cliente: SENT dentro do intervalo mínimo, ou qualquer tentativa nas últimas 24 h.
   const capSince = new Date(now.getTime() - Math.max(config.minDaysBetween, 1) * DAY_MS);
   const recent = await db
-    .select({ customerId: marketingSends.customerId, status: marketingSends.status, createdAt: marketingSends.createdAt })
+    .select({ customerId: marketingSends.customerId, status: marketingSends.status, sentAt: marketingSends.sentAt, createdAt: marketingSends.createdAt })
     .from(marketingSends)
     .where(and(eq(marketingSends.tenantId, tenantId), gte(marketingSends.createdAt, capSince)));
   const blocked = new Set<string>();
   for (const r of recent) {
-    if (r.status === "SENT" || now.getTime() - r.createdAt.getTime() < DAY_MS) blocked.add(r.customerId);
+    if (r.status === "SENT" || r.sentAt || now.getTime() - r.createdAt.getTime() < DAY_MS) blocked.add(r.customerId);
   }
 
   // Convite ao segundo pedido: uma vez só por cliente (quem já recebeu não recebe de novo).
@@ -295,10 +304,11 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
 
       try {
         let body: string;
+        let response: unknown;
         if (insideWindow) {
           body = (isNew ? secondOrderMessage : isFrequent ? frequentMessage : winbackMessage)(copy, Math.floor(Math.random() * 2));
           const { url } = generateQuickMenuLink(session.phone, MENU_LINK_MINUTES);
-          await deps.cta(session.phone, body, "Ver cardápio", url, photo);
+          response = await deps.cta(session.phone, body, "Ver cardápio", url, photo);
         } else {
           // Segundo pedido: {{1}} nome, {{2}} atendente, {{3}} lanche, {{4}} desconto, {{5}} validade. Resgate: sem atendente.
           body = (isNew ? secondOrderMessage : winbackMessage)(copy, 0);
@@ -313,9 +323,9 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
           });
           if (templateHasHeaderImage()) {
             // Foto do lanche favorito; sem foto, a imagem da marca (o cabeçalho do template é obrigatório).
-            await deps.template(session.phone, template!.name, template!.language, bodyParams, photo ?? `${appUrl()}/og-image.jpg`);
+            response = await deps.template(session.phone, template!.name, template!.language, bodyParams, photo ?? `${appUrl()}/og-image.jpg`);
           } else {
-            await deps.template(session.phone, template!.name, template!.language, bodyParams);
+            response = await deps.template(session.phone, template!.name, template!.language, bodyParams);
           }
         }
         await db
@@ -324,6 +334,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
           .catch(() => undefined);
         await record("SENT", insideWindow ? "text" : "template", { couponId, discountPercent: percent });
         summary.sent++;
+        await trackSend({ tenantId, kind: "CAMPAIGN", phone: session.phone, response, template: insideWindow ? null : template!.name, sourceId: claimId, now });
       } catch (error) {
         // Não chegou: o cupom não fica solto por aí.
         console.error("[marketing] falha no envio:", errorSummary(error));

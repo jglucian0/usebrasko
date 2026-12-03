@@ -77,6 +77,7 @@ const MIGRATIONS = [
   "send-claims",
   "operator-controls",
   "operator-alerts",
+  "marketing-delivery",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { AddressPicker } from "@/components/storefront/address-picker";
 import type { ConfirmedAddress } from "@/components/storefront/address-book";
 import { calculateDeliveryQuote } from "@/core/delivery/quote";
+import { defaultPayChoice } from "@/core/payments/checkout-options";
 import { documentError, formatDocument, onlyDigits } from "@/core/validation/document";
 import { cn, formatCents } from "@/lib/utils";
 import { areaCityLabel, UNCONFIGURED_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
@@ -19,6 +20,8 @@ export type CheckoutPrefill = {
   /** Área de entrega e balcão da loja do link. */
   area?: DeliveryArea;
   pickupAvailable?: boolean;
+  /** false = a loja não tem conta de cobrança: só pagamento na entrega/retirada. */
+  onlinePayment?: boolean;
   /** Já existe conta neste telefone: os cupons pessoais entram sozinhos. */
   hasAccount?: boolean;
   /** Cupom que veio no link (?cupom=): vem digitado; quem já tem conta tem ele aplicado sozinho. */
@@ -87,8 +90,8 @@ const selectable = (active: boolean) =>
 /**
  * Checkout do Cardápio Rápido: o mesmo passo a passo do site (Receber, Pagamento, Revisão, rodapé com 4 pontos),
  * só que sem login: o link assinado já prova o telefone. Cliente conhecido é chamado pelo nome, vê o endereço salvo
- * e não digita nada; só quem ainda não tem nome/CPF cadastrados informa esses dois dados. O pagamento é sempre online
- * (Pix ou cartão): a escolha aqui só define a opção que já vem marcada na tela de pagamento.
+ * e não digita nada; só quem ainda não tem nome/CPF cadastrados informa esses dois dados. O pagamento online
+ * (Pix ou cartão) só aparece quando a loja tem conta de cobrança.
  */
 export function QuickCheckoutForm({
   logo,
@@ -112,7 +115,8 @@ export function QuickCheckoutForm({
 }) {
   const [step, setStep] = useState<Step>(1);
   const [receive, setReceive] = useState<Receive>("DELIVERY");
-  const [payChoice, setPayChoice] = useState<PayChoice>("PIX");
+  const onlineAvailable = prefill.onlinePayment !== false;
+  const [payChoice, setPayChoice] = useState<PayChoice>(defaultPayChoice(onlineAvailable));
   const [changeFor, setChangeFor] = useState("");
   const [noChange, setNoChange] = useState(true);
   const [includeDocument, setIncludeDocument] = useState(false);
@@ -486,6 +490,7 @@ export function QuickCheckoutForm({
             <>
               <h1 className="text-2xl font-extrabold">Forma de pagamento</h1>
 
+              {onlineAvailable ? (
               <section className={cardClass}>
                 <div className="flex items-center gap-2">
                   <QrCode className="h-4 w-4 text-[#0A2540]" strokeWidth={1.75} />
@@ -534,6 +539,7 @@ export function QuickCheckoutForm({
                   ) : null}
                 </div>
               </section>
+              ) : null}
 
               <section className={cardClass}>
                 <div className="flex items-center gap-2">

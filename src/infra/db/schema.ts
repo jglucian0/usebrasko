@@ -990,6 +990,51 @@ export const operatorAuditLog = pgTable(
   (t) => [index("operator_audit_log_created_idx").on(t.createdAt)],
 );
 
+/** Cada mensagem automática aceita pela Meta e o que aconteceu com ela depois (confirmada pelo webhook). */
+export const whatsappDeliveries = pgTable(
+  "whatsapp_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    wamid: text("wamid").notNull(),
+    kind: text("kind").notNull(),
+    phone: text("phone").notNull(),
+    /** Nome do modelo; nulo = texto livre (dentro das 24 h). */
+    template: text("template"),
+    /** Registro de origem (envio da campanha ou item da fila). */
+    sourceId: uuid("source_id"),
+    status: text("status").notNull().default("SENT"),
+    /** Última confirmação recebida da Meta (nulo = nenhuma). */
+    statusAt: timestamp("status_at", { withTimezone: true }),
+    errorCode: integer("error_code"),
+    errorText: text("error_text"),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    failedAt: timestamp("failed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("whatsapp_deliveries_wamid_uq").on(t.tenantId, t.wamid),
+    index("whatsapp_deliveries_sent_idx").on(t.tenantId, t.sentAt),
+  ],
+);
+
+/** Última passagem da campanha automática por loja e o motivo de ter (ou não) enviado. */
+export const marketingRunStatus = pgTable("marketing_run_status", {
+  tenantId: uuid("tenant_id")
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: "cascade" }),
+  ranAt: timestamp("ran_at", { withTimezone: true }).notNull(),
+  reason: text("reason"),
+  candidates: integer("candidates").notNull().default(0),
+  sent: integer("sent").notNull().default(0),
+  skipped: integer("skipped").notNull().default(0),
+  failed: integer("failed").notNull().default(0),
+  lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+});
+
 /** Um registro por problema aberto na plataforma (ver `infra/super-admin/alerts.ts`). */
 export const operatorAlerts = pgTable("operator_alerts", {
   key: text("key").primaryKey(),

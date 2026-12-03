@@ -11,6 +11,7 @@ export const OPERATOR_ACTIONS = {
   TENANT_DELETED: "Excluiu loja",
   WHATSAPP_CONNECTED: "Conectou WhatsApp",
   WHATSAPP_DISCONNECTED: "Desconectou WhatsApp",
+  MARKETING_TEST: "Disparou mensagem de teste",
 } as const;
 
 export type OperatorAction = keyof typeof OPERATOR_ACTIONS;

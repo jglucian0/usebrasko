@@ -10,6 +10,8 @@ import { customerAddresses, customers, whatsappSessions, type AddressSnapshot, t
 
 import { isProfileComplete } from "@/infra/auth/account";
 
+import { isOnlinePaymentAvailable } from "@/infra/payments/tenant-account";
+
 import { buildSnapshot } from "./draft-flow";
 import { priceCart, type Coords } from "./order-flow";
 import { customerPhoneVariants, toCustomerPhone } from "./shared";
@@ -73,6 +75,8 @@ export type QuickCheckoutPrefill = {
   /** Área de entrega e balcão da loja do link (o formulário calcula a prévia do frete com ela). */
   area?: DeliveryArea;
   pickupAvailable?: boolean;
+  /** false = a loja não tem conta de cobrança: o formulário só oferece pagar na entrega/retirada. */
+  onlinePayment?: boolean;
   defaultAddress?: {
     street: string;
     number: string;
@@ -99,8 +103,13 @@ export async function findCustomer(tenantId: string, phone: string) {
 
 /** O que o formulário precisa saber do cliente deste telefone (sugestão de endereços, nome, se precisa de senha). */
 export async function loadQuickCheckoutPrefill(tenantId: string, phone: string): Promise<QuickCheckoutPrefill> {
-  const [customer, { area }, settings] = await Promise.all([findCustomer(tenantId, phone), loadTenantDelivery(tenantId), loadStoreSettings(tenantId)]);
-  const place = { area, pickupAvailable: settings?.hasPhysicalAddress !== false };
+  const [customer, { area }, settings, onlinePayment] = await Promise.all([
+    findCustomer(tenantId, phone),
+    loadTenantDelivery(tenantId),
+    loadStoreSettings(tenantId),
+    isOnlinePaymentAvailable(tenantId),
+  ]);
+  const place = { area, pickupAvailable: settings?.hasPhysicalAddress !== false, onlinePayment };
   if (!customer) return { hasAccount: false, needsProfile: true, name: "", hasDocument: false, addresses: [], ...place };
   const rows = await db
     .select()

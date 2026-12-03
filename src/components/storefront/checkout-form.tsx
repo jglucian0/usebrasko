@@ -19,6 +19,7 @@ import { UNCONFIGURED_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/a
 import { createOrder, registerCartIntent, syncCartSnapshot, validateCoupon } from "@/actions/storefront";
 import { COUPON_COOKIE, sanitizeCouponCode } from "@/lib/campaign-link";
 import { trackInitiateCheckout, trackPurchase } from "@/lib/track";
+import { defaultPayChoice } from "@/core/payments/checkout-options";
 import { Input, Textarea } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
@@ -102,6 +103,7 @@ export function CheckoutForm({
   storeMapsQuery,
   flagship = false,
   pickupAvailable = true,
+  onlinePaymentAvailable = true,
   area = UNCONFIGURED_DELIVERY_AREA,
   etaMinutes = 40,
 }: {
@@ -113,6 +115,8 @@ export function CheckoutForm({
   flagship?: boolean;
   /** false = loja só de delivery: sem retirada e sem consumo no local. */
   pickupAvailable?: boolean;
+  /** false = a loja não tem conta de cobrança: só pagamento na entrega/retirada. */
+  onlinePaymentAvailable?: boolean;
   /** Endereço da loja para retirada/salão (nulo = não mostra) e a consulta do Google Maps. */
   storeAddress: string | null;
   storeMapsQuery: string;
@@ -140,6 +144,8 @@ export function CheckoutForm({
   const [name, setName] = useState(customer?.name ?? "");
   const [phone, setPhone] = useState(formatPhone(customer?.phone ?? ""));
   const [authOpen, setAuthOpen] = useState(false);
+  /* Código já confirmado nesta tela: se o pedido falhar e o cliente tentar de novo, não pede (nem cobra) outro. */
+  const verified = useRef(false);
   const [receive, setReceive] = useState<Receive>("DELIVERY");
   /* Escolha Entrega/Retirada feita no hero da vitrine: vale como ponto de partida. */
   useEffect(() => {
@@ -147,7 +153,7 @@ export function CheckoutForm({
     if (preferred && (pickupAvailable || preferred === "DELIVERY")) setReceive(preferred);
   }, [tenantId, pickupAvailable]);
   const [address, setAddress] = useState<ConfirmedAddress | null>(null);
-  const [payChoice, setPayChoice] = useState<PayChoice>("PIX");
+  const [payChoice, setPayChoice] = useState<PayChoice>(defaultPayChoice(onlinePaymentAvailable));
   const [changeFor, setChangeFor] = useState("");
   const [noChange, setNoChange] = useState(true);
   const [notes, setNotes] = useState("");
@@ -414,7 +420,7 @@ export function CheckoutForm({
       return;
     }
 
-    if (isGuest) {
+    if (isGuest && !verified.current) {
       /* Revisão pronta: agora confirma o WhatsApp (modal). O pedido só é criado depois da validação. */
       setAuthOpen(true);
       return;
@@ -695,6 +701,7 @@ export function CheckoutForm({
             <>
               <h1 className="text-2xl font-extrabold">Forma de pagamento</h1>
 
+              {onlinePaymentAvailable ? (
               <section className={cardClass}>
                 <div className="flex items-center gap-2">
                   <QrCode className="h-4 w-4 text-[#0A2540]" strokeWidth={1.75} />
@@ -726,6 +733,7 @@ export function CheckoutForm({
                   ) : null}
                 </div>
               </section>
+              ) : null}
 
               <section className={cardClass}>
                 <div className="flex items-center gap-2">
@@ -1064,6 +1072,7 @@ export function CheckoutForm({
                 embedded
                 autoStart={{ phone, name, cpf: documentValue }}
                 onAuthenticated={() => {
+                  verified.current = true;
                   setAuthOpen(false);
                   placeOrder();
                 }}

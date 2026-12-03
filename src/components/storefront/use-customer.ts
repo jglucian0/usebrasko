@@ -85,7 +85,8 @@ export function useCustomerFirstName(): string | null {
       .then((serverName) => {
         if (!alive || serverName === undefined) return;
         if (serverName) {
-          if (!read().name) saveCustomer({ name: serverName });
+          /* Nome guardado de outra pessoa neste aparelho (ou digitado antes do login) perde para o da conta logada. */
+          if (read().name !== serverName) saveCustomer({ name: serverName });
         } else if (read().name || read().phone) {
           try {
             window.localStorage.removeItem(CUSTOMER_PREFILL_KEY);

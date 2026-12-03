@@ -30,6 +30,8 @@ import { ProductArt } from "./product-art";
 import { saveReceiveMode, readReceiveMode, type ReceiveMode } from "./receive-mode";
 import { stepIndex } from "./featured";
 import { isOneTap, pickUpsells } from "./upsell";
+import { storefrontLinks } from "@/core/loyalty/storefront-links";
+
 import { useCustomerFirstName } from "./use-customer";
 
 const ProductModal = dynamic(() => import("./product-modal").then((m) => m.ProductModal), { ssr: false });
@@ -261,9 +263,18 @@ export function SignatureShowcaseHero({
             <span className="truncate text-sm font-bold sm:text-base">{tenant.name}</span>
           </Link>
 
-          <button type="button" onClick={goToMenu} className="hidden text-sm font-medium text-white/80 transition hover:text-white md:block">
-            Cardápio
-          </button>
+          <nav className="hidden items-center gap-8 md:flex">
+            <button type="button" onClick={goToMenu} className="text-sm font-medium text-white/80 transition hover:text-white">
+              Cardápio
+            </button>
+            {storefrontLinks({ loyaltyEnabled: tenant.moduleMarketing !== false, loyaltyName: tenant.loyaltyProgramName })
+              .filter((link) => link.href === "/milhas")
+              .map((link) => (
+                <Link key={link.href} href={link.href} className="text-sm font-medium text-white/80 transition hover:text-white">
+                  {link.label}
+                </Link>
+              ))}
+          </nav>
 
           <div className="flex shrink-0 items-center gap-2">
             <span

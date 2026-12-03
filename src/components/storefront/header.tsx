@@ -9,17 +9,13 @@ import type { CSSProperties } from "react";
 import type { PublicTenant } from "@/actions/storefront";
 import { StoreLogo } from "./store-logo";
 import type { StoreStatus } from "@/core/store/opening-hours";
+import { storefrontLinks } from "@/core/loyalty/storefront-links";
 import { lightSurface } from "@/lib/color-utils";
 import { cn } from "@/lib/utils";
 import { scrollToElement } from "@/lib/smooth-scroll";
 
 import { useCart } from "./cart-provider";
 import { useCustomerFirstName } from "./use-customer";
-
-const LINKS = [
-  { href: "/#cardapio", label: "Cardápio", ready: true },
-  { href: "/milhas", label: "Milhas", ready: true },
-] as const;
 
 export function Header({ tenant, store }: { tenant: PublicTenant; store: StoreStatus }) {
   const { count, hydrated, openCart } = useCart();
@@ -28,6 +24,7 @@ export function Header({ tenant, store }: { tenant: PublicTenant; store: StoreSt
   /* Mesma regra do hero: loja com fundo claro ganha o cabeçalho claro; a de marca própria nunca muda. */
   const surface = tenant.brand?.flagship ? null : lightSurface(tenant.surfaceColor, tenant.primaryColor);
   const light = surface !== null;
+  const links = storefrontLinks({ loyaltyEnabled: tenant.moduleMarketing !== false, loyaltyName: tenant.loyaltyProgramName });
   const textLink = light ? "text-[color:var(--surface-ink)] hover:text-[color:var(--surface-accent)]" : "text-white hover:text-gold";
 
   /* Já na home: rola direto até o cardápio, sem nova navegação ao servidor. */
@@ -54,27 +51,11 @@ export function Header({ tenant, store }: { tenant: PublicTenant; store: StoreSt
 
         {/* Navegação */}
         <nav className="hidden items-center gap-8 md:flex">
-          {LINKS.filter((link) => tenant.brand.flagship || link.href !== "/milhas").map(({ href, label, ready }) =>
-            ready ? (
-              <Link
-                key={label}
-                href={href}
-                onClick={(e) => onNavClick(e, href)}
-                className={cn("text-sm font-medium transition", textLink)}
-              >
-                {label}
-              </Link>
-            ) : (
-              <span
-                key={label}
-                title="Em breve"
-                className={cn("cursor-default text-sm font-medium", light ? "text-stone-400" : "text-white/40")}
-              >
-                {label}
-                <span className="ml-1 text-[10px] uppercase tracking-wide">em breve</span>
-              </span>
-            ),
-          )}
+          {links.map(({ href, label }) => (
+            <Link key={href} href={href} onClick={(e) => onNavClick(e, href)} className={cn("text-sm font-medium transition", textLink)}>
+              {label}
+            </Link>
+          ))}
         </nav>
 
         {/* Ações */}
