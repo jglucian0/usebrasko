@@ -10,7 +10,10 @@ import {
   samePhone,
   toLocalPhone,
 } from "@/infra/auth/otp";
+import { extractStatusUpdates } from "@/core/marketing/delivery";
 import { saveAdReferral } from "@/infra/marketing/attribution";
+import { applyStatusUpdate } from "@/infra/marketing/delivery";
+import { getTenantId } from "@/infra/whatsapp/shared";
 import { checkRateLimit } from "@/infra/security/rate-limit";
 import { db } from "@/infra/db";
 import { maskPhone } from "@/infra/security/mask";
@@ -159,6 +162,18 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     console.error("[whatsapp-webhook] falha ao pausar o bot (eco):", errorSummary(error));
+  }
+
+  /* Confirmações de entrega (aceita → entregue → lida, ou falha) das mensagens automáticas. */
+  try {
+    for (const update of extractStatusUpdates(payload)) {
+      const scope = await scopeForNumber(update.phoneNumberId);
+      if (scope === undefined) continue;
+      const tenantId = scope?.tenantId ?? (await runInDefaultStore(() => getTenantId()));
+      if (tenantId) await applyStatusUpdate(tenantId, update);
+    }
+  } catch (error) {
+    console.error("[whatsapp-webhook] falha ao registrar a entrega:", errorSummary(error));
   }
 
   try {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { AdminMarketing } from "@/actions/admin";
 import type { SalesBySource } from "@/infra/marketing/attribution";
@@ -49,7 +49,10 @@ export function MarketingTabs({
   sales,
   coupons,
   ratings,
+  delivery,
 }: {
+  /** Quadro de entrega das mensagens, montado no servidor. */
+  delivery?: ReactNode;
   ratings: RatingReport | null;
   /** Cupons ativos para qualquer cliente, para o link de campanha. */
   coupons: CampaignCoupon[];
@@ -77,6 +80,7 @@ export function MarketingTabs({
             <Kpi label="Clientes fãs" value={data.stats.fans} hint="4+ pedidos em 60 dias" />
           </section>
         ) : null}
+        {delivery}
         {funnel ? <FunnelCard report={funnel} /> : null}
         {ratings ? <RatingCard report={ratings} /> : null}
         {recovery ? <RecoveryCard recovery={recovery} /> : null}

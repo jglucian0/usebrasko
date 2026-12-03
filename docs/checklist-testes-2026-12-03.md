@@ -70,6 +70,18 @@ Marque o que passou. Se algo falhar, anote a loja, o horário e o que apareceu n
 - [ ] Duas lojas: conversas e **Falhas** separadas.
 - [ ] Textos usam "do/no" com o nome da loja corretamente.
 
+## 6b. Correções de 03/12 (tarde)
+
+- [ ] Cardápio Rápido, pagar na entrega: "Voltar ao WhatsApp" abre a conversa do número **conectado** da loja.
+- [ ] Loja sem Asaas (Armazém, Divino): o site e o Cardápio Rápido não mostram "Pagar online".
+- [ ] Depois de reconectar o Asaas (8.2), a Passaporte volta a mostrar Pix e cartão.
+- [ ] Visitante confirma o código; se o pedido falhar e ele tentar de novo, **não** recebe outro código.
+- [ ] Cabeçalho mostra o nome da conta logada (não o de um login anterior no mesmo aparelho).
+- [ ] Computador: o menu do site mostra o programa de fidelidade; com o módulo desligado, some (também no celular).
+- [ ] Configurações: todas as abas aparecem, inclusive "Página de links", no computador e no celular.
+- [ ] `/super-admin/marketing`: enviar um teste para o seu número; o status vira "Entregue" e depois "Lida".
+- [ ] Marketing da loja: o quadro "Suas mensagens estão chegando?" mostra o teste do cliente real (testes do operador não contam).
+
 ## 7. Publicar em produção
 
 - [ ] Confirmar no Asaas que a chave antiga do histórico do Git foi revogada.
