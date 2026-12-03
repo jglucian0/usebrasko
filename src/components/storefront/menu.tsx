@@ -199,21 +199,25 @@ export function Menu({
 
   /* Widget de busca rápida do hero: filtra e leva ao cardápio; atalhos de categoria rolam até a seção. */
   useEffect(() => {
+    /* Rolagens agendadas: canceladas ao desmontar (senão disparam sem a página). */
+    const timers: number[] = [];
+    const later = (run: () => void) => timers.push(window.setTimeout(run, 60));
     function onSearch(event: Event) {
       setActive("all");
       setQuery((event as CustomEvent<string>).detail ?? "");
       setSearchOpen(true);
-      window.setTimeout(() => scrollToElement(document.getElementById("cardapio")), 60);
+      later(() => scrollToElement(document.getElementById("cardapio")));
     }
     function onCategory(event: Event) {
       setActive("all");
       setQuery("");
       const id = (event as CustomEvent<string>).detail;
-      window.setTimeout(() => goToCategory(id), 60);
+      later(() => goToCategory(id));
     }
     window.addEventListener(MENU_SEARCH_EVENT, onSearch);
     window.addEventListener(MENU_CATEGORY_EVENT, onCategory);
     return () => {
+      timers.forEach((t) => window.clearTimeout(t));
       window.removeEventListener(MENU_SEARCH_EVENT, onSearch);
       window.removeEventListener(MENU_CATEGORY_EVENT, onCategory);
     };
