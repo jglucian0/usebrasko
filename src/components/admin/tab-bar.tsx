@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -18,11 +18,21 @@ export function TabBar<T extends string>({
   onChange: (id: T) => void;
   label: string;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  /* No celular a barra rola: a aba aberta vem para o meio. No computador as abas quebram de linha. */
+  useEffect(() => {
+    const bar = ref.current;
+    const active = bar?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!bar || !active) return;
+    bar.scrollTo?.({ left: Math.max(0, active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2) });
+  }, [value]);
+
   return (
     <div
+      ref={ref}
       role="tablist"
       aria-label={label}
-      className="flex w-fit max-w-full overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 [scrollbar-width:none]"
+      className="relative flex w-fit max-w-full overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 [scrollbar-width:none] md:flex-wrap md:gap-y-1 md:overflow-visible"
     >
       {tabs.map((tab) => (
         <button

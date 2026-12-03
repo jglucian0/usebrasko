@@ -152,7 +152,7 @@ function FloatingCartBar({ categories }: { categories: CatalogCategory[] }) {
 }
 
 /** Abas do rodapé no celular. O nome e o ícone da aba de fidelidade vêm da configuração da loja (definida pela plataforma). */
-function BottomTabBar({ loyaltyName, loyaltyIcon, flagship }: { loyaltyName?: string; loyaltyIcon?: string; flagship: boolean }) {
+function BottomTabBar({ loyaltyName, loyaltyIcon, flagship, loyaltyEnabled }: { loyaltyName?: string; loyaltyIcon?: string; flagship: boolean; loyaltyEnabled: boolean }) {
   const loyalty = resolveLoyalty({ name: loyaltyName, icon: loyaltyIcon });
   const LoyaltyIcon = loyaltyIconComponent(loyalty.icon);
   const pathname = usePathname();
@@ -205,7 +205,7 @@ function BottomTabBar({ loyaltyName, loyaltyIcon, flagship }: { loyaltyName?: st
   return (
     <nav
       aria-label="Navegação principal"
-      className="fixed inset-x-0 bottom-0 z-30 box-content grid h-14 grid-cols-3 items-center border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur-md md:hidden"
+      className={cn(loyaltyEnabled ? "grid-cols-3" : "grid-cols-2", "fixed inset-x-0 bottom-0 z-30 box-content grid h-14 items-center border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(0,0,0,0.06)] backdrop-blur-md md:hidden")}
     >
       <Link
         href="/#cardapio"
@@ -242,15 +242,13 @@ function BottomTabBar({ loyaltyName, loyaltyIcon, flagship }: { loyaltyName?: st
         <span className="max-w-full truncate px-1">{firstName ?? (flagship ? "Passaporte" : "Meus pedidos")}</span>
       </Link>
 
-      <Link
-        href="/milhas"
-        aria-current={onMiles ? "page" : undefined}
-        className={itemClass(onMiles)}
-      >
-        {indicator(onMiles)}
-        <LoyaltyIcon size={20} strokeWidth={1.75} />
-        <span className="max-w-full truncate px-1">{loyalty.name}</span>
-      </Link>
+      {loyaltyEnabled ? (
+        <Link href="/milhas" aria-current={onMiles ? "page" : undefined} className={itemClass(onMiles)}>
+          {indicator(onMiles)}
+          <LoyaltyIcon size={20} strokeWidth={1.75} />
+          <span className="max-w-full truncate px-1">{loyalty.name}</span>
+        </Link>
+      ) : null}
     </nav>
   );
 }
@@ -283,7 +281,7 @@ export function StorefrontShell({
         <main>{children}</main>
         <Footer tenant={tenant} />
         {showCartBar ? <FloatingCartBar categories={categories} /> : null}
-        <BottomTabBar loyaltyName={tenant.loyaltyProgramName} loyaltyIcon={tenant.loyaltyIcon} flagship={tenant.brand.flagship} />
+        <BottomTabBar loyaltyName={tenant.loyaltyProgramName} loyaltyIcon={tenant.loyaltyIcon} flagship={tenant.brand.flagship} loyaltyEnabled={tenant.moduleMarketing !== false} />
         {isPaymentRoute(pathname) ? null : <CartDrawer minOrderCents={effectiveMinOrderCents(tenant.minOrderCents)} storeOpen={store.isOpen} categories={categories} />}
       </div>
       </OverlayProvider>
