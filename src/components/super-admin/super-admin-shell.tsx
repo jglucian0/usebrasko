@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 
 const TABS = [
   { id: "lojas", label: "Lojas", href: "/super-admin" },
+  { id: "saude", label: "Saúde", href: "/super-admin/saude" },
   { id: "whatsapp", label: "WhatsApp", href: "/super-admin/whatsapp" },
   { id: "simulador", label: "Simulador", href: "/super-admin/simulador" },
   { id: "registro", label: "Registro", href: "/super-admin/registro" },
@@ -33,7 +34,7 @@ export function SuperAdminShell({ email, active, children }: { email: string; ac
           </form>
         </div>
       </header>
-      <nav aria-label="Áreas do operador" className="flex gap-1 border-b border-white/10 px-4 sm:px-8">
+      <nav aria-label="Áreas do operador" className="flex gap-1 overflow-x-auto border-b border-white/10 px-4 sm:px-8">
         {TABS.map((tab) => (
           <Link
             key={tab.id}

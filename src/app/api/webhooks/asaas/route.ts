@@ -2,6 +2,7 @@ import { type NextRequest } from "next/server";
 
 import { processAsaasWebhook } from "@/infra/payments/webhook-processor";
 import { tokenMatches } from "@/infra/payments/webhook-auth";
+import { noteWebhookRefusal } from "@/infra/super-admin/webhook-refusal";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -10,6 +11,9 @@ export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   return processAsaasWebhook(request, async (req) => {
     const expected = process.env.ASAAS_WEBHOOK_TOKEN;
-    return expected && tokenMatches(req.headers.get("asaas-access-token"), expected) ? {} : null;
+    const received = req.headers.get("asaas-access-token");
+    if (expected && tokenMatches(received, expected)) return {};
+    if (expected && received) await noteWebhookRefusal("asaas");
+    return null;
   });
 }

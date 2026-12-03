@@ -1,6 +1,7 @@
 "use client";
 
 import { Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 
@@ -10,8 +11,10 @@ import { LOYALTY_ICONS, LOYALTY_MODES, LOYALTY_MODE_LABELS, isTravelTheme, type 
 import { CUSTOMER_PORTAL_THEMES, CUSTOMER_PORTAL_THEME_LABELS, type CustomerPortalTheme } from "@/core/customer/portal";
 import { activeModuleNames, loyaltySummary, tenantAddress } from "@/core/super-admin/display";
 import { NICHES, NICHE_LABELS, type Niche } from "@/core/store/niche";
+import type { HealthLevel } from "@/core/super-admin/health";
 import type { TenantOverview } from "@/infra/super-admin/tenants";
 
+import { HEALTH_DOT, HEALTH_LABEL } from "./health-dot";
 import { TenantUrlsPanel } from "./tenant-urls-panel";
 
 type Platform = { baseDomain: string | null; panelHost: string | null };
@@ -551,7 +554,18 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
 }
 
 /** Lista de todas as lojas da plataforma, com criar e editar. */
-export function SuperAdminTenants({ tenants, baseDomain, panelHost = null }: { tenants: TenantOverview[]; baseDomain: string | null; panelHost?: string | null }) {
+export function SuperAdminTenants({
+  tenants,
+  baseDomain,
+  panelHost = null,
+  health = {},
+}: {
+  tenants: TenantOverview[];
+  baseDomain: string | null;
+  panelHost?: string | null;
+  /** Semáforo de cada loja (ver a aba Saúde). */
+  health?: Record<string, HealthLevel>;
+}) {
   const [drawer, setDrawer] = useState<{ mode: "new" } | { mode: "edit"; tenant: TenantOverview } | null>(null);
 
   return (
@@ -602,6 +616,11 @@ export function SuperAdminTenants({ tenants, baseDomain, panelHost = null }: { t
                   </td>
                   <td className="px-4 py-3 text-slate-300">{tenantAddress({ slug: t.slug, host: t.host, baseDomain })}</td>
                   <td className="px-4 py-3">
+                    {health[t.id] && health[t.id] !== "OFF" ? (
+                      <Link href={`/super-admin/saude#${t.slug}`} title={HEALTH_LABEL[health[t.id]]} aria-label={`Saúde: ${HEALTH_LABEL[health[t.id]]}`} className="mr-2 inline-block align-middle">
+                        <span className={`block h-2.5 w-2.5 rounded-full ${HEALTH_DOT[health[t.id]]}`} />
+                      </Link>
+                    ) : null}
                     <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ${t.isOpen ? "bg-emerald-500/15 text-emerald-300" : "bg-slate-500/20 text-slate-300"}`}>
                       <span className={`h-1.5 w-1.5 rounded-full ${t.isOpen ? "bg-emerald-400" : "bg-slate-400"}`} />
                       {t.suspended ? "Suspensa" : t.isOpen ? "Aberta" : "Fechada"}

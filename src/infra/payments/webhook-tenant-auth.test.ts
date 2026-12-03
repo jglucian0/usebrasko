@@ -4,6 +4,8 @@ import { fake } from "@/test/fake-db";
 
 vi.mock("@/infra/db", async () => (await import("@/test/fake-db")).makeDbModule());
 
+vi.mock("@/infra/super-admin/webhook-refusal", () => ({ noteWebhookRefusal: async () => {} }));
+
 import { sha256Hex } from "./webhook-auth";
 import { authorizeTenantWebhook } from "./webhook-tenant-auth";
 

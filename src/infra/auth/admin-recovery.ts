@@ -13,6 +13,7 @@ import {
 import { buildAdminRecoveryEmail } from "@/emails/admin-recovery-email";
 import { db } from "@/infra/db";
 import { adminPasswordResets, adminUsers } from "@/infra/db/schema";
+import { sendEmail } from "@/infra/email/resend";
 
 import { revokeAdminSessions } from "./active-session";
 import { findAdminByEmail } from "./admin-lookup";
@@ -23,21 +24,12 @@ function secret(): string {
   return value;
 }
 
-/** Envia pela Resend; sem RESEND_API_KEY só loga o código fora de produção. O remetente é sempre o da Brasko. */
+/** Sem RESEND_API_KEY só loga o código fora de produção. */
 async function sendRecoveryEmail(to: string, name: string, code: string): Promise<void> {
   const { subject, html, text } = buildAdminRecoveryEmail({ name, code });
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    if (process.env.NODE_ENV === "production") console.error("[admin-recovery] RESEND_API_KEY não configurada; e-mail não enviado.");
-    else console.info(`[admin-recovery] (dev) código para ${to}: ${code}`);
-    return;
-  }
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: process.env.RESEND_FROM ?? "Brasko <nao-responda@usebrasko.com.br>", to: [to], subject, html, text }),
-  });
-  if (!response.ok) throw new Error(`Resend respondeu ${response.status}.`);
+  if ((await sendEmail({ to: [to], subject, html, text })) === "SENT") return;
+  if (process.env.NODE_ENV === "production") console.error("[admin-recovery] RESEND_API_KEY não configurada; e-mail não enviado.");
+  else console.info(`[admin-recovery] (dev) código para ${to}: ${code}`);
 }
 
 /**

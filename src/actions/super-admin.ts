@@ -24,6 +24,8 @@ import type { OperatorAction } from "@/core/super-admin/audit";
 import { recordOperatorAction } from "@/infra/super-admin/audit";
 import { getOperator, REAUTH_ERROR, reauthenticate, SECURITY_PATH } from "@/infra/super-admin/guard";
 import { consumeTotp, totpState } from "@/infra/super-admin/totp";
+import { notifyOpenAlerts } from "@/infra/super-admin/alerts";
+import { checkMetaTokens, checkPrinting } from "@/infra/super-admin/monitor";
 
 /* Área do operador da plataforma. Toda ação confere a sessão de operador ANTES de qualquer outra coisa. */
 
@@ -151,6 +153,22 @@ export async function deleteTenantAction(input: unknown): Promise<ActionResult> 
 }
 
 const suspensionSchema = z.object({ tenantId: z.string().uuid(), suspend: z.boolean(), reason: z.string().trim().max(200).default(""), totpCode: z.string().max(12).default("") });
+
+/** "Testar agora" da tela de saúde: confere tokens e impressão e envia o que estiver pendente de aviso. */
+export async function runHealthCheckAction(): Promise<ActionResult<{ tested: number; refused: number }>> {
+  const session = await getOperator();
+  if (!session) return failure(SESSION_EXPIRED);
+  const limit = await checkRateLimit({ identifier: session.email, route: "super-admin:health-check", limit: 6, windowSeconds: 600, failClosed: false });
+  if (!limit.allowed) return failure("Teste feito há pouco. Aguarde alguns minutos.");
+  try {
+    const tokens = await checkMetaTokens();
+    await checkPrinting();
+    await notifyOpenAlerts();
+    return success(tokens);
+  } catch {
+    return failure("Não foi possível testar agora. Confira se a migração db:migrate-operator-alerts rodou neste ambiente.");
+  }
+}
 
 /** Suspende ou reativa uma loja (manual). O cardápio continua no ar, como loja fechada. */
 export async function setTenantSuspensionAction(input: unknown): Promise<ActionResult> {

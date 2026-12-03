@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { formatSuperAdminUser } from "@/core/super-admin/access";
 
-const calls = vi.hoisted(() => ({ delete: vi.fn(), create: vi.fn(), update: vi.fn(), suspend: vi.fn(), audit: vi.fn() }));
+const calls = vi.hoisted(() => ({ delete: vi.fn(), create: vi.fn(), update: vi.fn(), suspend: vi.fn(), audit: vi.fn(), tokens: vi.fn() }));
 /* Autenticador do operador: estado e códigos válidos controlados pelo teste. */
 const totp = vi.hoisted(() => ({ state: "ENABLED" as "ENABLED" | "NOT_ENABLED", valid: "123456" }));
 const jar = vi.hoisted(() => ({ value: undefined as string | undefined }));
@@ -18,6 +18,8 @@ vi.mock("@/infra/security/rate-limit", () => ({ checkRateLimit: vi.fn(), getClie
 vi.mock("@/infra/super-admin/whatsapp", () => ({ disconnectWhatsappChannel: vi.fn() }));
 vi.mock("@/infra/whatsapp/channel", () => ({ connectTenantChannel: vi.fn() }));
 vi.mock("@/infra/super-admin/audit", () => ({ recordOperatorAction: calls.audit }));
+vi.mock("@/infra/super-admin/alerts", () => ({ notifyOpenAlerts: vi.fn() }));
+vi.mock("@/infra/super-admin/monitor", () => ({ checkMetaTokens: calls.tokens, checkPrinting: vi.fn() }));
 vi.mock("@/infra/super-admin/totp", () => ({
   totpState: async () => totp.state,
   consumeTotp: async (_email: string, code: string) => code === totp.valid,
@@ -41,6 +43,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 const TENANT = "11111111-1111-4111-8111-111111111111";
+
+describe("teste de saúde", () => {
+  it("sem sessão de operador não testa token nenhum", async () => {
+    const { runHealthCheckAction } = await import("@/actions/super-admin");
+    expect((await runHealthCheckAction()).ok).toBe(false);
+    expect(calls.tokens).not.toHaveBeenCalled();
+  });
+});
 
 describe("ações do super-admin exigem a sessão de operador", () => {
   it("sem sessão: criar, editar e EXCLUIR são recusados e nada é gravado", async () => {

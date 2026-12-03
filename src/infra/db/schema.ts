@@ -990,6 +990,26 @@ export const operatorAuditLog = pgTable(
   (t) => [index("operator_audit_log_created_idx").on(t.createdAt)],
 );
 
+/** Um registro por problema aberto na plataforma (ver `infra/super-admin/alerts.ts`). */
+export const operatorAlerts = pgTable("operator_alerts", {
+  key: text("key").primaryKey(),
+  kind: text("kind").notNull(),
+  tenantRef: uuid("tenant_ref"),
+  tenantSlug: text("tenant_slug"),
+  message: text("message").notNull(),
+  firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  notifiedAt: timestamp("notified_at", { withTimezone: true }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+});
+
+/** Última execução de cada agendamento e desde quando roda sem falhas. */
+export const operatorHeartbeats = pgTable("operator_heartbeats", {
+  job: text("job").primaryKey(),
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }).notNull(),
+  streakStartedAt: timestamp("streak_started_at", { withTimezone: true }).notNull(),
+});
+
 export const superAdminTotp = pgTable("super_admin_totp", {
   email: text("email").primaryKey(),
   secretEncrypted: text("secret_encrypted").notNull(),

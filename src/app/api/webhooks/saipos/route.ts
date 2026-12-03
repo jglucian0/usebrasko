@@ -7,6 +7,7 @@ import { defaultTenantSlug } from "@/core/tenant/default-tenant";
 import { db } from "@/infra/db";
 import { tenants } from "@/infra/db/schema";
 import { processSaiposWebhook, readSaiposSecret } from "@/infra/saipos/webhook";
+import { noteWebhookRefusal } from "@/infra/super-admin/webhook-refusal";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -23,7 +24,10 @@ export async function POST(request: NextRequest) {
   if (!expected) return NextResponse.json({ error: "Webhook não configurado." }, { status: 503 });
   const a = Buffer.from(readSaiposSecret(request) ?? "");
   const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    if (a.length > 0) await noteWebhookRefusal("saipos");
+    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+  }
 
   return processSaiposWebhook(request, {
     storeId: process.env.SAIPOS_STORE_ID || null,

@@ -23,6 +23,8 @@ vi.mock("@/infra/whatsapp/stores", () => ({
 }));
 vi.mock("@/infra/whatsapp/reservation-notify", () => ({ runReservationReminders: async () => ({ sent: 0, skipped: 0 }) }));
 
+vi.mock("@/infra/super-admin/monitor", () => ({ watchFromFollowups: async () => {}, watchFromSaiposRetry: async () => {} }));
+
 import { NextRequest } from "next/server";
 
 import { GET as followupsGET } from "./whatsapp-followups/route";

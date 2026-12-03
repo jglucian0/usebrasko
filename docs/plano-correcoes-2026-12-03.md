@@ -50,7 +50,7 @@ Nada das próximas fases deve começar sobre uma produção desatualizada.
 
 ## Fase 3 — Controle no super-admin
 
-**Situação: 3.1, 3.2 e 3.3 implementados** (migração `db:migrate-operator-controls`); falta publicar.
+**Situação: 3.1 a 3.4 e 2.2 implementados** (migrações `db:migrate-operator-controls` e `db:migrate-operator-alerts`); falta publicar. Pendente fora do código: um monitor externo de disponibilidade, para o caso de TODOS os agendamentos pararem.
 
 | # | Item | Detalhe | Migração | Tam. |
 |---|---|---|---|---|
