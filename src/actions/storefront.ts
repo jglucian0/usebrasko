@@ -233,8 +233,13 @@ function afterOrderPath(order: KeyedOrder): string {
 }
 
 /** Pedido registrado: o navegador faz a navegação (redirect() dentro da action trava a tela na Cloudflare). */
-export type OrderPlaced = { ok: true; redirectTo: string };
-const placed = (redirectTo: string): OrderPlaced => ({ ok: true, redirectTo });
+export type OrderPlaced = {
+  ok: true;
+  redirectTo: string;
+  /** Pedido já aceito (pagamento na entrega/retirada): o navegador registra a compra. */
+  purchase?: { orderId: string; totalCents: number };
+};
+const placed = (redirectTo: string, purchase?: OrderPlaced["purchase"]): OrderPlaced => ({ ok: true, redirectTo, ...(purchase ? { purchase } : {}) });
 
 export async function createOrder(input: unknown): Promise<ActionFailure | OrderPlaced> {
   /* Primeira coisa: loja fechada (horário em cache) não acorda o Neon para criar pedido. */
@@ -511,7 +516,7 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
     return placed(`/pagamento/${created.orderId}`);
   }
 
-  return placed("/meus-pedidos");
+  return placed("/meus-pedidos", { orderId: created.orderId, totalCents: calc.totalCents });
 }
 
 /* ------------------------------------------------------------------ */

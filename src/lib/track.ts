@@ -91,6 +91,14 @@ export function trackInitiateCheckout(valueCents: number, itemCount: number) {
 /** `orderId` também vai como eventID: a API de Conversões (servidor) usa o mesmo, e a Meta junta os dois sem contar em dobro. */
 export function trackPurchase(orderId: string, valueCents: number) {
   adEvent(() => {
+    /* Uma vez por pedido neste navegador (recarregar a página não conta de novo). */
+    const key = `pb_purchase_${orderId}`;
+    try {
+      if (window.sessionStorage.getItem(key)) return;
+      window.sessionStorage.setItem(key, "1");
+    } catch {
+      /* sem armazenamento: segue; a Meta junta pelo eventID */
+    }
     window.fbq?.("track", "Purchase", { value: reais(valueCents), currency: "BRL" }, { eventID: orderId });
     window.gtag?.("event", "purchase", { transaction_id: orderId, currency: "BRL", value: reais(valueCents) });
   });

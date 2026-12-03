@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { validateCardExpiry } from "@/core/validation/card-expiry";
 import { documentError, formatDocument } from "@/core/validation/document";
 import { cn, formatCents } from "@/lib/utils";
+import { trackPurchase } from "@/lib/track";
 
 type PixData = { payload: string; qrCodeBase64: string; expiresAt: string | null };
 
@@ -126,6 +127,10 @@ export function PaymentView({
   const [waitingMessage, setWaitingMessage] = useState(PROCESSING_MESSAGE);
   const [confirmedStatus, setConfirmedStatus] = useState<string | null>(null);
   const submittingRef = useRef(false);
+  /* Pagamento confirmado: a compra vai para o Pixel e o Analytics (nunca em página aberta por link com token). */
+  useEffect(() => {
+    if (confirmed) trackPurchase(orderId, totalCents);
+  }, [confirmed, orderId, totalCents]);
   const [switching, setSwitching] = useState(false);
 
   /* ---------------- Pix: gera/recupera a cobrança ---------------- */
