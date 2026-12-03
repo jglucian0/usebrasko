@@ -15,6 +15,7 @@ import { businessWhatsAppNumber } from "./quick-cart";
 import { verifyWhatsAppToken, type WhatsAppTokenPayload } from "./session-token";
 import { customerPhoneVariants, getTenantId, toCustomerPhone } from "./shared";
 import { loadTenantDelivery } from "@/infra/tenant/tenant-delivery";
+import { SESSION_KEY } from "@/infra/whatsapp/tenant-data";
 
 /**
  * O telefone NUNCA vem do corpo: `.strict()` recusa qualquer campo extra (inclusive `phone`)
@@ -180,9 +181,9 @@ export async function completeRegistration(raw: unknown): Promise<RegistrationRe
   /* Vincula a sessão: o próximo contato cai no Fluxo A (cliente cadastrado). */
   await db
     .insert(whatsappSessions)
-    .values({ phone, customerId: customer.id })
+    .values({ tenantId, phone, customerId: customer.id })
     .onConflictDoUpdate({
-      target: whatsappSessions.phone,
+      target: SESSION_KEY,
       set: { customerId: customer.id, updatedAt: new Date() },
     });
 

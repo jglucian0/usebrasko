@@ -1,6 +1,6 @@
 "use server";
 
-import { desc, eq, gt, or } from "drizzle-orm";
+import { and, desc, eq, gt, or } from "drizzle-orm";
 import { z } from "zod";
 
 import { getActiveAdminSession as getAdminSession } from "@/infra/auth/active-session";
@@ -9,6 +9,7 @@ import { customers, whatsappMessages, whatsappSessions, type WhatsAppSessionStat
 import { HANDOFF_MINUTES } from "@/infra/whatsapp/tools";
 
 import { failure, success, type ActionResult } from "./result";
+import { sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 export type WhatsAppChatView = {
   phone: string;
@@ -30,7 +31,8 @@ async function requireAdmin() {
 }
 
 export async function listWhatsAppChats(): Promise<ActionResult<WhatsAppChatView[]>> {
-  if (!(await requireAdmin())) return failure("Sessão expirada. Faça login novamente.");
+  const admin = await requireAdmin();
+  if (!admin) return failure("Sessão expirada. Faça login novamente.");
 
   const now = new Date();
   const rows = await db
@@ -42,11 +44,14 @@ export async function listWhatsAppChats(): Promise<ActionResult<WhatsAppChatView
       customerName: customers.name,
     })
     .from(whatsappSessions)
-    .leftJoin(customers, eq(customers.id, whatsappSessions.customerId))
+    .leftJoin(customers, and(eq(customers.id, whatsappSessions.customerId), eq(customers.tenantId, whatsappSessions.tenantId)))
     .where(
-      or(
-        gt(whatsappSessions.lastInteractionAt, new Date(now.getTime() - RECENT_MS)),
-        gt(whatsappSessions.botPausedUntil, now),
+      and(
+        eq(whatsappSessions.tenantId, admin.tenantId),
+        or(
+          gt(whatsappSessions.lastInteractionAt, new Date(now.getTime() - RECENT_MS)),
+          gt(whatsappSessions.botPausedUntil, now),
+        ),
       ),
     )
     .orderBy(desc(whatsappSessions.lastInteractionAt))
@@ -74,7 +79,7 @@ export async function takeOverWhatsAppChat(input: unknown): Promise<ActionResult
   const updated = await db
     .update(whatsappSessions)
     .set({ botPausedUntil: until, updatedAt: new Date() })
-    .where(eq(whatsappSessions.phone, parsed.data.phone))
+    .where(sessionWhere(session.tenantId, parsed.data.phone))
     .returning({ phone: whatsappSessions.phone });
   if (updated.length === 0) return failure("Conversa não encontrada.");
 
@@ -82,6 +87,7 @@ export async function takeOverWhatsAppChat(input: unknown): Promise<ActionResult
   await db
     .insert(whatsappMessages)
     .values({
+      tenantId: session.tenantId,
       phone: parsed.data.phone,
       role: "system",
       content: `HANDOFF: conversa assumida por ${session.name} (IA pausada por ${HANDOFF_MINUTES} min)`,
@@ -102,13 +108,14 @@ export async function resumeWhatsAppBot(input: unknown): Promise<ActionResult<nu
   const updated = await db
     .update(whatsappSessions)
     .set({ botPausedUntil: null, updatedAt: new Date() })
-    .where(eq(whatsappSessions.phone, parsed.data.phone))
+    .where(sessionWhere(session.tenantId, parsed.data.phone))
     .returning({ phone: whatsappSessions.phone });
   if (updated.length === 0) return failure("Conversa não encontrada.");
 
   await db
     .insert(whatsappMessages)
     .values({
+      tenantId: session.tenantId,
       phone: parsed.data.phone,
       role: "system",
       content: `HANDOFF: IA reativada por ${session.name}`,

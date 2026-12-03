@@ -8,7 +8,9 @@ import { getWhatsAppChannelScope } from "./channel-scope";
 import { getTenantScope } from "./tenant-scope";
 import { signWhatsAppToken } from "./session-token";
 import { defaultTenantSlug, isDefaultTenantSlug } from "@/core/tenant/default-tenant";
-import { isPassportBrand, PASSPORT_CANONICAL_URL, PASSPORT_REVIEW_URL } from "@/core/themes/passport-travel/identity";
+import { isPassportBrand } from "@/core/themes/passport-travel/identity";
+import { parseHostConfig } from "@/core/tenant/host";
+import { flagshipBaseUrl } from "@/core/whatsapp/channel";
 
 /** Contexto de uma execução do agente. O telefone vem da conversa, nunca do modelo. */
 export type ToolContext = {
@@ -36,14 +38,15 @@ export type CtaButton = {
 
 /** URL pública sempre absoluta, com https:// e sem barra final (nunca relativa nem "undefined"). */
 export function appUrl(): string {
-  let base = (getWhatsAppChannelScope()?.baseUrl || getTenantScope()?.baseUrl || process.env.NEXT_PUBLIC_APP_URL || PASSPORT_CANONICAL_URL).trim().replace(/\/+$/, "");
+  /* Sem escopo vale a loja padrão; o endereço do ambiente só entra se servir cardápio (nunca o do painel). */
+  let base = (
+    getWhatsAppChannelScope()?.baseUrl ||
+    getTenantScope()?.baseUrl ||
+    flagshipBaseUrl({ envUrl: process.env.NEXT_PUBLIC_APP_URL, host: null, config: parseHostConfig(process.env) })
+  ).trim().replace(/\/+$/, "");
   if (!/^https?:\/\//i.test(base)) base = `https://${base}`;
   return base;
 }
-
-/** Avaliação da loja no Google (enviada pelo sistema depois de um elogio; a IA nunca escreve este link). */
-export const GOOGLE_REVIEW_URL =
-  process.env.GOOGLE_REVIEW_URL?.trim() || PASSPORT_REVIEW_URL;
 
 /** Validade do link de pagamento enviado pelo WhatsApp. */
 export const ORDER_PAYMENT_TOKEN_MINUTES = 120;

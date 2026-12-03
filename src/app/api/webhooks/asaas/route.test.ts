@@ -346,7 +346,7 @@ describe("estorno e chargeback após a aprovação", () => {
     vi.mocked(cancelOrderOnSaipos).mockResolvedValue({ ok: true });
     const res = await POST(req(ev("evt_rf1", "PAYMENT_REFUNDED", "REFUNDED")));
     expect(await res.json()).toMatchObject({ flagged: "refund", saiposCancelStatus: "CANCELLED" });
-    expect(cancelOrderOnSaipos).toHaveBeenCalledWith("saipos-99");
+    expect(cancelOrderOnSaipos).toHaveBeenCalledWith(expect.any(String), "saipos-99");
     const [payment, ord] = fake.batches[0];
     expect(payment.set).toMatchObject({ status: "REFUNDED" });
     expect(ord.set).toMatchObject({ status: "CANCELED" });

@@ -49,13 +49,24 @@ describe("isKnownBotNumber", () => {
 });
 
 describe("storefrontBaseUrl", () => {
-  const base = { slug: "divino", host: null, baseDomain: "usebrasko.com.br", flagship: false };
+  const config = { baseDomain: "usebrasko.com.br", panelHost: "app.usebrasko.com.br" };
+  const base = { slug: "divino", host: null, flagship: false, envUrl: "https://app.usebrasko.com.br", config };
   it("domínio próprio vence; senão o subdomínio da plataforma", () => {
     expect(storefrontBaseUrl({ ...base, host: "pedidos.divino.com.br" })).toBe("https://pedidos.divino.com.br");
     expect(storefrontBaseUrl(base)).toBe("https://divino.usebrasko.com.br");
   });
-  it("a loja de marca própria usa o endereço do ambiente (nulo); sem domínio da plataforma também", () => {
-    expect(storefrontBaseUrl({ ...base, flagship: true })).toBeNull();
-    expect(storefrontBaseUrl({ ...base, baseDomain: "" })).toBeNull();
+  it("sem domínio próprio nem domínio da plataforma: nulo", () => {
+    expect(storefrontBaseUrl({ ...base, config: { ...config, baseDomain: "" } })).toBeNull();
+  });
+  it("marca própria com o ambiente apontando para o PAINEL: nunca usa o painel", () => {
+    const flag = { ...base, slug: "passaporteburguer", flagship: true };
+    expect(storefrontBaseUrl({ ...flag, host: "passaporteburguer.com.br" })).toBe("https://passaporteburguer.com.br");
+    expect(storefrontBaseUrl(flag)).toBe("https://www.passaporteburguer.com.br");
+    expect(storefrontBaseUrl({ ...flag, envUrl: "https://usebrasko.com.br" })).toBe("https://www.passaporteburguer.com.br");
+  });
+  it("marca própria com endereço de cardápio no ambiente (ou localhost): usa ele", () => {
+    const flag = { ...base, flagship: true };
+    expect(storefrontBaseUrl({ ...flag, envUrl: "https://www.passaporteburguer.com.br/" })).toBe("https://www.passaporteburguer.com.br");
+    expect(storefrontBaseUrl({ ...flag, envUrl: "http://localhost:3000" })).toBe("http://localhost:3000");
   });
 });

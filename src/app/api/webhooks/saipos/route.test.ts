@@ -47,8 +47,8 @@ describe("POST /api/webhooks/saipos (cod_store)", () => {
     expect(state.selects).toBe(0);
   });
 
-  it("evento da nossa loja segue para a busca do pedido", async () => {
+  it("evento da nossa loja segue para a busca da loja padrão (e só dela)", async () => {
     await call({ event: "CONCLUDED", cod_store: "123", order_id: "x" });
-    expect(state.selects).toBe(1);
+    expect(state.selects).toBe(1); // sem a loja padrão no banco de mentira, nenhum pedido é procurado
   });
 });

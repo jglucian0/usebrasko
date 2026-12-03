@@ -35,6 +35,7 @@ import { notifyOfflineOrderPlaced } from "./notifications";
 import { getBrazilianPhoneVariants } from "./phone";
 import { checkoutUrl, getTenantId, toCustomerPhone, type ToolContext } from "./shared";
 import { loadTenantDelivery } from "@/infra/tenant/tenant-delivery";
+import { sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 export type Coords = { lat: number; lon: number; city: string };
 
@@ -210,7 +211,7 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
   const [session] = await db
     .select()
     .from(whatsappSessions)
-    .where(eq(whatsappSessions.phone, ctx.phone))
+    .where(sessionWhere(tenantId, ctx.phone))
     .limit(1);
   // Pagamento sempre online, escolhido na página (Pix é só o padrão inicial; lá o cliente troca para cartão).
   const requested = parsed.data.paymentMethod ?? session?.paymentMethod ?? null;
@@ -277,7 +278,7 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
       sessionStartedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(and(eq(whatsappSessions.phone, ctx.phone), sql`jsonb_array_length(${whatsappSessions.draftCart}) > 0`))
+    .where(and(sessionWhere(tenantId, ctx.phone), sql`jsonb_array_length(${whatsappSessions.draftCart}) > 0`))
     .returning({ phone: whatsappSessions.phone });
   if (claimed.length === 0) return { ok: false, error: "Esse pedido já foi finalizado." };
 
@@ -291,7 +292,7 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
         state: session.state,
         sessionStartedAt: session.sessionStartedAt,
       })
-      .where(eq(whatsappSessions.phone, ctx.phone));
+      .where(sessionWhere(tenantId, ctx.phone));
 
   const addressSnapshot: AddressSnapshot | null = address && zone ? { ...address, deliveryZoneId: zone.id, neighborhood: zone.neighborhood } : null;
 
@@ -335,7 +336,7 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
         .where(eq(orders.tenantId, tenantId));
       const orderNumber = (row?.last ?? 100) + 1;
       const orderId = crypto.randomUUID();
-      const attribution = await resolveOrderAttribution({ channel: "whatsapp", phone: ctx.phone });
+      const attribution = await resolveOrderAttribution({ channel: "whatsapp", tenantId, phone: ctx.phone });
       try {
         await db.batch([
           db.insert(orders).values({
@@ -410,7 +411,7 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
 
   /* Pediu: o que estava pendente na fila de retornos (lembrete de carrinho incluído) sai agora. */
   const { cancelPendingFollowupsOnOrder } = await import("./followups");
-  await cancelPendingFollowupsOnOrder(customer.phone);
+  await cancelPendingFollowupsOnOrder(tenantId, customer.phone);
 
   const base = {
     ok: true as const,

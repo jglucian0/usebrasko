@@ -73,10 +73,11 @@ export async function loadFailuresReport(tenantId: string, period: FailurePeriod
     sql`(${orders.saiposSyncStatus} = 'FAILED' or ${orders.saiposCancelStatus} = 'MANUAL_ACTION_REQUIRED')`,
   );
   const paymentsWhere = and(eq(orders.tenantId, tenantId), eq(payments.status, "FAILED"), gte(payments.createdAt, since));
-  const followupsWhere = and(eq(whatsappFollowups.status, "CANCELLED"), like(whatsappFollowups.outcome, "SEND_FAILED%"), gte(whatsappFollowups.createdAt, since));
+  const followupsWhere = and(eq(whatsappFollowups.tenantId, tenantId), eq(whatsappFollowups.status, "CANCELLED"), like(whatsappFollowups.outcome, "SEND_FAILED%"), gte(whatsappFollowups.createdAt, since));
   const campaignsWhere = and(eq(marketingSends.tenantId, tenantId), eq(marketingSends.status, "FAILED"), gte(marketingSends.createdAt, since));
   // Ao esgotar as tentativas o bot dá o item como processado e grava este registro de sistema (ver inbox.ts: alertStore).
   const inboxWhere = and(
+    eq(whatsappMessages.tenantId, tenantId),
     eq(whatsappMessages.role, "system"),
     like(whatsappMessages.content, "HANDOFF: o assistente não conseguiu responder%"),
     gte(whatsappMessages.createdAt, since),
@@ -150,6 +151,7 @@ export async function loadFailuresReport(tenantId: string, period: FailurePeriod
       .from(whatsappFollowups)
       .where(
         and(
+          eq(whatsappFollowups.tenantId, tenantId),
           eq(whatsappFollowups.status, "SKIPPED"),
           inArray(whatsappFollowups.outcome, ["WINDOW_EXPIRED_NO_TEMPLATE", "NO_SAVED_CART"]),
           gte(whatsappFollowups.createdAt, since),

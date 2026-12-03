@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { cartItemInputSchema } from "@/core/schemas/cart";
@@ -15,6 +15,7 @@ import { verifyWhatsAppToken } from "./session-token";
 import { getTenantId, type ToolContext } from "./shared";
 import { errorSummary } from "./log";
 import { isDefaultTenantSlug } from "@/core/tenant/default-tenant";
+import { currentWaTenantId, sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 /** Sacola do Cardápio Rápido. Atalho "Repetir pedido" (QUICK_CHECKOUT): sem itens, usa o rascunho já salvo na sessão. */
 export const quickItemsSchema = z
@@ -35,7 +36,8 @@ export async function resolveQuickItems(
   rawItems: z.infer<typeof quickItemsSchema>,
 ): Promise<{ ok: true; items: WhatsAppDraftCartItem[] } | { ok: false; status: number; error: string }> {
   if (purpose === "QUICK_CHECKOUT") {
-    const [session] = await db.select().from(whatsappSessions).where(eq(whatsappSessions.phone, phone)).limit(1);
+    const tenantId = await currentWaTenantId();
+    const [session] = await db.select().from(whatsappSessions).where(sessionWhere(tenantId, phone)).limit(1);
     const items = session?.draftCart ?? [];
     if (items.length === 0) return { ok: false, status: 422, error: "Seu pedido não está mais salvo. Peça um novo no WhatsApp." };
     return { ok: true, items };
@@ -143,6 +145,7 @@ export async function submitQuickCart(raw: unknown): Promise<QuickCartResult> {
   const claimed = await db
     .insert(whatsappMessages)
     .values({
+      tenantId,
       wamid: claimKey,
       phone,
       role: "user",
@@ -156,7 +159,7 @@ Subtotal: ${formatCents(itemsPriced.calc.subtotalCents)}`,
   if (claimed.length === 0) {
     return { status: 409, body: { ok: false, error: "Esse link já foi usado. Peça um novo no WhatsApp." } };
   }
-  const release = () => db.delete(whatsappMessages).where(eq(whatsappMessages.wamid, claimKey)).catch(() => undefined);
+  const release = () => db.delete(whatsappMessages).where(and(eq(whatsappMessages.tenantId, tenantId), eq(whatsappMessages.wamid, claimKey))).catch(() => undefined);
 
   try {
     const saved = await saveCheckoutSession(tenantId, phone, items, prepared);

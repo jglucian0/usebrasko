@@ -11,6 +11,7 @@ import { ORDER_CHANGE_HANDOFF_MINUTES, orderChangeFor, orderChangeReply } from "
 import { repeatLastOrder } from "./repeat-order";
 import {
   MENU_BUTTON_BODIES,
+  shouldAttachMenu,
   MENU_BUTTON_BODY,
   MENU_BUTTON_FRESH_MS,
   MENU_REMINDER_REPLIES,
@@ -48,6 +49,7 @@ import {
   MENU_SHOW_LINK_IN_BODY,
   reviewReply,
 } from "./guardrails";
+import { currentWaTenantId, sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 const MAX_TOOL_ROUNDS = 6;
 const MAX_MEDIA_BYTES = 12 * 1024 * 1024;
@@ -277,6 +279,7 @@ CANCELAMENTO
 
 /* Carga paralela do turno: cliente, sessão e cardápio (cache de 5 min) vão direto no prompt. */
 async function loadSession(phone: string): Promise<TurnContext["session"]> {
+  const tenantId = await currentWaTenantId();
   const [row] = await db
     .select({
       state: whatsappSessions.state,
@@ -287,7 +290,7 @@ async function loadSession(phone: string): Promise<TurnContext["session"]> {
       sessionStartedAt: whatsappSessions.sessionStartedAt,
     })
     .from(whatsappSessions)
-    .where(eq(whatsappSessions.phone, phone))
+    .where(sessionWhere(tenantId, phone))
     .limit(1);
   if (!row) return EMPTY_SESSION;
   const a = row.deliveryAddress;
@@ -365,10 +368,12 @@ type HistoryRow = { role: string; content: string; createdAt: Date };
 
 /** Últimas mensagens do telefone (fora do lote atual), mais recentes primeiro. */
 async function loadRecentMessages(phone: string, excludeWamids: string[]): Promise<HistoryRow[]> {
-  const where =
-    excludeWamids.length > 0
-      ? and(eq(whatsappMessages.phone, phone), notInArray(whatsappMessages.wamid, excludeWamids))
-      : eq(whatsappMessages.phone, phone);
+  const tenantId = await currentWaTenantId();
+  const where = and(
+    eq(whatsappMessages.tenantId, tenantId),
+    eq(whatsappMessages.phone, phone),
+    excludeWamids.length > 0 ? notInArray(whatsappMessages.wamid, excludeWamids) : undefined,
+  );
   return db
     .select({ role: whatsappMessages.role, content: whatsappMessages.content, createdAt: whatsappMessages.createdAt })
     .from(whatsappMessages)
@@ -409,11 +414,13 @@ export type AgentDeps = {
 };
 
 async function hasNewerInbound(phone: string, batchWamids: string[]): Promise<boolean> {
+  const tenantId = await currentWaTenantId();
   const rows = await db
     .select({ id: whatsappInboxBuffer.id })
     .from(whatsappInboxBuffer)
     .where(
       and(
+        eq(whatsappInboxBuffer.tenantId, tenantId),
         eq(whatsappInboxBuffer.phone, phone),
         eq(whatsappInboxBuffer.processed, false),
         batchWamids.length > 0 ? notInArray(whatsappInboxBuffer.wamid, batchWamids) : undefined,
@@ -453,9 +460,10 @@ const clip = (text: string, max: number) => {
 };
 
 async function recordAssistant(phone: string, content: string) {
+  const tenantId = await currentWaTenantId();
   await db
     .insert(whatsappMessages)
-    .values({ phone, role: "assistant", content, mediaType: "text" })
+    .values({ tenantId, phone, role: "assistant", content, mediaType: "text" })
     .catch(() => undefined);
 }
 
@@ -757,6 +765,26 @@ export async function runBotTurn(
         await escalateForToday(phone, ctx.cta ? "Cliente pediu o cardápio várias vezes sem concluir o pedido" : "O bot repetiria a mesma resposta (não está entendendo o cliente)");
         await cancelFollowups(phone, "CUSTOMER_ACTIVE").catch(() => undefined);
         return true;
+      }
+    }
+
+    // Resposta só em texto que aponta para o link (ou primeira resposta a quem quer pedir): o botão vai junto.
+    if (!deterministic && !ctx.cta) {
+      const lastButton = [...selectSessionMessages(recent, context.session.sessionStartedAt)]
+        .reverse()
+        .find((r) => r.role === "assistant" && MENU_BUTTON_BODIES.some((b) => r.content.includes(b)));
+      const attach = shouldAttachMenu({
+        reply,
+        texts: messages.map((m) => m.content),
+        firstReply: greetingMode !== "IN_CONVERSATION",
+        storeOpen: !!context.store && !/fechad/i.test(context.store.statusText),
+        hasActiveOrder: context.customer.isRegistered && !!context.customer.activeOrder,
+        menuSentRecently: !!lastButton && Date.now() - new Date(lastButton.createdAt).getTime() < MENU_BUTTON_FRESH_MS,
+      });
+      if (attach) {
+        preface = [...preface, ...splitReply(reply)];
+        reply = MENU_BUTTON_BODY;
+        ctx.cta = menuCta(MENU_BUTTON_BODY);
       }
     }
 

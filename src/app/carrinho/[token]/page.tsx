@@ -5,7 +5,8 @@ import Link from "next/link";
 import { getStorefrontData } from "@/actions/storefront";
 import { RestoreCart } from "@/components/storefront/restore-cart";
 import { restoreSavedCart } from "@/core/cart/saved-cart";
-import { loadCartSnapshotByToken } from "@/infra/carts";
+import { findCartTenantId, loadCartSnapshotByToken } from "@/infra/carts";
+import { redirectToStoreHost } from "@/infra/tenant/link-redirect";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ function Notice({ title, text }: { title: string; text: string }) {
 /** Link do lembrete de carrinho: devolve o carrinho como o cliente deixou (só o que ainda está disponível) e abre o checkout. */
 export default async function RestoreCartPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  await redirectToStoreHost(await findCartTenantId(token), `/carrinho/${encodeURIComponent(token)}`);
   const data = await getStorefrontData();
   if (!data) return <Notice title="Loja indisponível" text="Não conseguimos carregar o cardápio agora. Tente de novo em instantes." />;
 

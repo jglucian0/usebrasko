@@ -1,4 +1,4 @@
-import { gt, count } from "drizzle-orm";
+import { and, count, eq, gt } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { getActiveAdminSession as getAdminSession } from "@/infra/auth/active-session";
@@ -30,7 +30,7 @@ export async function GET() {
   const [orders, [handoffs], tableCalls] = await Promise.all([
     loadAdminOrders(session.tenantId, { sweep: false }),
     /* Atendimentos humanos pedidos pelo bot do WhatsApp (bot pausado e ainda vigente). */
-    db.select({ total: count() }).from(whatsappSessions).where(gt(whatsappSessions.botPausedUntil, new Date())),
+    db.select({ total: count() }).from(whatsappSessions).where(and(eq(whatsappSessions.tenantId, session.tenantId), gt(whatsappSessions.botPausedUntil, new Date()))),
     loadTableCalls(session.tenantId).catch(() => []),
   ]);
 

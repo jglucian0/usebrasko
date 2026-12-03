@@ -4,6 +4,7 @@ import { db } from "@/infra/db";
 import { addons, customers, orderItems, orders, products, tenants } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 import { recordTimelineEvent } from "@/infra/db/timeline";
+import { listSaiposStoreIds, loadIntegrations } from "@/infra/integrations/store";
 
 /**
  * Integração com a Saipos Order API (https://order-api.saipos.com).
@@ -28,20 +29,33 @@ export type SaiposSyncResult =
   | { ok: true; saiposOrderId: string | null }
   | { ok: false; skipped?: boolean; error: string };
 
-function readConfig(): SaiposConfig | null {
-  const partnerId = process.env.SAIPOS_PARTNER_ID;
-  const secret = process.env.SAIPOS_SECRET;
-  const storeId = process.env.SAIPOS_STORE_ID;
-  if (!partnerId || !secret || !storeId) return null;
-  const baseUrl = (process.env.SAIPOS_API_URL || "https://order-api.saipos.com").replace(/\/+$/, "");
-  return { baseUrl, partnerId, secret, storeId };
+const apiBaseUrl = () => (process.env.SAIPOS_API_URL || "https://order-api.saipos.com").replace(/\/+$/, "");
+
+/** A conta Saipos DA LOJA do pedido (a do ambiente só vale para a loja padrão). Nula = loja sem PDV conectado. */
+async function readConfig(tenantId: string): Promise<SaiposConfig | null> {
+  const { saipos } = await loadIntegrations(tenantId);
+  if (!saipos) return null;
+  return { baseUrl: apiBaseUrl(), partnerId: saipos.partnerId, secret: saipos.secret, storeId: saipos.storeId };
+}
+
+/** Confere as credenciais no Saipos antes de salvar. */
+export async function verifySaiposCredentials(input: { partnerId: string; secret: string; storeId: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await getAccessToken({ baseUrl: apiBaseUrl(), ...input }, true);
+    return { ok: true };
+  } catch (error) {
+    console.warn("[saipos] credenciais recusadas:", error instanceof Error ? error.message.slice(0, 200) : "erro");
+    return { ok: false, error: "O Saipos não aceitou o ID do parceiro e o segredo. Confira os dados." };
+  }
 }
 
 /* ------------------------------------------------------------------ */
 /* Token (cache em memória por instância serverless)                    */
 /* ------------------------------------------------------------------ */
 
-let tokenCache: { token: string; expiresAt: number } | null = null;
+/* Um token por conta: o de uma loja nunca é usado em outra. */
+const tokenCache = new Map<string, { token: string; expiresAt: number }>();
+const accountKey = (c: SaiposConfig) => `${c.baseUrl}|${c.partnerId}|${c.secret}`;
 
 async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
   return fetch(url, { ...init, cache: "no-store", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
@@ -63,9 +77,8 @@ function pickString(source: Record<string, unknown> | null, keys: string[]): str
 }
 
 async function getAccessToken(config: SaiposConfig, forceRefresh = false): Promise<string> {
-  if (!forceRefresh && tokenCache && tokenCache.expiresAt > Date.now() + TOKEN_SAFETY_MARGIN_MS) {
-    return tokenCache.token;
-  }
+  const cached = tokenCache.get(accountKey(config));
+  if (!forceRefresh && cached && cached.expiresAt > Date.now() + TOKEN_SAFETY_MARGIN_MS) return cached.token;
 
   const response = await fetchWithTimeout(`${config.baseUrl}/auth`, {
     method: "POST",
@@ -83,7 +96,7 @@ async function getAccessToken(config: SaiposConfig, forceRefresh = false): Promi
   const expiresInSeconds = Number(json?.expires_in ?? json?.expiresIn);
   const ttl =
     Number.isFinite(expiresInSeconds) && expiresInSeconds > 0 ? expiresInSeconds * 1000 : DEFAULT_TOKEN_TTL_MS;
-  tokenCache = { token, expiresAt: Date.now() + ttl };
+  tokenCache.set(accountKey(config), { token, expiresAt: Date.now() + ttl });
   return token;
 }
 
@@ -163,7 +176,7 @@ async function buildPayload(orderId: string, config: SaiposConfig) {
       ? {
           delivery_address: {
             country: "BR",
-            state: process.env.SAIPOS_DEFAULT_STATE || "PR",
+            state: /-\s*([A-Za-z]{2})\s*$/.exec(settings?.deliveryRules.city ?? "")?.[1]?.toUpperCase() ?? (process.env.SAIPOS_DEFAULT_STATE || "PR"),
             city: address.city || (settings?.deliveryRules.city ?? "").replace(/\s*-\s*[A-Z]{2}$/i, ""),
             district: address.district || address.neighborhood,
             street_name: address.street,
@@ -248,14 +261,9 @@ async function markSync(orderId: string, values: SyncValues) {
  */
 export async function sendOrderToSaipos(orderId: string): Promise<SaiposSyncResult> {
   try {
-    const config = readConfig();
-    if (!config) {
-      await markSync(orderId, { saiposSyncStatus: "DISABLED", saiposLastError: null });
-      return { ok: false, skipped: true, error: "Integração Saipos não configurada." };
-    }
-
     const [current] = await db
       .select({
+        tenantId: orders.tenantId,
         status: orders.saiposSyncStatus,
         saiposOrderId: orders.saiposOrderId,
         orderStatus: orders.status,
@@ -269,6 +277,12 @@ export async function sendOrderToSaipos(orderId: string): Promise<SaiposSyncResu
       return { ok: false, skipped: true, error: "Pedido sem pagamento confirmado." };
     }
     if (current.status === "SYNCED") return { ok: true, saiposOrderId: current.saiposOrderId };
+
+    const config = await readConfig(current.tenantId);
+    if (!config) {
+      await markSync(orderId, { saiposSyncStatus: "DISABLED", saiposLastError: null });
+      return { ok: false, skipped: true, error: "Integração Saipos não configurada." };
+    }
 
     const payload = await buildPayload(orderId, config);
     const response = await postOrder(config, payload);
@@ -311,13 +325,15 @@ export async function sendOrderToSaipos(orderId: string): Promise<SaiposSyncResu
  * PENDING/FAILED no Saipos. Só considera pedidos das últimas 3 h e com mais de 45 s (não disputa com o envio inicial). Lote pequeno: cada envio gasta ~10 subrequests e o Worker tem limite por invocação.
  */
 export async function retryPendingSaiposOrders(limit = 3, minAgeMs = 45_000): Promise<{ checked: number; synced: number }> {
-  if (!readConfig()) return { checked: 0, synced: 0 };
+  const storeIds = await listSaiposStoreIds();
+  if (storeIds.length === 0) return { checked: 0, synced: 0 };
   const now = Date.now();
   const rows = await db
     .select({ id: orders.id })
     .from(orders)
     .where(
       and(
+        inArray(orders.tenantId, storeIds),
         or(eq(orders.saiposSyncStatus, "PENDING"), eq(orders.saiposSyncStatus, "FAILED")),
         notInArray(orders.status, ["AWAITING_PAYMENT", "CANCELED"]),
         gte(orders.createdAt, new Date(now - 3 * 60 * 60_000)),
@@ -348,9 +364,9 @@ export type SaiposCancelResult =
  * Resposta 200 `{ status: true }`; 400 sem detalhes. Nunca lança: qualquer recusa vira `ok: false`
  * e o fluxo cai em "ação manual necessária". `SAIPOS_CANCEL_PATH` permite sobrescrever o caminho.
  */
-export async function cancelOrderOnSaipos(saiposOrderId: string): Promise<SaiposCancelResult> {
+export async function cancelOrderOnSaipos(tenantId: string, saiposOrderId: string): Promise<SaiposCancelResult> {
   try {
-    const config = readConfig();
+    const config = await readConfig(tenantId);
     if (!config) return { ok: false, unsupported: true, error: "Integração Saipos não configurada." };
     const path = process.env.SAIPOS_CANCEL_PATH?.trim() || "/cancel-order";
 

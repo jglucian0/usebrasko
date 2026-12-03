@@ -9,6 +9,9 @@ import { errorSummary } from "@/infra/whatsapp/log";
 import { getBrazilianPhoneVariants } from "@/infra/whatsapp/phone";
 import { appUrl } from "@/infra/whatsapp/shared";
 import { ATTRIBUTION_COOKIE, sanitizeAttribution, type AdReferral, type Attribution } from "@/lib/attribution";
+import { currentWaTenantId, SESSION_KEY, sessionAnyWhere } from "@/infra/whatsapp/tenant-data";
+import { loadIntegrations } from "@/infra/integrations/store";
+import { tenantBaseUrl } from "@/infra/whatsapp/channel";
 
 const AD_REFERRAL_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -29,19 +32,20 @@ export async function saveAdReferral(phone: string, referral: unknown): Promise<
     at: new Date().toISOString(),
   };
   if (!value.sourceId && !value.headline && !value.ctwaClid) return;
+  const tenantId = await currentWaTenantId();
   await db
     .insert(whatsappSessions)
-    .values({ phone, adReferral: value })
-    .onConflictDoUpdate({ target: whatsappSessions.phone, set: { adReferral: value } });
+    .values({ tenantId, phone, adReferral: value })
+    .onConflictDoUpdate({ target: SESSION_KEY, set: { adReferral: value } });
 }
 
-async function sessionReferral(phone: string): Promise<AdReferral | null> {
+async function sessionReferral(tenantId: string, phone: string): Promise<AdReferral | null> {
   const variants = getBrazilianPhoneVariants(phone);
   if (variants.length === 0) return null;
   const rows = await db
     .select({ adReferral: whatsappSessions.adReferral, phone: whatsappSessions.phone })
     .from(whatsappSessions)
-    .where(inArray(whatsappSessions.phone, variants));
+    .where(sessionAnyWhere(tenantId, variants));
   const found = rows.map((r) => r.adReferral).find((r): r is AdReferral => !!r?.at);
   if (!found) return null;
   return Date.now() - new Date(found.at).getTime() <= AD_REFERRAL_DAYS * DAY_MS ? found : null;
@@ -65,10 +69,10 @@ async function cookieAttribution(): Promise<Attribution | null> {
  * Origem do pedido: anúncio de clique-para-WhatsApp (se a conversa nasceu dele) > UTM/cliques guardados no navegador >
  * origem padrão do canal. Nunca lança: o pedido não pode falhar por causa de rastreio.
  */
-export async function resolveOrderAttribution(opts: {
-  channel: "site" | "whatsapp";
-  phone?: string | null;
-}): Promise<Attribution> {
+/** Pelo WhatsApp, a conversa (e o anúncio que a abriu) é a da loja do pedido. */
+type AttributionInput = { channel: "site" } | { channel: "whatsapp"; tenantId: string; phone: string };
+
+export async function resolveOrderAttribution(opts: AttributionInput): Promise<Attribution> {
   const attribution = await resolveCore(opts);
   if (opts.channel !== "site") return attribution;
   try {
@@ -79,10 +83,10 @@ export async function resolveOrderAttribution(opts: {
   }
 }
 
-async function resolveCore(opts: { channel: "site" | "whatsapp"; phone?: string | null }): Promise<Attribution> {
+async function resolveCore(opts: AttributionInput): Promise<Attribution> {
   try {
-    if (opts.phone) {
-      const referral = await sessionReferral(opts.phone);
+    if (opts.channel === "whatsapp") {
+      const referral = await sessionReferral(opts.tenantId, opts.phone);
       if (referral) {
         return {
           source: "meta",
@@ -108,15 +112,13 @@ const sha256 = (value: string) => createHash("sha256").update(value.trim().toLow
 /**
  * API de Conversões da Meta: avisa a compra paga do lado do servidor (pega pedidos que o navegador não vê: WhatsApp,
  * pagamento por PIX confirmado depois). Usa o id do pedido como `event_id`: com o evento do Pixel no navegador a Meta
- * conta uma venda só. Precisa de NEXT_PUBLIC_META_PIXEL_ID e META_CAPI_TOKEN; sem eles não faz nada.
+ * conta uma venda só. Usa o pixel e o token da loja do pedido (`infra/integrations/store.ts`).
  */
 export async function sendPurchaseEvent(orderId: string): Promise<void> {
-  const pixelId = process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
-  const token = process.env.META_CAPI_TOKEN?.trim();
-  if (!pixelId || !token) return;
   try {
     const [row] = await db
       .select({
+        tenantId: orders.tenantId,
         total: orders.totalCents,
         createdAt: orders.createdAt,
         attribution: orders.attribution,
@@ -128,6 +130,10 @@ export async function sendPurchaseEvent(orderId: string): Promise<void> {
       .where(eq(orders.id, orderId))
       .limit(1);
     if (!row) return;
+    /* A compra vai SOMENTE para o pixel da loja do pedido; loja sem pixel e token não envia nada. */
+    const { metaPixelId: pixelId, metaCapiToken: token } = await loadIntegrations(row.tenantId);
+    if (!pixelId || !token) return;
+    const sourceUrl = (await tenantBaseUrl(row.tenantId)) ?? appUrl();
     const intl = getBrazilianPhoneVariants(row.phone).find((v) => v.startsWith("55"));
     const attr = sanitizeAttribution(row.attribution);
     const userData: Record<string, unknown> = {};
@@ -151,7 +157,7 @@ export async function sendPurchaseEvent(orderId: string): Promise<void> {
             event_time: Math.floor(Date.now() / 1000),
             event_id: orderId,
             action_source: actionSource,
-            event_source_url: appUrl(),
+            event_source_url: sourceUrl,
             user_data: userData,
             custom_data: { currency: "BRL", value: row.total / 100 },
           },

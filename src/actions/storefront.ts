@@ -467,7 +467,7 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
       /* Pediu: o carrinho salvo (resgate) deixa de valer. */
       await deleteCartSnapshot(customer.id).catch(() => undefined);
       const { cancelPendingFollowupsOnOrder } = await import("@/infra/whatsapp/followups");
-      await cancelPendingFollowupsOnOrder(customer.phone);
+      await cancelPendingFollowupsOnOrder(tenant.id, customer.phone);
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
       // Corrida de duplo clique: outra requisição já gravou o pedido com a mesma chave.
@@ -860,7 +860,7 @@ export async function registerCartIntent(rawItems?: unknown): Promise<void> {
     if (!limit.allowed) return;
     await snapshotCart(session, rawItems);
     const { enqueueAbandonedCartFollowup } = await import("@/infra/whatsapp/followups");
-    await enqueueAbandonedCartFollowup(session.phone);
+    await enqueueAbandonedCartFollowup(session.tenantId, session.phone);
   } catch {
     /* lembrete é um extra */
   }

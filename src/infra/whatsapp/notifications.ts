@@ -1,4 +1,4 @@
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { buildBotBrand } from "@/core/store/bot-brand";
 import { storePhrases } from "@/core/store/store-article";
@@ -21,6 +21,7 @@ import { getBrazilianPhoneVariants } from "./phone";
 import { appUrl } from "./shared";
 import { loadStoreVoice } from "./store-voice";
 import { errorSummary } from "./log";
+import { sessionAnyWhere, sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 /** A Meta só aceita texto livre até 24h depois da última mensagem do cliente. */
 const SESSION_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -42,7 +43,7 @@ async function findChat(orderId: string) {
   const [session] = await db
     .select()
     .from(whatsappSessions)
-    .where(inArray(whatsappSessions.phone, candidates))
+    .where(sessionAnyWhere(order.tenantId, candidates))
     .limit(1);
   if (!session) return null;
   if (Date.now() - session.lastInteractionAt.getTime() > SESSION_WINDOW_MS) return null;
@@ -68,10 +69,10 @@ async function inOrderChannel(orderId: string, fn: () => Promise<void>): Promise
 }
 
 /** Envio único por (pedido, tipo): o registro com wamid `notif:*` é ao mesmo tempo o histórico e a trava. */
-async function claimNotification(phone: string, key: string, content: string): Promise<boolean> {
+async function claimNotification(tenantId: string, phone: string, key: string, content: string): Promise<boolean> {
   const claimed = await db
     .insert(whatsappMessages)
-    .values({ wamid: key, phone, role: "assistant", content, mediaType: "text" })
+    .values({ tenantId, wamid: key, phone, role: "assistant", content, mediaType: "text" })
     .onConflictDoNothing({ target: whatsappMessages.wamid })
     .returning({ id: whatsappMessages.id });
   return claimed.length > 0;
@@ -88,18 +89,18 @@ async function paymentConfirmed(orderId: string): Promise<void> {
 
     const milesLine = await milesEarnedLine(orderId);
     const key = `notif:${orderId}:paid`;
-    if (!(await claimNotification(session.phone, key, text + milesLine))) return; // já enviada
+    if (!(await claimNotification(order.tenantId, session.phone, key, text + milesLine))) return; // já enviada
     try {
       await sendTextMessage(session.phone, text + milesLine);
     } catch (error) {
-      await db.delete(whatsappMessages).where(eq(whatsappMessages.wamid, key)).catch(() => undefined);
+      await db.delete(whatsappMessages).where(and(eq(whatsappMessages.tenantId, order.tenantId), eq(whatsappMessages.wamid, key))).catch(() => undefined);
       throw error;
     }
 
     await db
       .update(whatsappSessions)
       .set({ state: "COMPLETED", updatedAt: new Date() })
-      .where(eq(whatsappSessions.phone, session.phone))
+      .where(sessionWhere(order.tenantId, session.phone))
       .catch(() => undefined);
 
     /* Cadastro pós-pagamento (sem OTP: o telefone já foi provado pela conversa). */
@@ -143,17 +144,17 @@ async function offlineOrderPlaced(orderId: string): Promise<void> {
     );
 
     const key = `notif:${orderId}:placed`;
-    if (!(await claimNotification(session.phone, key, text))) return;
+    if (!(await claimNotification(order.tenantId, session.phone, key, text))) return;
     try {
       await sendTextMessage(session.phone, text);
     } catch (error) {
-      await db.delete(whatsappMessages).where(eq(whatsappMessages.wamid, key)).catch(() => undefined);
+      await db.delete(whatsappMessages).where(and(eq(whatsappMessages.tenantId, order.tenantId), eq(whatsappMessages.wamid, key))).catch(() => undefined);
       throw error;
     }
     await db
       .update(whatsappSessions)
       .set({ state: "COMPLETED", updatedAt: new Date() })
-      .where(eq(whatsappSessions.phone, session.phone))
+      .where(sessionWhere(order.tenantId, session.phone))
       .catch(() => undefined);
   } catch (error) {
     console.error("[whatsapp-notify] falha (pedido offline):", errorSummary(error));
@@ -167,11 +168,11 @@ async function readyForPickup(orderId: string): Promise<void> {
     if (!chat || chat.order.deliveryType !== "PICKUP" || chat.order.status !== "READY_FOR_PICKUP") return;
     const text = readyForPickupText(chat.order.orderNumber, chat);
     const key = `notif:${orderId}:ready`;
-    if (!(await claimNotification(chat.session.phone, key, text))) return;
+    if (!(await claimNotification(chat.order.tenantId, chat.session.phone, key, text))) return;
     try {
       await sendTextMessage(chat.session.phone, text);
     } catch (error) {
-      await db.delete(whatsappMessages).where(eq(whatsappMessages.wamid, key)).catch(() => undefined);
+      await db.delete(whatsappMessages).where(and(eq(whatsappMessages.tenantId, chat.order.tenantId), eq(whatsappMessages.wamid, key))).catch(() => undefined);
       throw error;
     }
   } catch (error) {
@@ -186,11 +187,11 @@ async function outForDelivery(orderId: string): Promise<void> {
     if (!chat || chat.order.deliveryType !== "DELIVERY" || chat.order.status !== "OUT_FOR_DELIVERY") return;
     const text = outForDeliveryText(chat.order.orderNumber);
     const key = `notif:${orderId}:out`;
-    if (!(await claimNotification(chat.session.phone, key, text))) return;
+    if (!(await claimNotification(chat.order.tenantId, chat.session.phone, key, text))) return;
     try {
       await sendTextMessage(chat.session.phone, text);
     } catch (error) {
-      await db.delete(whatsappMessages).where(eq(whatsappMessages.wamid, key)).catch(() => undefined);
+      await db.delete(whatsappMessages).where(and(eq(whatsappMessages.tenantId, chat.order.tenantId), eq(whatsappMessages.wamid, key))).catch(() => undefined);
       throw error;
     }
   } catch (error) {

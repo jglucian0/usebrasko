@@ -1,3 +1,5 @@
+import { isTrackableLocation } from "@/core/integrations/tracking";
+
 /** Eventos de anúncio no navegador (Meta Pixel e Google Analytics 4). Seguros mesmo sem os scripts carregados. */
 
 type Fbq = (...args: unknown[]) => void;
@@ -40,6 +42,13 @@ export function funnelEvent(event: FunnelEventName, productId?: string) {
   });
 }
 
+/** Evento para terceiros: nunca a partir de um endereço com segredo ou da área da equipe. */
+function adEvent(fn: () => void) {
+  safe(() => {
+    if (isTrackableLocation(window.location.pathname, window.location.search)) fn();
+  });
+}
+
 export type TrackItem = { id: string; name: string; priceCents: number; quantity: number };
 
 const reais = (cents: number) => Math.round(cents) / 100;
@@ -54,7 +63,7 @@ function safe(fn: () => void) {
 
 export function trackAddToCart(item: TrackItem) {
   funnelEvent("ADD_TO_CART", item.id);
-  safe(() => {
+  adEvent(() => {
     const value = reais(item.priceCents * item.quantity);
     window.fbq?.("track", "AddToCart", {
       content_ids: [item.id],
@@ -73,7 +82,7 @@ export function trackAddToCart(item: TrackItem) {
 
 export function trackInitiateCheckout(valueCents: number, itemCount: number) {
   funnelEvent("CHECKOUT");
-  safe(() => {
+  adEvent(() => {
     window.fbq?.("track", "InitiateCheckout", { value: reais(valueCents), currency: "BRL", num_items: itemCount });
     window.gtag?.("event", "begin_checkout", { currency: "BRL", value: reais(valueCents) });
   });
@@ -81,7 +90,7 @@ export function trackInitiateCheckout(valueCents: number, itemCount: number) {
 
 /** `orderId` também vai como eventID: a API de Conversões (servidor) usa o mesmo, e a Meta junta os dois sem contar em dobro. */
 export function trackPurchase(orderId: string, valueCents: number) {
-  safe(() => {
+  adEvent(() => {
     window.fbq?.("track", "Purchase", { value: reais(valueCents), currency: "BRL" }, { eventID: orderId });
     window.gtag?.("event", "purchase", { transaction_id: orderId, currency: "BRL", value: reais(valueCents) });
   });

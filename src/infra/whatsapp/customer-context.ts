@@ -6,6 +6,7 @@ import { customerAddresses, customers, orderItems, orders, whatsappSessions } fr
 
 import { getBrazilianPhoneVariants } from "./phone";
 import { getTenantId } from "./shared";
+import { sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 /* ------------------------------------------------------------------ */
 /* 1. Contexto do cliente (pré-carregado no systemInstruction)           */
@@ -52,7 +53,7 @@ export async function getCustomerContext(phone: string): Promise<CustomerContext
   await db
     .update(whatsappSessions)
     .set({ customerId: customer.id })
-    .where(eq(whatsappSessions.phone, phone))
+    .where(sessionWhere(tenantId, phone))
     .catch(() => undefined);
 
   const [last] = await db

@@ -10,11 +10,18 @@ const HOUR = 3600;
 const DAY = 86_400;
 const IP_MAX_SENDS_PER_HOUR = 10;
 const DEFAULT_DAILY_CAP = 300;
+/** Fatia de uma loja: o abuso numa não derruba o acesso por código das outras. */
+const DEFAULT_STORE_DAILY_CAP = 200;
 
 /** Teto global de envios por dia (disjuntor de custo contra OTP pumping). OTP_DAILY_SEND_CAP sobrescreve. */
 function dailyCap(): number {
   const n = Number(process.env.OTP_DAILY_SEND_CAP);
   return Number.isInteger(n) && n > 0 ? n : DEFAULT_DAILY_CAP;
+}
+
+function storeDailyCap(): number {
+  const n = Number(process.env.OTP_STORE_DAILY_SEND_CAP);
+  return Number.isInteger(n) && n > 0 ? n : DEFAULT_STORE_DAILY_CAP;
 }
 
 type Limit = { route: string; identifier: string; limit: number; windowSeconds: number };
@@ -33,9 +40,12 @@ export async function guardOtpSend({
   phone,
   ip,
   paid = true,
+  tenantId,
 }: {
   phone: string;
   ip: string;
+  /** Loja do endereço onde o código foi pedido. */
+  tenantId?: string;
   /** false nos modos sem custo por envio (inbound/window): não consome o teto global de custo. */
   paid?: boolean;
 }): Promise<OtpGuardResult> {
@@ -55,6 +65,15 @@ export async function guardOtpSend({
       limit: { route: "otp-ip-hourly", identifier: ip, limit: IP_MAX_SENDS_PER_HOUR, windowSeconds: HOUR },
       message: "Muitas solicitações deste dispositivo. Tente novamente mais tarde.",
     },
+    ...(tenantId
+      ? [
+          {
+            reason: "daily" as const,
+            limit: { route: "otp-store-day", identifier: tenantId, limit: storeDailyCap(), windowSeconds: DAY },
+            message: "Serviço de verificação temporariamente indisponível. Tente novamente mais tarde.",
+          },
+        ]
+      : []),
     {
       reason: "daily",
       limit: { route: "otp-global-day", identifier: "all", limit: dailyCap(), windowSeconds: DAY },

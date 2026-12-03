@@ -22,6 +22,13 @@ beforeEach(() => {
 });
 
 describe("guardOtpSend (anti OTP pumping)", () => {
+  it("cada loja tem a própria fatia diária, antes do teto da plataforma", async () => {
+    rl.deny.add("otp-store-day");
+    expect(await guardOtpSend({ ...who, tenantId: "loja-1" })).toMatchObject({ ok: false, reason: "daily" });
+    expect(rl.calls.find((c) => c.route === "otp-store-day")).toMatchObject({ identifier: "loja-1" });
+    expect(rl.calls.some((c) => c.route === "otp-global-day")).toBe(false);
+  });
+
   it("libera quando nenhum limite estourou e aplica os 4 limites, todos falhando fechado", async () => {
     expect((await guardOtpSend(who)).ok).toBe(true);
     const byRoute = Object.fromEntries(rl.calls.map((c) => [c.route, c]));

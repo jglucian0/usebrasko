@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { OUTSIDE_HOURS_BODY } from "@/lib/cron/business-hours";
-import { isJobWithinOperatingWindow } from "@/lib/cron/guard";
+import { isAnyStoreWithinOperatingWindow } from "@/lib/cron/guard";
 import { retryPendingSaiposOrders } from "@/lib/saipos";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
   if (!secret || !authorized(request.headers.get("authorization"), secret)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!(await isJobWithinOperatingWindow("saiposRetry"))) return NextResponse.json(OUTSIDE_HOURS_BODY);
+  if (!(await isAnyStoreWithinOperatingWindow("saiposRetry"))) return NextResponse.json(OUTSIDE_HOURS_BODY);
   const result = await retryPendingSaiposOrders().catch(() => ({ checked: 0, synced: 0 }));
   return NextResponse.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -21,9 +21,10 @@ import { isKnownBotNumber } from "@/core/whatsapp/channel";
 import { isPlatformNumber } from "@/core/whatsapp/platform-inbox";
 import { handlePlatformMessages } from "@/infra/receipts/platform-intake";
 import { findChannelByNumber } from "@/infra/whatsapp/channel";
+import { runInDefaultStore } from "@/infra/whatsapp/web-scope";
 import { runWithWhatsAppChannel, type WhatsAppCredentials } from "@/infra/whatsapp/channel-scope";
 import { extractInboundMessages, safeEqual, verifyMetaSignature, type InboundMessage } from "@/infra/whatsapp/webhook";
-import { extractEchoRecipients, pauseBotForOwnerReply } from "@/infra/whatsapp/echo";
+import { extractEchoes, pauseBotForOwnerReply } from "@/infra/whatsapp/echo";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -97,9 +98,22 @@ async function sendConfirmation(phoneNumberId: string | undefined, to: string, t
   }
 }
 
-/** Roda `fn` com o número da loja (credenciais + loja do bot); sem canal, no fluxo da loja original. */
+/** Roda `fn` com o número da loja (credenciais + loja do bot); sem canal, no escopo da loja original (número do ambiente). */
 function inChannel<T>(scope: WhatsAppCredentials | null, fn: () => Promise<T>): Promise<T> {
-  return scope ? runWithWhatsAppChannel(scope, fn) : fn();
+  return scope ? runWithWhatsAppChannel(scope, fn) : runInDefaultStore(fn);
+}
+
+/**
+ * Escopo do número que recebeu o evento: nulo = loja padrão (número do ambiente); `undefined` = número que o bot não
+ * atende (plataforma ou desconhecido), e o evento não toca nos dados de loja nenhuma.
+ */
+async function scopeForNumber(phoneNumberId: string | undefined): Promise<WhatsAppCredentials | null | undefined> {
+  const envNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  if (!phoneNumberId || phoneNumberId === envNumberId) return null;
+  if (phoneNumberId === process.env.PLATFORM_WHATSAPP_PHONE_NUMBER_ID?.trim()) return undefined;
+  const channel = await findChannelByNumber(phoneNumberId);
+  if (channel) return channel;
+  return isKnownBotNumber(phoneNumberId, envNumberId, new Set()) ? null : undefined;
 }
 
 /**
@@ -137,7 +151,10 @@ export async function POST(request: Request) {
 
   /* Coexistência: o dono respondeu pelo celular (smb_message_echoes) → o bot se cala naquele chat. */
   try {
-    for (const phone of extractEchoRecipients(payload)) await pauseBotForOwnerReply(phone);
+    for (const echo of extractEchoes(payload)) {
+      const scope = await scopeForNumber(echo.phoneNumberId);
+      if (scope !== undefined) await inChannel(scope, () => pauseBotForOwnerReply(echo.phone));
+    }
   } catch (error) {
     console.error("[whatsapp-webhook] falha ao pausar o bot (eco):", errorSummary(error));
   }
@@ -148,7 +165,10 @@ export async function POST(request: Request) {
         for (const message of change.value?.messages ?? []) {
           const from = message.from;
           const referral = (message as { referral?: unknown }).referral;
-          if (from && referral) await saveAdReferral(from, referral).catch(() => undefined);
+          if (from && referral) {
+            const scope = await scopeForNumber(change.value?.metadata?.phone_number_id).catch(() => undefined);
+            if (scope !== undefined) await inChannel(scope, () => saveAdReferral(from, referral)).catch(() => undefined);
+          }
 
           /* Modo "window": a mensagem do cliente abre a janela de 24 h e o bot responde com o código dele. */
           if (from && isOtpRequestMessage(message.text?.body)) {

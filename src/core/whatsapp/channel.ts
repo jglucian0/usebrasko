@@ -1,4 +1,6 @@
-/** Regra pura de qual número de WhatsApp uma loja usa (sem banco nem Next). */
+/** Regra pura de qual número de WhatsApp uma loja usa e de qual endereço vão os links dela (sem banco nem Next). */
+import { classifyHost, type HostConfig } from "../tenant/host";
+import { PASSPORT_CANONICAL_URL } from "../themes/passport-travel/identity";
 
 export type ChannelSource = "TENANT" | "PLATFORM_ENV" | "NONE";
 
@@ -48,14 +50,36 @@ export function isKnownBotNumber(phoneNumberId: string | undefined, envNumberId:
   return !envNumberId || phoneNumberId === envNumberId;
 }
 
+/** O endereço configurado serve cardápio? O painel e a raiz da plataforma não têm loja: um link para lá não abre. */
+export function isStorefrontUrl(value: string | null | undefined, config: HostConfig): value is string {
+  const text = value?.trim();
+  if (!text) return false;
+  try {
+    const url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+    const kind = classifyHost(url.hostname, config).kind;
+    return kind !== "PANEL" && kind !== "PLATFORM_ROOT" && kind !== "UNKNOWN";
+  } catch {
+    return false;
+  }
+}
+
+const trimSlash = (value: string) => value.trim().replace(/\/+$/, "");
+
+/** Endereço da loja de marca própria: o do ambiente, se servir cardápio; senão o domínio cadastrado; senão o histórico. */
+export function flagshipBaseUrl(input: { envUrl: string | null | undefined; host: string | null; config: HostConfig }): string {
+  if (isStorefrontUrl(input.envUrl, input.config)) return trimSlash(input.envUrl);
+  const host = input.host?.trim();
+  return host ? `https://${host}` : PASSPORT_CANONICAL_URL;
+}
+
 /**
  * Endereço público da loja para os links que a atendente envia (Cardápio Rápido, pagamento, carrinho). Domínio próprio
- * (principal) > `{slug}.{domínio da plataforma}`. A loja de marca própria devolve nulo: usa o endereço do ambiente.
+ * (principal) > `{slug}.{domínio da plataforma}`; a de marca própria segue `flagshipBaseUrl`. NUNCA o painel.
  */
-export function storefrontBaseUrl(input: { slug: string; host: string | null; baseDomain: string | null | undefined; flagship: boolean }): string | null {
-  if (input.flagship) return null;
+export function storefrontBaseUrl(input: { slug: string; host: string | null; flagship: boolean; envUrl: string | null | undefined; config: HostConfig }): string | null {
+  if (input.flagship) return flagshipBaseUrl(input);
   const host = input.host?.trim();
   if (host) return `https://${host}`;
-  const base = input.baseDomain?.trim();
+  const base = input.config.baseDomain?.trim();
   return base ? `https://${input.slug}.${base}` : null;
 }

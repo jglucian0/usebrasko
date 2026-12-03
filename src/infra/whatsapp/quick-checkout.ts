@@ -14,6 +14,7 @@ import { buildSnapshot } from "./draft-flow";
 import { priceCart, type Coords } from "./order-flow";
 import { customerPhoneVariants, toCustomerPhone } from "./shared";
 import { loadTenantDelivery } from "@/infra/tenant/tenant-delivery";
+import { SESSION_KEY } from "@/infra/whatsapp/tenant-data";
 
 /**
  * Dados que o cliente preenche NO cardápio (depois de escolher os itens): entrega/retirada, endereço e,
@@ -276,9 +277,9 @@ export async function saveCheckoutSession(
     };
     await db
       .insert(whatsappSessions)
-      .values({ phone, ...fields })
+      .values({ tenantId, phone, ...fields })
       .onConflictDoUpdate({
-        target: whatsappSessions.phone,
+        target: SESSION_KEY,
         set: { ...fields, lastInteractionAt: new Date(), updatedAt: new Date() },
       });
     return { ok: true };

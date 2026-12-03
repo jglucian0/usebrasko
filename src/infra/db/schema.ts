@@ -9,6 +9,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -964,6 +965,31 @@ export const paymentEvents = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* integrações por loja                                                */
+/* ------------------------------------------------------------------ */
+
+/** Contas externas DE CADA loja (ver `core/integrations/config.ts`). Segredos cifrados; sem linha = nada conectado. */
+export const tenantIntegrations = pgTable(
+  "tenant_integrations",
+  {
+    tenantId: uuid("tenant_id")
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    saiposPartnerId: text("saipos_partner_id"),
+    saiposSecretEncrypted: text("saipos_secret_encrypted"),
+    saiposStoreId: text("saipos_store_id"),
+    saiposWebhookKey: text("saipos_webhook_key"),
+    saiposWebhookSecretHash: text("saipos_webhook_secret_hash"),
+    metaPixelId: text("meta_pixel_id"),
+    metaCapiTokenEncrypted: text("meta_capi_token_encrypted"),
+    gaMeasurementId: text("ga_measurement_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("tenant_integrations_saipos_webhook_key_uq").on(t.saiposWebhookKey)],
+);
+
+/* ------------------------------------------------------------------ */
 /* WhatsApp Bot (Meta Cloud API)                                       */
 /* ------------------------------------------------------------------ */
 
@@ -985,11 +1011,15 @@ export type WhatsAppDraftCartItem = {
 export type WhatsAppMessageRole = "user" | "assistant" | "system";
 export type WhatsAppMediaType = "text" | "audio" | "image" | "sticker" | "interactive";
 
-/** Sessão da conversa. PK = telefone E.164 só com dígitos (ex.: 5543999999999). */
+/** Sessão da conversa. PK = loja + telefone E.164 só com dígitos (ex.: 5543999999999). */
 export const whatsappSessions = pgTable(
   "whatsapp_sessions",
   {
-    phone: text("phone").primaryKey(),
+    /** Loja dona da conversa: TODA consulta filtra por ela (ver `infra/whatsapp/tenant-data.ts`). */
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    phone: text("phone").notNull(),
     customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
     state: text("state").$type<WhatsAppSessionState>().notNull().default("GREETING"),
     draftCart: jsonb("draft_cart").$type<WhatsAppDraftCartItem[]>(),
@@ -1014,7 +1044,7 @@ export const whatsappSessions = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("whatsapp_sessions_customer_idx").on(t.customerId)],
+  (t) => [primaryKey({ columns: [t.tenantId, t.phone] }), index("whatsapp_sessions_customer_idx").on(t.customerId)],
 );
 
 /** Histórico + deduplicação (wamid único da Meta). */
@@ -1022,6 +1052,10 @@ export const whatsappMessages = pgTable(
   "whatsapp_messages",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /** Loja dona da conversa: TODA consulta filtra por ela (ver `infra/whatsapp/tenant-data.ts`). */
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
     wamid: text("wamid").unique(),
     phone: text("phone").notNull(),
     role: text("role").$type<WhatsAppMessageRole>().notNull(),
@@ -1029,7 +1063,7 @@ export const whatsappMessages = pgTable(
     mediaType: text("media_type").$type<WhatsAppMediaType>().notNull().default("text"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("whatsapp_messages_phone_idx").on(t.phone, t.createdAt)],
+  (t) => [index("whatsapp_messages_phone_idx").on(t.tenantId, t.phone, t.createdAt)],
 );
 
 /** Buffer de debounce: mensagens "picadas" são agrupadas antes de processar. */
@@ -1037,6 +1071,10 @@ export const whatsappInboxBuffer = pgTable(
   "whatsapp_inbox_buffer",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /** Loja dona da conversa: TODA consulta filtra por ela (ver `infra/whatsapp/tenant-data.ts`). */
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
     phone: text("phone").notNull(),
     wamid: text("wamid").notNull().unique(),
     payload: jsonb("payload").notNull(),
@@ -1047,7 +1085,7 @@ export const whatsappInboxBuffer = pgTable(
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("whatsapp_inbox_phone_idx").on(t.phone, t.processed, t.receivedAt)],
+  (t) => [index("whatsapp_inbox_phone_idx").on(t.tenantId, t.phone, t.processed, t.receivedAt)],
 );
 
 /* ------------------------------------------------------------------ */
@@ -1057,11 +1095,15 @@ export const whatsappInboxBuffer = pgTable(
 export type WhatsAppFollowupKind = "REOPEN" | "ABANDONED_CHAT" | "ABANDONED_CART";
 export type WhatsAppFollowupStatus = "PENDING" | "SENT" | "CANCELLED" | "SKIPPED";
 
-/** Fila de mensagens ativas. Uma pendente por telefone; o cron envia quando a loja abre. */
+/** Fila de mensagens ativas. Uma pendente por loja e telefone; o cron envia quando a loja abre. */
 export const whatsappFollowups = pgTable(
   "whatsapp_followups",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /** Loja dona da conversa: TODA consulta filtra por ela (ver `infra/whatsapp/tenant-data.ts`). */
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
     phone: text("phone").notNull(),
     kind: text("kind").$type<WhatsAppFollowupKind>().notNull().default("REOPEN"),
     status: text("status").$type<WhatsAppFollowupStatus>().notNull().default("PENDING"),
@@ -1073,7 +1115,12 @@ export const whatsappFollowups = pgTable(
     outcome: text("outcome"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("whatsapp_followups_due_idx").on(t.status, t.scheduledFor)],
+  (t) => [
+    index("whatsapp_followups_due_idx").on(t.tenantId, t.status, t.scheduledFor),
+    uniqueIndex("whatsapp_followups_pending_uq")
+      .on(t.tenantId, t.phone)
+      .where(sql`${t.status} = 'PENDING'`),
+  ],
 );
 
 /* ------------------------------------------------------------------ */

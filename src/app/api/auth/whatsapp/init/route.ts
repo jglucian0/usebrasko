@@ -140,7 +140,7 @@ export async function POST(request: Request) {
 
   /* A partir daqui haverá um código novo (e, em "template", uma mensagem paga): limites por telefone/IP/dia. */
   /* Em todos os modos: cooldown e teto por telefone/IP também travam a adivinhação de códigos em rodadas. */
-  const guard = await guardOtpSend({ phone, ip, paid: delivery === "template" });
+  const guard = await guardOtpSend({ phone, ip, paid: delivery === "template", tenantId: ref.id });
   if (!guard.ok) return blocked(guard.message, 429, guard.retryAfterSeconds);
 
   /* Reenvio invalida o código anterior; sem código ativo, limpa resíduos (ex.: verificados não consumidos). */

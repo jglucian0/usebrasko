@@ -143,7 +143,7 @@ async function handleRefundOrChargeback(
   const alreadyHandled = saiposCancelStatus === "CANCELLED" || saiposCancelStatus === "RECONCILED";
 
   if (sentToSaipos && !alreadyHandled) {
-    const result = await cancelOrderOnSaipos(order.saiposOrderId!);
+    const result = await cancelOrderOnSaipos(order.tenantId, order.saiposOrderId!);
     saiposCancelStatus = result.ok ? "CANCELLED" : "MANUAL_ACTION_REQUIRED";
     await db.batch([
       db.update(orders).set({ saiposCancelStatus, updatedAt: new Date() }).where(eq(orders.id, order.id)),

@@ -18,8 +18,10 @@ import { sendCtaUrlButton, sendInteractiveList, sendTextMessage } from "./client
 import { requestHumanHandoff } from "./handoff";
 import { errorSummary } from "./log";
 import { getBrazilianPhoneVariants } from "./phone";
-import { customerPhoneVariants, getTenantId, GOOGLE_REVIEW_URL } from "./shared";
+import { customerPhoneVariants, getTenantId } from "./shared";
 import type { InboundMessage } from "./webhook";
+import { currentWaTenantId, sessionAnyWhere } from "@/infra/whatsapp/tenant-data";
+import { loadReviewUrl } from "./review-link";
 
 const MIN = 60_000;
 /** Janela de atendimento da Meta: texto livre só até 24 h depois da última mensagem do cliente. */
@@ -111,7 +113,7 @@ export async function runRatingRequests(
       if (!customer) continue;
       const candidates = getBrazilianPhoneVariants(customer.phone).filter((v) => v.startsWith("55"));
       const [session] = candidates.length
-        ? await db.select().from(whatsappSessions).where(inArray(whatsappSessions.phone, candidates)).limit(1)
+        ? await db.select().from(whatsappSessions).where(sessionAnyWhere(tenantId, candidates)).limit(1)
         : [];
       const insideWindow = !!session && now.getTime() - session.lastInteractionAt.getTime() <= WINDOW_MS;
       const paused = !!session?.botPausedUntil && session.botPausedUntil.getTime() > now.getTime();
@@ -140,7 +142,7 @@ export async function runRatingRequests(
         );
         await db
           .insert(whatsappMessages)
-          .values({ phone: session.phone, role: "assistant", content: body, mediaType: "text" })
+          .values({ tenantId, phone: session.phone, role: "assistant", content: body, mediaType: "text" })
           .catch(() => undefined);
         result.sent++;
       } catch (error) {
@@ -157,12 +159,14 @@ export async function runRatingRequests(
 async function pendingRatingOrder(phone: string, now: Date): Promise<string | null> {
   const variants = customerPhoneVariants(phone);
   if (variants.length === 0) return null;
+  const tenantId = await currentWaTenantId();
   const [row] = await db
     .select({ id: orders.id })
     .from(orders)
     .innerJoin(customers, eq(customers.id, orders.customerId))
     .where(
       and(
+        eq(orders.tenantId, tenantId),
         inArray(customers.phone, variants),
         isNull(orders.rating),
         gte(orders.ratingRequestedAt, new Date(now.getTime() - WINDOW_MS)),
@@ -180,11 +184,12 @@ async function pendingRatingOrder(phone: string, now: Date): Promise<string | nu
 export async function applyRating(phone: string, orderId: string, rating: number, now: Date = new Date(), deps: Deps = defaultDeps): Promise<boolean> {
   const variants = customerPhoneVariants(phone);
   if (variants.length === 0) return false;
+  const tenantId = await currentWaTenantId();
   const [row] = await db
     .select({ id: orders.id, orderNumber: orders.orderNumber, tenantId: orders.tenantId, customerName: customers.name })
     .from(orders)
     .innerJoin(customers, eq(customers.id, orders.customerId))
-    .where(and(eq(orders.id, orderId), inArray(customers.phone, variants), eq(orders.status, "DELIVERED"), isNull(orders.rating)))
+    .where(and(eq(orders.tenantId, tenantId), eq(orders.id, orderId), inArray(customers.phone, variants), eq(orders.status, "DELIVERED"), isNull(orders.rating)))
     .limit(1);
   if (!row) return false; // pedido de outra pessoa, ainda não entregue ou já avaliado
 
@@ -198,11 +203,12 @@ export async function applyRating(phone: string, orderId: string, rating: number
   const settings = await loadStoreSettings(row.tenantId);
   const googleMin = settings?.botMessages.ratingGoogleMin ?? 4;
   const kind = ratingReplyKind(rating, googleMin);
-  const body = ratingThanksText(kind, firstNameOf(row.customerName));
+  const reviewUrl = kind === "GOOGLE" ? await loadReviewUrl(row.tenantId) : null;
+  const body = ratingThanksText(kind, firstNameOf(row.customerName), !!reviewUrl);
 
-  if (kind === "GOOGLE") await deps.cta(phone, body, "Avaliar no Google", GOOGLE_REVIEW_URL);
+  if (reviewUrl) await deps.cta(phone, body, "Avaliar no Google", reviewUrl);
   else await deps.text(phone, body);
-  await db.insert(whatsappMessages).values({ phone, role: "assistant", content: body, mediaType: "text" }).catch(() => undefined);
+  await db.insert(whatsappMessages).values({ tenantId, phone, role: "assistant", content: body, mediaType: "text" }).catch(() => undefined);
 
   if (kind === "SORRY") {
     await requestHumanHandoff(phone, `Nota ${rating}/5 no pedido #${row.orderNumber}: falar com o cliente`, LOW_RATING_HANDOFF_MINUTES);

@@ -24,7 +24,6 @@ const BY_SCRIPT = "script de linha de comando, não é rota nem ação";
 const ALLOWED: Record<string, { count: number; reason: string }> = {
   "actions/storefront.ts update(orders)": { count: 2, reason: BY_OWN_ORDER },
   "app/api/orders/[orderId]/payment/route.ts update(orders)": { count: 1, reason: BY_VALIDATED_ID },
-  "app/api/webhooks/saipos/route.ts update(orders)": { count: 1, reason: BY_OWN_ORDER },
   "infra/auth/admin-recovery.ts update(adminUsers)": { count: 1, reason: BY_UNIQUE_ID },
   "infra/carts.ts delete(abandonedCarts)": { count: 1, reason: BY_UNIQUE_ID },
   "infra/coupons.ts update(orders)": { count: 1, reason: BY_OWN_ORDER },

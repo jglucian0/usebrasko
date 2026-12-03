@@ -27,6 +27,9 @@ import { getCachedStoreConfig } from "@/lib/cache/store-cache";
 import { loadPaymentConnectionState } from "@/infra/payments/connection-state";
 import { DEFAULT_PERSONA } from "@/core/store/bot-persona";
 import { loadStoreSettings } from "@/infra/db/store-settings";
+import { IntegrationsForm } from "@/components/admin/integrations-form";
+import { loadIntegrationsView } from "@/infra/integrations/store";
+import { tenantBaseUrl } from "@/infra/whatsapp/channel";
 
 export const metadata: Metadata = { title: "Configurações | Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -35,7 +38,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
   const session = await requireOwner();
   const initial = parseConfigTab((await searchParams).aba);
 
-  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList, modules, paymentState, storeConfig, linksState, botSettings] = await Promise.all([
+  const [settings, team, botMessages, knowledge, printSettings, printAgent, couriers, salon, waiterList, modules, paymentState, storeConfig, linksState, botSettings, integrations] = await Promise.all([
     getAdminStoreSettings(),
     getAdminTeam(),
     getAdminBotMessages(),
@@ -50,7 +53,9 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
     getCachedStoreConfig(session.tenantId).catch(() => null),
     getLinksPageState().catch(() => null),
     loadStoreSettings(session.tenantId).catch(() => null),
+    loadIntegrationsView(session.tenantId).catch(() => null),
   ]);
+  const publicUrl = (await tenantBaseUrl(session.tenantId)) ?? process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ?? "";
 
   return (
     <AdminShell userName={session.name} role={session.role}>
@@ -77,6 +82,7 @@ export default async function AdminConfigPage({ searchParams }: { searchParams: 
             ),
             salao: salon.ok ? <SalonSettingsForm settings={salon.data.settings} tables={salon.data.tables} /> : null,
             pagamentos: <PaymentConnectionForm state={paymentState} />,
+            integracoes: integrations ? <IntegrationsForm view={integrations} publicUrl={publicUrl} /> : null,
             modulos: <ModulesForm modules={modules ?? ALL_MODULES} />,
             links: linksState ? <LinksPageForm state={linksState} /> : null,
             equipe: (

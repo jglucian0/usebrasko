@@ -28,6 +28,7 @@ import { generateQuickMenuLink } from "@/infra/whatsapp/tools";
 
 import { loadCustomerProfiles } from "./profile";
 import { loadMarketingConfig } from "./settings";
+import { sessionAnyWhere } from "@/infra/whatsapp/tenant-data";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Janela de atendimento da Meta: texto livre só até 24 h depois da última mensagem do cliente. */
@@ -188,7 +189,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
       const [session] = await db
         .select()
         .from(whatsappSessions)
-        .where(inArray(whatsappSessions.phone, variants))
+        .where(sessionAnyWhere(tenantId, variants))
         .limit(1);
       if (!session || session.marketingOptOutAt) continue;
       if (session.botPausedUntil && session.botPausedUntil.getTime() > now.getTime()) continue;
@@ -213,7 +214,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
       const [lastUser] = await db
         .select({ createdAt: whatsappMessages.createdAt })
         .from(whatsappMessages)
-        .where(and(eq(whatsappMessages.phone, session.phone), eq(whatsappMessages.role, "user")))
+        .where(and(eq(whatsappMessages.tenantId, tenantId), eq(whatsappMessages.phone, session.phone), eq(whatsappMessages.role, "user")))
         .orderBy(desc(whatsappMessages.createdAt))
         .limit(1);
       const insideWindow = !!lastUser && now.getTime() - lastUser.createdAt.getTime() < SERVICE_WINDOW_MS;
@@ -302,7 +303,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
         }
         await db
           .insert(whatsappMessages)
-          .values({ phone: session.phone, role: "assistant", content: body, mediaType: "text" })
+          .values({ tenantId, phone: session.phone, role: "assistant", content: body, mediaType: "text" })
           .catch(() => undefined);
         await record("SENT", insideWindow ? "text" : "template", { couponId, discountPercent: percent });
         summary.sent++;
