@@ -37,6 +37,7 @@ function req(body: unknown, token: string | null = TOKEN) {
 }
 
 let seenEvents: Set<string>;
+let defaultStore: { id: string }[];
 let order: {
   id: string;
   tenantId: string;
@@ -53,9 +54,11 @@ beforeEach(() => {
   vi.mocked(after).mockClear();
   state.autoAccept = false;
   seenEvents = new Set();
+  defaultStore = [{ id: "t1" }];
   orderRowsUpdated = 1;
   order = { id: ORDER_ID, tenantId: "t1", status: "AWAITING_PAYMENT", totalCents: 4590 };
   fake.handler = (q: Query) => {
+    if (q.kind === "select" && q.table === "tenants") return defaultStore;
     if (q.kind === "insert" && q.table === "payment_events") {
       const id = q.values!.eventId as string;
       if (seenEvents.has(id)) return [];
@@ -115,7 +118,7 @@ describe("validação do payload", () => {
   it("400 quando faltam campos obrigatórios", async () => {
     expect((await POST(req({ ...baseEvent, payment: { id: "pay_1" } }))).status).toBe(400);
     expect((await POST(req({ event: "PAYMENT_RECEIVED", payment: baseEvent.payment }))).status).toBe(400);
-    expect(fake.queries).toHaveLength(0);
+    expect(fake.queries.filter((q) => q.table !== "tenants")).toHaveLength(0);
   });
 });
 
@@ -134,7 +137,7 @@ describe("idempotência", () => {
   it("falha no processamento libera o evento para a retentativa do Asaas", async () => {
     const original = fake.handler;
     fake.handler = (q) => {
-      if (q.kind === "select") throw new Error("db fora do ar");
+      if (q.kind === "select" && q.table === "payments") throw new Error("db fora do ar");
       return original(q);
     };
     const res = await POST(req(baseEvent));
