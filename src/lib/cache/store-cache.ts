@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 
 import type { CatalogDeliveryZone } from "@/core/schemas/product";
@@ -54,6 +54,8 @@ export type CachedStoreConfig = {
   settings: {
     openingHours: OpeningHours;
     isOpenOverride: boolean | null;
+    /** Loja suspensa pelo operador (aparece fechada). */
+    suspended: boolean;
     estimatedDeliveryMinutes: number;
     address: string | null;
     /** Página de links crua (use resolveLinksPage). */
@@ -115,6 +117,7 @@ export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfi
         settings: {
           openingHours: settings.openingHours,
           isOpenOverride: settings.isOpenOverride,
+          suspended: settings.suspended,
           estimatedDeliveryMinutes: settings.estimatedDeliveryMinutes,
           address: settings.address,
           hasPhysicalAddress: settings.hasPhysicalAddress,
@@ -167,7 +170,9 @@ export function getCachedAllOperatingSchedules(): Promise<OperatingSchedule[]> {
           isOpenOverride: storeSettings.isOpenOverride,
         })
         .from(tenants)
-        .leftJoin(storeSettings, eq(storeSettings.tenantId, tenants.id));
+        .leftJoin(storeSettings, eq(storeSettings.tenantId, tenants.id))
+        /* Loja suspensa não mantém o banco acordado. */
+        .where(ne(tenants.status, "SUSPENDED"));
       return rows.map((r) => ({ openingHours: r.hours ?? r.tenantHours, isOpenOverride: r.isOpenOverride ?? null }));
     },
     ["all-operating-schedules"],

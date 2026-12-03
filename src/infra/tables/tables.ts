@@ -25,6 +25,7 @@ import {
   type TableSessionPayment,
 } from "@/infra/db/schema";
 import { recordTimelineEvent } from "@/infra/db/timeline";
+import { isTenantSuspended, SUSPENDED_ORDER_ERROR } from "@/infra/tenant/suspension";
 
 /* ------------------------------------------------------------------ */
 /* Configurações do salão                                              */
@@ -395,6 +396,7 @@ async function findTableOrderByKey(input: TableOrderInput): Promise<TableOrderRe
 export async function createTableOrder(input: TableOrderInput): Promise<TableOrderResult> {
   const repeated = await findTableOrderByKey(input);
   if (repeated) return repeated;
+  if (await isTenantSuspended(input.tenantId)) return { ok: false, error: SUSPENDED_ORDER_ERROR };
 
   const [table] = await db
     .select({ id: diningTables.id, label: diningTables.label, isActive: diningTables.isActive })

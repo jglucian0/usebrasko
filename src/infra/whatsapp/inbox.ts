@@ -13,6 +13,7 @@ import { errorSummary } from "./log";
 import { parseRatingReplyId, parseRatingText } from "@/core/store/ratings";
 import type { InboundMessage } from "./webhook";
 import { currentWaTenantId, SESSION_KEY, sessionWhere } from "@/infra/whatsapp/tenant-data";
+import { isTenantSuspended } from "@/infra/tenant/suspension";
 
 /** Espera para agrupar mensagens em rajada: só responde se o cliente ficou quieto por esse tempo. */
 export const DEBOUNCE_MS = 3_500;
@@ -313,13 +314,16 @@ async function handleBatch(tenantId: string, phone: string, batch: InboundMessag
   const looksLikeRating = batch.some(
     (m) => (m.mediaType === "interactive" && parseRatingReplyId(m.replyId)) || (m.mediaType === "text" && parseRatingText(m.content) !== null),
   );
-  if (looksLikeRating) {
+  if (looksLikeRating && !(await isTenantSuspended(tenantId))) {
     const { handleRatingReplies } = await import("./ratings");
     if (await handleRatingReplies(phone, batch)) return true;
   }
 
   // Transbordo humano: só registra, não aciona a IA (concluído).
   if (session?.botPausedUntil && session.botPausedUntil.getTime() > Date.now()) return true;
+
+  /* Loja suspensa: a conversa fica no histórico, sem resposta automática nem custo de IA. */
+  if (await isTenantSuspended(tenantId)) return true;
 
   /* Teto de custo (Gemini): acima dele a mensagem fica só no histórico, sem resposta da IA (visível no painel). */
   if (!(await allowBotTurn(tenantId, phone))) {

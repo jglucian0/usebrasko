@@ -50,6 +50,8 @@ Nada das próximas fases deve começar sobre uma produção desatualizada.
 
 ## Fase 3 — Controle no super-admin
 
+**Situação: 3.1, 3.2 e 3.3 implementados** (migração `db:migrate-operator-controls`); falta publicar.
+
 | # | Item | Detalhe | Migração | Tam. |
 |---|---|---|---|---|
 | 3.1 | **Suspender e reativar loja** (manual) | Estado na loja (ativa, suspensa, arquivada). Suspensa: **cardápio continua visível e aparece como loja fechada**, não cria pedido, bot e agendador não enviam, painel mostra o motivo. **Webhooks de pagamento continuam**, para não perder dinheiro | Sim | M |

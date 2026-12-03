@@ -4,7 +4,7 @@ import { Loader2, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 
-import { createTenantAction, deleteTenantAction, updateTenantAction } from "@/actions/super-admin";
+import { createTenantAction, deleteTenantAction, setTenantSuspensionAction, updateTenantAction } from "@/actions/super-admin";
 import { loyaltyIconComponent } from "@/components/admin/loyalty-icon";
 import { LOYALTY_ICONS, LOYALTY_MODES, LOYALTY_MODE_LABELS, isTravelTheme, type LoyaltyIcon, type LoyaltyMode } from "@/core/loyalty/program";
 import { CUSTOMER_PORTAL_THEMES, CUSTOMER_PORTAL_THEME_LABELS, type CustomerPortalTheme } from "@/core/customer/portal";
@@ -119,11 +119,56 @@ function Check({ checked, onChange, label, hint }: { checked: boolean; onChange:
   );
 }
 
+function CodeInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return <input className={field} inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="Código do autenticador" aria-label="Código do autenticador" value={value} onChange={(e) => onChange(e.target.value)} />;
+}
+
+/** Suspender ou reativar (manual). O cardápio continua no ar e aparece como loja fechada. */
+function SuspensionSection({ tenant, onDone }: { tenant: TenantOverview; onDone: () => void }) {
+  const [reason, setReason] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  if (tenant.isPlatformDefault) return null;
+  const suspend = !tenant.suspended;
+
+  const apply = () => {
+    setError(null);
+    startTransition(async () => {
+      const result = await setTenantSuspensionAction({ tenantId: tenant.id, suspend, reason, totpCode: code });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      onDone();
+    });
+  };
+
+  return (
+    <section data-testid="suspend-tenant" className="space-y-3 rounded-lg border border-amber-400/30 bg-amber-500/5 p-3">
+      <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300">{suspend ? "Suspender loja" : "Loja suspensa"}</h3>
+      <p className="text-sm text-amber-100">
+        {suspend
+          ? "O cardápio continua visível como loja fechada. Nenhum pedido novo, e a assistente e os envios automáticos param. Pagamentos em andamento continuam sendo baixados."
+          : `Motivo registrado: ${tenant.suspensionReason ?? "não informado"}.`}
+      </p>
+      {suspend ? <input className={field} maxLength={200} placeholder="Motivo (ex.: mensalidade em atraso)" aria-label="Motivo da suspensão" value={reason} onChange={(e) => setReason(e.target.value)} /> : null}
+      <CodeInput value={code} onChange={setCode} />
+      {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
+      <button type="button" onClick={apply} disabled={pending || (suspend && reason.trim().length < 3)} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-amber-400/50 text-sm font-extrabold text-amber-100 hover:bg-amber-500/10 disabled:opacity-40">
+        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+        {suspend ? "Suspender" : "Reativar loja"}
+      </button>
+    </section>
+  );
+}
+
 /** Zona de perigo: excluir a loja (irreversível). Pede o slug e, havendo pedidos, uma confirmação extra. */
 function DeleteSection({ tenant, onDeleted }: { tenant: TenantOverview; onDeleted: () => void }) {
   const [open, setOpen] = useState(false);
   const [confirmSlug, setConfirmSlug] = useState("");
   const [includeOrders, setIncludeOrders] = useState(false);
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const slugOk = confirmSlug.trim().toLowerCase() === tenant.slug;
@@ -140,7 +185,7 @@ function DeleteSection({ tenant, onDeleted }: { tenant: TenantOverview; onDelete
   const remove = () => {
     setError(null);
     startTransition(async () => {
-      const result = await deleteTenantAction({ tenantId: tenant.id, confirmSlug, includeOrders });
+      const result = await deleteTenantAction({ tenantId: tenant.id, confirmSlug, includeOrders, totpCode: code });
       if (!result.ok) {
         setError(result.error);
         return;
@@ -179,6 +224,7 @@ function DeleteSection({ tenant, onDeleted }: { tenant: TenantOverview; onDelete
             </span>
             <input className={field} value={confirmSlug} onChange={(e) => setConfirmSlug(e.target.value)} autoComplete="off" />
           </label>
+          <CodeInput value={code} onChange={setCode} />
           {error ? (
             <p role="alert" className="rounded-lg border border-red-400/30 bg-red-500/10 p-2 text-sm text-red-200">
               {error}
@@ -211,6 +257,7 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
   const [pending, startTransition] = useTransition();
+  const [ownerCode, setOwnerCode] = useState("");
   /* Depois de criar, mostra os endereços prontos em vez de fechar. */
   const [created, setCreated] = useState<{ slug: string; host: string | null } | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -241,6 +288,7 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
             backgroundColor: draft.backgroundColor,
             niche: draft.niche,
             newOwnerPassword: draft.ownerPassword,
+            totpCode: ownerCode,
             seoTitle: draft.seoTitle,
             seoDescription: draft.seoDescription,
             seoImageUrl: draft.seoImageUrl,
@@ -452,6 +500,11 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
             ) : (
               <p className="text-sm text-slate-400">{editing.ownerEmail ?? "Sem proprietário cadastrado."}</p>
             )}
+            {editing && draft.ownerPassword ? (
+              <Field label="Código do autenticador" error={err("totpCode")} hint="Pedido para trocar a senha do proprietário.">
+                <CodeInput value={ownerCode} onChange={setOwnerCode} />
+              </Field>
+            ) : null}
             <Field
               label={editing ? "Redefinir senha (opcional)" : "Senha"}
               error={err(editing ? "newOwnerPassword" : "ownerPassword")}
@@ -460,6 +513,8 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
               <input type="password" autoComplete="new-password" className={field} value={draft.ownerPassword} onChange={(e) => set("ownerPassword", e.target.value)} />
             </Field>
           </section>
+
+          {editing ? <SuspensionSection key={String(editing.suspended)} tenant={editing} onDone={() => { router.refresh(); onClose(); }} /> : null}
 
           {editing ? (
             <DeleteSection
@@ -549,7 +604,7 @@ export function SuperAdminTenants({ tenants, baseDomain, panelHost = null }: { t
                   <td className="px-4 py-3">
                     <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold ${t.isOpen ? "bg-emerald-500/15 text-emerald-300" : "bg-slate-500/20 text-slate-300"}`}>
                       <span className={`h-1.5 w-1.5 rounded-full ${t.isOpen ? "bg-emerald-400" : "bg-slate-400"}`} />
-                      {t.isOpen ? "Aberta" : "Fechada"}
+                      {t.suspended ? "Suspensa" : t.isOpen ? "Aberta" : "Fechada"}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-slate-300">{modules.length ? modules.join(", ") : <span className="text-slate-500">Só o núcleo</span>}</td>

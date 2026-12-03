@@ -75,6 +75,7 @@ const MIGRATIONS = [
   "whatsapp-tenancy",
   "integrations",
   "send-claims",
+  "operator-controls",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

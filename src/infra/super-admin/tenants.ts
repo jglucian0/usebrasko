@@ -37,6 +37,8 @@ export type TenantOverview = {
   /** Endereço próprio cadastrado (domínio do cliente); nulo = só o endereço da plataforma. */
   host: string | null;
   isOpen: boolean;
+  suspended: boolean;
+  suspensionReason: string | null;
   modules: StoreModules;
   loyalty: LoyaltyProgram;
   customerPortal: CustomerPortalConfig;
@@ -71,6 +73,8 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
         tenantHours: tenants.openingHours,
         hours: storeSettings.openingHours,
         override: storeSettings.isOpenOverride,
+        status: tenants.status,
+        suspensionReason: tenants.suspensionReason,
         modules: storeSettings.modules,
         dineIn: storeSettings.dineInSettings,
       })
@@ -101,7 +105,9 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
     backgroundColor: resolveBackgroundColor(r.theme),
     createdAt: r.createdAt,
     host: hostOf.get(r.id) ?? null,
-    isOpen: getStoreStatus({ openingHours: r.hours ?? r.tenantHours, isOpenOverride: r.override ?? null, now }).isOpen,
+    isOpen: r.status !== "SUSPENDED" && getStoreStatus({ openingHours: r.hours ?? r.tenantHours, isOpenOverride: r.override ?? null, now }).isOpen,
+    suspended: r.status === "SUSPENDED",
+    suspensionReason: r.suspensionReason ?? null,
     modules: resolveModules(r.modules, resolveDineInSettings(r.dineIn).enabled),
     loyalty: resolveLoyalty({ name: r.loyaltyProgramName, unitLabel: r.loyaltyUnitLabel, mode: r.loyaltyMode, icon: r.loyaltyIcon }),
     customerPortal: resolveCustomerPortal({ theme: r.customerPortalTheme, enableStampsCollection: r.enableStampsCollection }),
@@ -111,6 +117,28 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
     orderCount: countOf.get(r.id) ?? 0,
     isPlatformDefault: isDefaultTenantSlug(r.slug),
   }));
+}
+
+/** Suspende (ou reativa) a loja. A loja padrão da plataforma não pode ser suspensa. */
+export async function setTenantSuspension(input: { tenantId: string; suspend: boolean; reason: string | null }): Promise<OperatorResult<{ slug: string }>> {
+  const [tenant] = await db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1);
+  if (!tenant) return { ok: false, error: "Loja não encontrada." };
+  if (input.suspend && isDefaultTenantSlug(tenant.slug)) return { ok: false, error: "A loja padrão da plataforma não pode ser suspensa." };
+  await db
+    .update(tenants)
+    .set({
+      status: input.suspend ? "SUSPENDED" : "ACTIVE",
+      suspendedAt: input.suspend ? new Date() : null,
+      suspensionReason: input.suspend ? input.reason : null,
+    })
+    .where(eq(tenants.id, input.tenantId));
+  return { ok: true, data: { slug: tenant.slug } };
+}
+
+/** Slug de uma loja (para o registro do operador). */
+export async function tenantSlug(tenantId: string): Promise<string | null> {
+  const [row] = await db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  return row?.slug ?? null;
 }
 
 /**

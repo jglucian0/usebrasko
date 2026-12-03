@@ -40,6 +40,11 @@ export function SuperAdminLoginForm({ configured }: { configured: boolean }) {
         <input name="password" type="password" autoComplete="current-password" required className={inputClass} />
       </label>
 
+      <label className="block space-y-1.5">
+        <span className="text-sm font-semibold text-slate-300">Código do autenticador</span>
+        <input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="Em branco no primeiro acesso" className={inputClass} />
+      </label>
+
       {error ? (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-200">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />

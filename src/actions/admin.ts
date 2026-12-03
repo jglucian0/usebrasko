@@ -97,6 +97,7 @@ import { recordTimelineEvent } from "@/infra/db/timeline";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
 import { ownerPhoneTakenByOtherTenant } from "@/infra/receipts/platform-intake";
+import { isTenantSuspended, SUSPENDED_ORDER_ERROR } from "@/infra/tenant/suspension";
 
 /* ------------------------------------------------------------------ */
 /* Infra interna                                                       */
@@ -457,6 +458,7 @@ export async function createManualOrder(input: unknown): Promise<ActionResult<{ 
     };
     const existingNumber = await repeatedNumber();
     if (existingNumber !== null) return success({ orderNumber: existingNumber });
+    if (await isTenantSuspended(session.tenantId)) return failure(SUSPENDED_ORDER_ERROR);
 
     const catalog = (await loadCatalog(session.tenantId)).flatMap((c) => c.products);
     const isDelivery = data.deliveryType === "DELIVERY";
@@ -960,6 +962,7 @@ export async function setStoreOpenOverride(input: unknown): Promise<ActionResult
     const parsed = setOpenOverrideSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
 
+    if (await isTenantSuspended(session.tenantId)) return failure("A loja está suspensa: não é possível abrir. Fale com a Brasko.");
     await loadStoreSettings(session.tenantId);
     await db
       .update(storeSettings)

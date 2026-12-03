@@ -10,6 +10,7 @@ import { sendTextMessage } from "./client";
 import { errorSummary } from "./log";
 import { getBrazilianPhoneVariants } from "./phone";
 import { sessionAnyWhere } from "@/infra/whatsapp/tenant-data";
+import { isTenantSuspended } from "@/infra/tenant/suspension";
 
 /** A Meta só aceita texto livre até 24 h depois da última mensagem do cliente (fora disso seria template, que é cobrado). */
 const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -41,7 +42,7 @@ export async function notifyReservation(reservationId: string, kind: Reservation
     if (!r || r.status !== "BOOKED" || !r.phone) return "SKIPPED";
 
     const settings = await loadDineInSettings(r.tenantId);
-    if (!settings.enabled || !settings.reservationMessages) return "SKIPPED";
+    if (!settings.enabled || !settings.reservationMessages || (await isTenantSuspended(r.tenantId))) return "SKIPPED";
 
     const candidates = getBrazilianPhoneVariants(r.phone).filter((v) => v.startsWith("55"));
     if (candidates.length === 0) return "SKIPPED";

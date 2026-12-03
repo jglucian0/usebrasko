@@ -5,6 +5,7 @@ import { db } from "@/infra/db";
 import { coupons, milesLedger, milesSettings } from "@/infra/db/schema";
 
 import { loadMilesConfig } from "./config";
+import { isTenantSuspended } from "@/infra/tenant/suspension";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BENEFIT_VALID_DAYS = 31;
@@ -22,7 +23,7 @@ export async function issueMonthlyTierBenefits(now: Date = new Date()): Promise<
 
   for (const { tenantId } of tenantRows) {
     const config = await loadMilesConfig(tenantId);
-    if (!config.enabled || config.executiveMinOrders <= 0) continue;
+    if (!config.enabled || config.executiveMinOrders <= 0 || (await isTenantSuspended(tenantId))) continue;
     if (config.tierBenefitCents <= 0 && !config.firstClassFreeShipping) continue;
 
     const since = new Date(now.getTime() - config.tierWindowDays * DAY_MS);

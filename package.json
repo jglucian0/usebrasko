@@ -23,6 +23,7 @@
     "db:migrate-bot-messages": "tsx --env-file=.env.local src/infra/db/migrate-bot-messages.ts",
     "db:migrate-bot-knowledge": "tsx --env-file=.env.local src/infra/db/migrate-bot-knowledge.ts",
     "db:migrate-seo": "tsx --env-file=.env.local src/infra/db/migrate-seo.ts",
+    "db:migrate-operator-controls": "tsx --env-file=.env.local src/infra/db/migrate-operator-controls.ts",
     "db:migrate-send-claims": "tsx --env-file=.env.local src/infra/db/migrate-send-claims.ts",
     "db:migrate-integrations": "tsx --env-file=.env.local src/infra/db/migrate-integrations.ts",
     "db:migrate-whatsapp-tenancy": "tsx --env-file=.env.local src/infra/db/migrate-whatsapp-tenancy.ts",

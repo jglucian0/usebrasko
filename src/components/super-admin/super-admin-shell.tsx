@@ -9,6 +9,8 @@ const TABS = [
   { id: "lojas", label: "Lojas", href: "/super-admin" },
   { id: "whatsapp", label: "WhatsApp", href: "/super-admin/whatsapp" },
   { id: "simulador", label: "Simulador", href: "/super-admin/simulador" },
+  { id: "registro", label: "Registro", href: "/super-admin/registro" },
+  { id: "seguranca", label: "Segurança", href: "/super-admin/seguranca" },
 ] as const;
 
 export type SuperAdminTab = (typeof TABS)[number]["id"];

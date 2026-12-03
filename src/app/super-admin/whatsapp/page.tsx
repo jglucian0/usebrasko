@@ -4,7 +4,7 @@ import { SuperAdminShell } from "@/components/super-admin/super-admin-shell";
 import { WhatsappPanel } from "@/components/super-admin/whatsapp-panel";
 import { buildWhatsappChecklist, webhookUrl } from "@/core/whatsapp/platform-checklist";
 import { TEMPLATE_SPECS } from "@/core/whatsapp/templates";
-import { requireSuperAdmin } from "@/infra/auth/super-admin-session";
+import { requireOperator } from "@/infra/super-admin/guard";
 import { channelsTableExists, listWhatsappChannels } from "@/infra/super-admin/whatsapp";
 import { tenantBaseUrl } from "@/infra/whatsapp/channel";
 
@@ -27,7 +27,7 @@ const WATCHED = [
 ] as const;
 
 export default async function SuperAdminWhatsappPage() {
-  const session = await requireSuperAdmin();
+  const session = await requireOperator();
   const tableReady = await channelsTableExists();
   const stores = tableReady ? await listWhatsappChannels() : [];
   const has = Object.fromEntries(WATCHED.map((name) => [name, Boolean(process.env[name]?.trim())]));

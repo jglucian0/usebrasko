@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 
 import { SuperAdminShell } from "@/components/super-admin/super-admin-shell";
 import { SuperAdminTenants } from "@/components/super-admin/super-admin-tenants";
-import { requireSuperAdmin } from "@/infra/auth/super-admin-session";
+import { requireOperator } from "@/infra/super-admin/guard";
 import { listTenantsOverview } from "@/infra/super-admin/tenants";
 
 export const metadata: Metadata = { title: "Lojas | Brasko", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function SuperAdminPage() {
-  const session = await requireSuperAdmin();
+  const session = await requireOperator();
   const tenants = await listTenantsOverview();
 
   return (
