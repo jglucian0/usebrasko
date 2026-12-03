@@ -26,7 +26,7 @@ beforeEach(() => {
   vi.stubEnv("SAIPOS_STORE_ID", "1");
   vi.stubGlobal("fetch", vi.fn());
   fake.handler = (q: Query) =>
-    q.kind === "select" ? [{ tenantId, status: "PENDING", saiposOrderId: null, orderStatus }] : [];
+    q.kind === "select" ? [{ tenantId, status: "PENDING", saiposOrderId: null, orderStatus }] : [{ id: "o1" }];
 });
 afterEach(() => {
   vi.unstubAllEnvs();

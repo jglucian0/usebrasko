@@ -6,6 +6,7 @@ import { useMemo, useState, useTransition } from "react";
 import { createManualOrder } from "@/actions/admin";
 import type { CatalogCategoryWithStatus } from "@/infra/db/queries";
 import { cn, formatCents, normalizeSearch } from "@/lib/utils";
+import { useAttemptKey } from "@/lib/use-attempt-key";
 
 const field =
   "h-10 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#121417] focus:outline-none focus:ring-2 focus:ring-brand/60";
@@ -94,6 +95,8 @@ export function ManualOrderDialog({
   const subtotal = lines.reduce((sum, [id, q]) => sum + (productById.get(id)?.priceCents ?? 0) * q, 0);
   const feeCents = deliveryType === "DELIVERY" ? Math.round((parseFloat(fee.replace(",", ".")) || 0) * 100) : 0;
 
+  const attempt = useAttemptKey([channel, deliveryType, payment, phone, street, number, feeCents, notes, lines]);
+
   function change(id: string, delta: number) {
     setQty((cur) => ({ ...cur, [id]: Math.max(0, Math.min(50, (cur[id] ?? 0) + delta)) }));
   }
@@ -104,6 +107,7 @@ export function ManualOrderDialog({
     startTransition(async () => {
       try {
         const result = await createManualOrder({
+          idempotencyKey: attempt.key,
           channel,
           customerName: name,
           customerPhone: phone,
@@ -122,6 +126,7 @@ export function ManualOrderDialog({
           setError(first ?? result.error);
           return;
         }
+        attempt.renew();
         onCreated(result.data.orderNumber);
       } catch {
         setError("Falha ao lançar o pedido. Tente novamente.");

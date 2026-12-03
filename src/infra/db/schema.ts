@@ -614,6 +614,8 @@ export const orders = pgTable(
     /** Quando a comissão deste pedido (garçom) foi acertada com o dono. */
     waiterSettledAt: timestamp("waiter_settled_at", { withTimezone: true }),
     saiposSyncedAt: timestamp("saipos_synced_at", { withTimezone: true }),
+    /** Envio em andamento: enquanto recente, nenhum outro processo manda este pedido ao PDV. */
+    saiposClaimedAt: timestamp("saipos_claimed_at", { withTimezone: true }),
     /** Estorno/chargeback após a aprovação do pagamento (nulo = nenhum). */
     financialAlertType: text("financial_alert_type").$type<FinancialAlertType>(),
     /** Conciliação com o PDV Saipos após estorno/chargeback. */
@@ -1193,9 +1195,16 @@ export const marketingSends = pgTable(
     couponId: uuid("coupon_id").references(() => coupons.id, { onDelete: "set null" }),
     discountPercent: integer("discount_percent"),
     sentAt: timestamp("sent_at", { withTimezone: true }),
+    /** Dia (Brasília) da reserva: um disparo por cliente e dia, mesmo com duas execuções juntas. */
+    sendDay: text("send_day"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("marketing_sends_customer_idx").on(t.customerId, t.createdAt)],
+  (t) => [
+    index("marketing_sends_customer_idx").on(t.customerId, t.createdAt),
+    uniqueIndex("marketing_sends_customer_day_uq")
+      .on(t.tenantId, t.customerId, t.sendDay)
+      .where(sql`${t.sendDay} IS NOT NULL`),
+  ],
 );
 
 /* ------------------------------------------------------------------ */
@@ -1284,7 +1293,15 @@ export const milesLedger = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("miles_ledger_customer_idx").on(t.customerId, t.createdAt)],
+  (t) => [
+    index("miles_ledger_customer_idx").on(t.customerId, t.createdAt),
+    uniqueIndex("miles_ledger_order_type_uq")
+      .on(t.orderId, t.type)
+      .where(sql`${t.orderId} IS NOT NULL AND ${t.type} IN ('EARN','REVERSAL')`),
+    uniqueIndex("miles_ledger_welcome_uq")
+      .on(t.customerId)
+      .where(sql`${t.type} = 'BONUS' AND ${t.description} = 'Bônus de boas-vindas'`),
+  ],
 );
 
 /** Missões ("Peça 3x no mês +300 milhas"): o progresso sai dos pedidos; o bônus cai uma vez por período. */
@@ -1763,6 +1780,14 @@ export const productRecipes = pgTable(
     index("product_recipes_product_idx").on(t.productId),
     index("product_recipes_addon_idx").on(t.addonId),
     index("product_recipes_component_idx").on(t.componentProductId),
+    uniqueIndex("product_recipes_product_ing_uq").on(t.productId, t.ingredientId).where(sql`${t.productId} IS NOT NULL`),
+    uniqueIndex("product_recipes_addon_ing_uq").on(t.addonId, t.ingredientId).where(sql`${t.addonId} IS NOT NULL`),
+    uniqueIndex("product_recipes_product_comp_uq")
+      .on(t.productId, t.componentProductId)
+      .where(sql`${t.productId} IS NOT NULL AND ${t.componentProductId} IS NOT NULL`),
+    uniqueIndex("product_recipes_addon_comp_uq")
+      .on(t.addonId, t.componentProductId)
+      .where(sql`${t.addonId} IS NOT NULL AND ${t.componentProductId} IS NOT NULL`),
   ],
 );
 

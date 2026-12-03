@@ -368,6 +368,8 @@ export type TableOrderInput = {
   /** QR em mesa fechada: só abre a conta se a loja permitir (`qrOpensTable`). A equipe sempre pode abrir. */
   mayOpenTable: boolean;
   guests?: number;
+  /** Chave da tentativa (ver `lib/use-attempt-key.ts`). */
+  idempotencyKey?: string | null;
 };
 
 export type TableOrderResult =
@@ -378,7 +380,22 @@ export type TableOrderResult =
  * Lança um pedido de salão na conta da mesa (abrindo a conta se preciso). Preço sempre recalculado aqui;
  * nunca vem do cliente. O chamador agenda Saipos e livros (`after`), porque isso depende do contexto da requisição.
  */
+/** O pedido que esta tentativa já criou nesta loja (mesma origem), no formato da resposta. */
+async function findTableOrderByKey(input: TableOrderInput): Promise<TableOrderResult | null> {
+  if (!input.idempotencyKey) return null;
+  const [found] = await db
+    .select({ id: orders.id, orderNumber: orders.orderNumber, sessionId: orders.tableSessionId, status: orders.status, origin: orders.origin })
+    .from(orders)
+    .where(and(eq(orders.tenantId, input.tenantId), eq(orders.idempotencyKey, input.idempotencyKey)))
+    .limit(1);
+  if (!found || found.origin !== input.origin || !found.sessionId) return null;
+  return { ok: true, orderId: found.id, orderNumber: found.orderNumber, sessionId: found.sessionId, status: found.status === "RECEIVED" ? "RECEIVED" : "PREPARING" };
+}
+
 export async function createTableOrder(input: TableOrderInput): Promise<TableOrderResult> {
+  const repeated = await findTableOrderByKey(input);
+  if (repeated) return repeated;
+
   const [table] = await db
     .select({ id: diningTables.id, label: diningTables.label, isActive: diningTables.isActive })
     .from(diningTables)
@@ -454,6 +471,7 @@ export async function createTableOrder(input: TableOrderInput): Promise<TableOrd
           tableLabel: table.label,
           waiterId: input.waiterId ?? null,
           origin: input.origin,
+          idempotencyKey: input.idempotencyKey ?? null,
         }),
         db.insert(orderItems).values(
           calc.lines.map((line) => ({
@@ -483,6 +501,9 @@ export async function createTableOrder(input: TableOrderInput): Promise<TableOrd
       return { ok: true, orderId, orderNumber, sessionId: open.id, status };
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
+      /* Chave repetida (duplo envio simultâneo): devolve o que o outro criou. Senão era o número: tenta o próximo. */
+      const winner = await findTableOrderByKey(input);
+      if (winner) return winner;
     }
   }
   return { ok: false, error: "Não foi possível registrar o pedido. Tente novamente." };

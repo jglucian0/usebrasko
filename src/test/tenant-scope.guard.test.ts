@@ -49,7 +49,7 @@ const ALLOWED: Record<string, { count: number; reason: string }> = {
   "infra/whatsapp/followups.ts update(coupons)": { count: 1, reason: BY_OWN_ORDER },
   "infra/whatsapp/order-flow.ts update(orders)": { count: 1, reason: BY_OWN_ORDER },
   "infra/whatsapp/ratings.ts update(orders)": { count: 3, reason: BY_VALIDATED_ID },
-  "lib/saipos.ts update(orders)": { count: 1, reason: BY_OWN_ORDER },
+  "lib/saipos.ts update(orders)": { count: 2, reason: BY_OWN_ORDER },
 };
 
 function sourceFiles(dir: string): string[] {

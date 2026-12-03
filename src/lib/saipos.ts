@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, lte, notInArray, or } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, notInArray, or } from "drizzle-orm";
 
 import { db } from "@/infra/db";
 import { addons, customers, orderItems, orders, products, tenants } from "@/infra/db/schema";
@@ -248,11 +248,31 @@ async function postOrder(config: SaiposConfig, payload: unknown): Promise<Respon
 }
 
 type SyncValues = Partial<
-  Pick<typeof orders.$inferInsert, "saiposSyncStatus" | "saiposOrderId" | "saiposLastError" | "saiposSyncedAt">
+  Pick<typeof orders.$inferInsert, "saiposSyncStatus" | "saiposOrderId" | "saiposLastError" | "saiposSyncedAt" | "saiposClaimedAt">
 >;
 
 async function markSync(orderId: string, values: SyncValues) {
-  await db.update(orders).set(values).where(eq(orders.id, orderId));
+  /* Resultado gravado = reserva liberada (uma falha pode ser reenviada na hora). */
+  await db.update(orders).set({ saiposClaimedAt: null, ...values }).where(eq(orders.id, orderId));
+}
+
+/** Passado este tempo, a reserva é de um processo que morreu no meio e outro pode assumir. */
+const CLAIM_TTL_MS = 2 * 60_000;
+
+/** Reserva o envio num único UPDATE: envio inicial, reenvio do cron e botão do painel nunca mandam juntos. */
+async function claimSync(orderId: string, now: Date = new Date()): Promise<boolean> {
+  const claimed = await db
+    .update(orders)
+    .set({ saiposClaimedAt: now })
+    .where(
+      and(
+        eq(orders.id, orderId),
+        notInArray(orders.saiposSyncStatus, ["SYNCED"]),
+        or(isNull(orders.saiposClaimedAt), lte(orders.saiposClaimedAt, new Date(now.getTime() - CLAIM_TTL_MS))),
+      ),
+    )
+    .returning({ id: orders.id });
+  return claimed.length > 0;
 }
 
 /**
@@ -284,6 +304,7 @@ export async function sendOrderToSaipos(orderId: string): Promise<SaiposSyncResu
       return { ok: false, skipped: true, error: "Integração Saipos não configurada." };
     }
 
+    if (!(await claimSync(orderId))) return { ok: false, skipped: true, error: "Envio já em andamento." };
     const payload = await buildPayload(orderId, config);
     const response = await postOrder(config, payload);
     if (!response.ok) {

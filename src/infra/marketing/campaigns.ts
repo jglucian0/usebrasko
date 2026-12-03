@@ -105,6 +105,9 @@ function eligibleSegment(profile: CustomerProfile, config: MarketingConfig): boo
  * Respeita: 1 mensagem por cliente a cada `minDaysBetween` dias, opt-out, atendimento humano e a
  * janela de 24 h da Meta (fora dela, só com template aprovado).
  */
+/** Dia do calendário de Brasília ("2026-12-03"). */
+const saoPauloDay = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(date);
+
 export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = defaultDeps): Promise<CampaignSummary> {
   const summary: CampaignSummary = { ran: false, candidates: 0, sent: 0, skipped: 0, failed: 0 };
 
@@ -194,18 +197,31 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
       if (!session || session.marketingOptOutAt) continue;
       if (session.botPausedUntil && session.botPausedUntil.getTime() > now.getTime()) continue;
 
+      /* Reserva o cliente hoje ANTES de qualquer cupom ou envio: execuções sobrepostas nunca falam duas vezes. */
+      let claimId: string | null = null;
+      const claim = async () => {
+        const [row] = await db
+          .insert(marketingSends)
+          .values({
+            tenantId,
+            customerId: profile.customerId,
+            phone: session.phone,
+            segment: profile.segment,
+            isFan: profile.isFan,
+            status: "SKIPPED",
+            outcome: "SENDING",
+            sendDay: saoPauloDay(now),
+          })
+          .onConflictDoNothing()
+          .returning({ id: marketingSends.id });
+        claimId = row?.id ?? null;
+        return !!claimId;
+      };
       const record = (status: "SENT" | "SKIPPED" | "FAILED", outcome: string, extra: { couponId?: string; discountPercent?: number } = {}) =>
-        db.insert(marketingSends).values({
-          tenantId,
-          customerId: profile.customerId,
-          phone: session.phone,
-          segment: profile.segment,
-          isFan: profile.isFan,
-          status,
-          outcome,
-          sentAt: status === "SENT" ? now : null,
-          ...extra,
-        });
+        db
+          .update(marketingSends)
+          .set({ status, outcome, sentAt: status === "SENT" ? now : null, ...extra })
+          .where(and(eq(marketingSends.tenantId, tenantId), eq(marketingSends.id, claimId!)));
 
       const isNew = profile.segment === "NEW";
       // Fiel "na hora de pedir" (ainda ativo): lembrete leve, só texto livre (não há template aprovado para ele).
@@ -220,6 +236,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
       const insideWindow = !!lastUser && now.getTime() - lastUser.createdAt.getTime() < SERVICE_WINDOW_MS;
 
       if (isFrequent && !insideWindow) continue; // sem template para fiel: espera ele falar com a loja de novo
+      if (!(await claim())) continue; // outra execução já cuidou deste cliente hoje
       if (!insideWindow && !template) {
         // Fora das 24 h sem template aprovado: não cria cupom nem envia; tenta de novo em 24 h.
         await record("SKIPPED", "WAITING_TEMPLATE");
