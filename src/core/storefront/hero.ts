@@ -2,6 +2,7 @@ import type { StoreBrand } from "@/core/brand/store-brand";
 import type { CatalogCategory, CatalogProduct } from "@/core/schemas/product";
 import { formatClock } from "@/core/store/hours-summary";
 import { DEFAULT_TIME_ZONE, type OpeningHours } from "@/core/store/opening-hours";
+import { storePhrases } from "../store/store-article";
 
 /**
  * Regra PURA do cabeçalho (Hero) da vitrine: tema, paleta derivada da cor da loja, textos padrão, destaques do leque
@@ -69,7 +70,7 @@ export function heroCopy(
   const clean = (v: string | null | undefined) => v?.replace(/\s+/g, " ").trim() || null;
   return {
     badge: clean(input.heroBadgeText),
-    title: clean(input.heroTitle) ?? `Peça online no ${brand.name}`,
+    title: clean(input.heroTitle) ?? `Peça online ${storePhrases(brand.name).at}`,
     subtitle: clean(input.heroSubtitle) ?? brand.about,
   };
 }

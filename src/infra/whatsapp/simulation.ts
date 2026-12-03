@@ -9,6 +9,7 @@ import { getProductDisplayPrice } from "@/core/menu/pricing";
 import type { CatalogCategory, CatalogProduct } from "@/core/schemas/product";
 import type { BotBrand } from "@/core/store/bot-brand";
 import { applyEmojiPolicy, type EmojiLevel } from "@/core/store/bot-persona";
+import { storePhrases } from "@/core/store/store-article";
 import { offlineOrderPlacedText, outForDeliveryText, paymentConfirmedText, readyForPickupText, type OrderVoice } from "@/core/whatsapp/order-messages";
 import { buttonsPayload, ctaPayload, textPayload } from "@/core/whatsapp/payloads";
 import { formatCents } from "@/lib/utils";
@@ -22,6 +23,8 @@ export const SIMULATED_TOKEN = "SIMULACAO";
 export type SimulationInput = {
   store: {
     name: string;
+    /** "Como citar a loja" escrito pelo dono. */
+    storePhrase?: string | null;
     /** Endereço público dos links (sem barra final). */
     baseUrl: string;
     publicPhone: string | null;
@@ -130,7 +133,7 @@ export function buildSimulation(input: SimulationInput): Simulation {
   }
 
   const order = sampleOrder(input, available);
-  const voice: OrderVoice = { cooking: brand.cooking, storeName: store.name, at: brand.flagship ? `no ${store.name}` : `em ${store.name}` };
+  const voice: OrderVoice = { cooking: brand.cooking, ...storePhrases(store.name, store.storePhrase || (brand.flagship ? brand.of : null)) };
   const number = 1234;
   const delivery = order?.deliveryType === "DELIVERY";
   const afterOrder: SimulatedMessage[] = order

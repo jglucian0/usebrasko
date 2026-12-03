@@ -20,11 +20,11 @@ describe("buildBotBrand", () => {
     const b = buildBotBrand({ name: "Divino Burguer", flagship: false, niche: "PIZZARIA", city: "Manoel Ribas - PR", loyalty: { programName: "Divino Club", unitLabel: "pontos" } });
     const all = JSON.stringify([b, welcomeLine(b, "Malu"), startMenuBody(b), welcomeBackLine(b, true, "Ana", "boa noite")]);
     expect(all).not.toMatch(/passaporte|maringá|smash|embarque|destino|carimbo|✈/i);
-    expect(b.intro).toBe("atendente de Divino Burguer, pizzaria em Manoel Ribas, atendendo pelo WhatsApp.");
-    expect(b.of).toBe("de Divino Burguer");
+    expect(b.intro).toBe("atendente do Divino Burguer, pizzaria em Manoel Ribas, atendendo pelo WhatsApp.");
+    expect(b.of).toBe("do Divino Burguer");
     expect(b.cooking).toBe("no forno");
     expect(b.loyalty).toEqual({ name: "Divino Club", unit: "pontos" });
-    expect(welcomeLine(b, "Malu")).toBe("Aqui é a Malu, de Divino Burguer. Que bom ter você por aqui!");
+    expect(welcomeLine(b, "Malu")).toBe("Aqui é a Malu, do Divino Burguer. Que bom ter você por aqui!");
     expect(startMenuBody(b)).toBe("Escolha seu pedido pelo cardápio 👇");
     expect(b.reviewMessage).toContain("Divino Burguer");
   });
@@ -45,9 +45,9 @@ describe("resolveStorePhrase", () => {
   it("o que o dono escreveu vence (com do/da/de), sem espaços sobrando", () => {
     expect(resolveStorePhrase({ custom: "  da   Padaria Sol ", name: "Padaria Sol", flagship: false })).toBe("da Padaria Sol");
   });
-  it("sem frase: a Passaporte usa 'do Passaporte Burguer' e as outras 'de {nome}'", () => {
+  it("sem frase: a Passaporte usa 'do Passaporte Burguer' e as outras concordam com o nome", () => {
     expect(resolveStorePhrase({ custom: "", name: "Passaporte Burguer", flagship: true })).toBe("do Passaporte Burguer");
-    expect(resolveStorePhrase({ custom: null, name: "Divino Burguer", flagship: false })).toBe("de Divino Burguer");
+    expect(resolveStorePhrase({ custom: null, name: "Divino Burguer", flagship: false })).toBe("do Divino Burguer");
     expect(resolveStorePhrase({ custom: undefined, name: null, flagship: false })).toBe("da loja");
   });
 });

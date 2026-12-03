@@ -176,6 +176,7 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
     flagship,
     niche: tenant?.niche,
     city: settings.deliveryRules?.city,
+    storePhrase: settings.botMessages.storePhrase,
     loyalty: { programName: tenant?.loyaltyProgramName, unitLabel: flagship ? "milhas" : tenant?.loyaltyUnitLabel },
   });
   const milesText = await describeMiles(tenantId, brand.loyalty.unit).catch(() => undefined);

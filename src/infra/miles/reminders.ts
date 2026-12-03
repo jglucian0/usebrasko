@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 
 import { unitWording } from "@/core/loyalty/voice";
 import { computeBalance, MILES_REMINDER_LEAD_DAYS } from "@/core/miles/ledger";
+import { storePhrases } from "@/core/store/store-article";
 import { db } from "@/infra/db";
 import { customers, milesLedger, milesSettings, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { sendTemplateMessage, sendTextMessage } from "@/infra/whatsapp/client";
@@ -22,7 +23,7 @@ export function milesExpiryMessage(firstName: string | null, miles: number, laps
   const feminine = mine === "Minhas";
   const name = firstName ? ` ${firstName}` : "";
   const date = lapsesAt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
-  return `Oi${name}! ${feminine ? "Suas" : "Seus"} ${miles.toLocaleString("pt-BR")} ${unit}${storeName?.trim() ? ` da ${storeName.trim()}` : ""} vencem em ${date} ${travel ? "✈️" : "⏳"} Faça um pedido até lá para ${feminine ? "renová-las" : "renová-los"} e não perder nada!`;
+  return `Oi${name}! ${feminine ? "Suas" : "Seus"} ${miles.toLocaleString("pt-BR")} ${unit}${storeName?.trim() ? ` ${storePhrases(storeName).of}` : ""} vencem em ${date} ${travel ? "✈️" : "⏳"} Faça um pedido até lá para ${feminine ? "renová-las" : "renová-los"} e não perder nada!`;
 }
 
 /**

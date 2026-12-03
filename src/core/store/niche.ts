@@ -1,3 +1,4 @@
+import { storeGender, storePhrases } from "./store-article";
 import { z } from "zod";
 
 /**
@@ -97,10 +98,13 @@ export function defaultRatingText(niche: Niche | string | null | undefined): str
 /** Variações do aviso de abertura quando o dono não escreve texto próprio. */
 export function reopenVariants(niche: Niche | string | null | undefined, input: { name: string; attendant: string; store: string }): string[] {
   const v = nicheVocab(niche);
+  const { of, at } = storePhrases(input.store);
+  const gender = storeGender(input.store);
+  const subject = gender ? `${gender === "M" ? "o" : "a"} ${input.store}` : input.store;
   return [
-    `Oi${input.name}! Aqui é a ${input.attendant} da ${input.store} 😄 Vi que você passou por aqui há pouco, mas seu pedido ainda não chegou pra gente. Bora ${v.craving}?`,
-    `Oi${input.name}! Já abrimos aqui na ${input.store} ${v.emoji} Você tinha falado com a gente e ${v.ready.charAt(0).toLowerCase()}${v.ready.slice(1)}. Quer dar uma olhada no cardápio?`,
-    `E aí${input.name}! Passando pra avisar que a ${input.store} já está aberta 😋 Bora escolher ${v.choice}?`,
+    `Oi${input.name}! Aqui é a ${input.attendant} ${of} 😄 Vi que você passou por aqui há pouco, mas seu pedido ainda não chegou pra gente. Bora ${v.craving}?`,
+    `Oi${input.name}! Já abrimos aqui ${at} ${v.emoji} Você tinha falado com a gente e ${v.ready.charAt(0).toLowerCase()}${v.ready.slice(1)}. Quer dar uma olhada no cardápio?`,
+    `E aí${input.name}! Passando pra avisar que ${subject} já está aberta 😋 Bora escolher ${v.choice}?`,
   ];
 }
 

@@ -26,7 +26,7 @@ describe("buildStoreBrand", () => {
   it("sem endereço a descrição não inventa lugar", () => {
     const brand = buildStoreBrand({ name: "Loja Teste", slug: "loja-teste", address: "  ", flagship: false });
     expect(brand.address).toBeNull();
-    expect(brand.description).toBe("Peça no Loja Teste: cardápio online com entrega e retirada, sem fila.");
+    expect(brand.description).toBe("Peça na Loja Teste: cardápio online com entrega e retirada, sem fila.");
   });
 
   it("nome longo é encurtado só no nome do app instalado", () => {

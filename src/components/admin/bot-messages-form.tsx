@@ -20,6 +20,7 @@ import { FormField } from "./form-field";
 import { Toast, type ToastState } from "./toast";
 import { WhatsAppPreview } from "./whatsapp-preview";
 import { useRunAction } from "./use-run-action";
+import { storePhrases } from "@/core/store/store-article";
 
 const inputCls = "border-slate-300 bg-white text-slate-900";
 const textareaCls =
@@ -192,13 +193,13 @@ export function BotMessagesForm({ messages, storeName, niche }: { messages: BotM
         </FormField>
         <FormField
           label="Como citar a loja nos modelos"
-          hint={`Entra nos modelos do WhatsApp fora das 24 h, depois de "atendente". Escreva com o do/da/de. Vazio = "de ${storeName?.trim() || "sua loja"}".`}
+          hint={`Entra nos avisos de pedido e nos modelos do WhatsApp. Escreva com o do/da/de. Vazio = "${storePhrases(storeName?.trim() || "sua loja").of}".`}
         >
           <Input
             className={inputCls}
             value={draft.storePhrase}
             maxLength={60}
-            placeholder={`Ex.: da ${storeName?.trim() || "Padaria Sol"}`}
+            placeholder={`Ex.: ${storePhrases(storeName?.trim() || "Padaria Sol").of}`}
             onChange={(e) => set("storePhrase", e.target.value)}
           />
         </FormField>

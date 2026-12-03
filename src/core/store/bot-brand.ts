@@ -1,4 +1,5 @@
 import { resolveNiche, type Niche } from "./niche";
+import { storePhrases } from "./store-article";
 import { PASSPORT_BOT, PASSPORT_NAME } from "../themes/passport-travel/identity";
 
 /**
@@ -6,7 +7,7 @@ import { PASSPORT_BOT, PASSPORT_NAME } from "../themes/passport-travel/identity"
  * fidelidade. Regra PURA, sem banco. A loja de marca própria (`flagship`) usa os textos do tema
  * PASSPORT_TRAVEL; toda outra loja recebe texto gerado do que ela cadastrou (nome, nicho, cidade, programa), sem citar outra marca.
  *
- * Os textos evitam "do/da/no/na" + nome da loja (o gênero não dá para adivinhar): usam "de {nome}" ou só o nome.
+ * "do/da/de" + nome da loja sai de `store-article.ts`.
  */
 
 export type BotBrandInput = {
@@ -16,6 +17,8 @@ export type BotBrandInput = {
   niche: Niche | string | null | undefined;
   /** Cidade de atendimento ("Maringá - PR"), se cadastrada. */
   city?: string | null;
+  /** "Como citar a loja" escrito pelo dono ("da Padaria Sol"). */
+  storePhrase?: string | null;
   loyalty?: { programName?: string | null; unitLabel?: string | null } | null;
 };
 
@@ -23,7 +26,7 @@ export type BotBrand = {
   flagship: boolean;
   /** Nome da loja ou nulo. */
   name: string | null;
-  /** Completa "Você só fala ___": "de Divino Burguer" / "da loja". */
+  /** Completa "Você só fala ___": "do Divino Burguer" / "da loja". */
   of: string;
   /** Depois de "Você é a {atendente}, ": quem é a casa. */
   intro: string;
@@ -76,16 +79,17 @@ export function buildBotBrand(input: BotBrandInput): BotBrand {
 
   const city = input.city?.trim().replace(/\s*-\s*[A-Z]{2}$/, "") || null;
   const descriptor = NICHE_DESCRIPTOR[niche];
+  const { of } = storePhrases(name, input.storePhrase);
   return {
     flagship: false,
     name,
-    of: name ? `de ${name}` : "da loja",
-    intro: `atendente ${name ? `de ${name}` : "da loja"}, ${descriptor}${city ? ` em ${city}` : ""}, atendendo pelo WhatsApp.`,
+    of,
+    intro: `atendente ${of}, ${descriptor}${city ? ` em ${city}` : ""}, atendendo pelo WhatsApp.`,
     identity: `A casa${name ? ` é ${name}` : ""}: fale como a própria casa. Não invente história, slogan, campanha nem referências que não estejam no cardápio ou na base de conhecimento.`,
-    offTopic: `Aqui eu cuido só dos pedidos e dúvidas ${name ? `de ${name}` : "da loja"}, tá?\n\nQuer dar uma olhada no cardápio ou já me conta o que vai pedir?`,
+    offTopic: `Aqui eu cuido só dos pedidos e dúvidas ${of}, tá?\n\nQuer dar uma olhada no cardápio ou já me conta o que vai pedir?`,
     cooking,
     loyalty: { name: program, unit },
-    reviewMessage: `Se puder, deixa sua avaliação pra gente? Leva só um minutinho e ajuda muito${name ? ` ${name}` : " a loja"} 🙏`,
+    reviewMessage: `Se puder, deixa sua avaliação pra gente? Leva só um minutinho e ajuda muito ${name ?? "a loja"} 🙏`,
   };
 }
 
@@ -95,7 +99,7 @@ export const NEUTRAL_BRAND: BotBrand = buildBotBrand({ name: null, flagship: fal
 /** Boas-vindas do primeiro contato (depois do "Boa noite!"). */
 export function welcomeLine(brand: BotBrand, attendant: string): string {
   if (brand.flagship) return PASSPORT_BOT.welcome;
-  return brand.name ? `Aqui é a ${attendant}, de ${brand.name}. Que bom ter você por aqui!` : `Aqui é a ${attendant}. Que bom ter você por aqui!`;
+  return brand.name ? `Aqui é a ${attendant}, ${brand.of}. Que bom ter você por aqui!` : `Aqui é a ${attendant}. Que bom ter você por aqui!`;
 }
 
 /** Boas-vindas a quem já é cliente: no primeiro contato do dia e nas voltas seguintes. */
@@ -111,8 +115,8 @@ export function startMenuBody(brand: BotBrand): string {
 }
 
 /**
- * A frase que cita a loja nos modelos de WhatsApp ("de Divino Burguer"). O que o dono escreveu vence; senão sai do
- * nome da loja ("de {nome}"; a de marca própria tem a frase no tema).
+ * A frase que cita a loja nos modelos de WhatsApp ("do Divino Burguer"). O que o dono escreveu vence; senão sai do
+ * nome da loja (`store-article.ts`; a de marca própria tem a frase no tema).
  */
 export function resolveStorePhrase(input: { custom?: string | null; name: string | null | undefined; flagship: boolean }): string {
   const custom = input.custom?.replace(/\s+/g, " ").trim();

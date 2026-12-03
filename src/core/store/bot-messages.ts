@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { agreeStoreVariable } from "./store-article";
 
 /**
  * Mensagens automáticas do bot de WhatsApp configuráveis no painel (Configurações).
@@ -156,12 +157,12 @@ export function randomDelayMs(minMin: number, maxMin: number, random: () => numb
   return Math.round((lo + random() * (hi - lo)) * 60_000);
 }
 
-/** Troca {nome}, {atendente}, {abertura}…; sem nome some junto com o espaço antes dele ("Oi {nome}!" -> "Oi!"). */
+/** Troca {nome}, {atendente}, {abertura}… (a preposição antes de {loja} concorda com o nome); sem nome some junto com o espaço antes dele ("Oi {nome}!" -> "Oi!"). */
 export function renderBotText(
   template: string,
   vars: { nome?: string | null; atendente?: string | null; loja?: string | null; abertura?: string | null; cupom?: string | null; desconto?: string | null },
 ): string {
-  return template
+  return agreeStoreVariable(template, vars.loja)
     .replace(/\{atendente\}/gi, vars.atendente?.trim() || DEFAULT_ATTENDANT_NAME)
     .replace(/\{loja\}/gi, vars.loja?.trim() || DEFAULT_STORE_LABEL)
     .replace(/\s*\{nome\}/gi, vars.nome ? ` ${vars.nome}` : "")

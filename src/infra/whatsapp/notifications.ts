@@ -1,13 +1,13 @@
 import { eq, inArray } from "drizzle-orm";
 
 import { buildBotBrand } from "@/core/store/bot-brand";
+import { storePhrases } from "@/core/store/store-article";
 import { offlineOrderPlacedText, outForDeliveryText, paymentConfirmedText, readyForPickupText } from "@/core/whatsapp/order-messages";
 import { milesEarnedLine } from "@/infra/miles/miles";
 import { db } from "@/infra/db";
 import {
   customers,
   orders,
-  tenants,
   whatsappMessages,
   whatsappSessions,
 } from "@/infra/db/schema";
@@ -19,8 +19,8 @@ import { signWhatsAppToken } from "./session-token";
 import { getBrazilianPhoneVariants } from "./phone";
 
 import { appUrl } from "./shared";
+import { loadStoreVoice } from "./store-voice";
 import { errorSummary } from "./log";
-import { isPassportBrand } from "@/core/themes/passport-travel/identity";
 
 /** A Meta só aceita texto livre até 24h depois da última mensagem do cliente. */
 const SESSION_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -46,12 +46,9 @@ async function findChat(orderId: string) {
     .limit(1);
   if (!session) return null;
   if (Date.now() - session.lastInteractionAt.getTime() > SESSION_WINDOW_MS) return null;
-  const [tenant] = await db.select({ name: tenants.name, slug: tenants.slug, niche: tenants.niche }).from(tenants).where(eq(tenants.id, order.tenantId)).limit(1);
-  const storeName = tenant?.name?.trim() || "a loja";
-  const flagship = isPassportBrand(tenant?.slug);
-  const brand = buildBotBrand({ name: storeName, flagship, niche: tenant?.niche });
-  // "no Passaporte Burguer" é o texto de sempre; outra loja usa "em {nome}" (o gênero do nome não dá para adivinhar).
-  return { order, customer, session, storeName, cooking: brand.cooking, at: flagship ? `no ${storeName}` : `em ${storeName}` };
+  const store = await loadStoreVoice(order.tenantId);
+  const brand = buildBotBrand({ name: store.name, flagship: store.flagship, niche: store.niche });
+  return { order, customer, session, cooking: brand.cooking, ...storePhrases(store.name, store.phrase) };
 }
 
 /**

@@ -55,6 +55,7 @@ function cleanAddress(address: string | null): string | null {
 
 import { instagramUrl } from "@/core/storefront/hero";
 import { PASSPORT_TEXT } from "../themes/passport-travel/identity";
+import { storePhrases } from "../store/store-article";
 
 export function buildStoreBrand(input: StoreBrandInput): StoreBrand {
   const name = input.name.trim() || "Loja";
@@ -83,16 +84,17 @@ export function buildStoreBrand(input: StoreBrandInput): StoreBrand {
   }
 
   const where = address ? ` em ${address}` : "";
+  const { at } = storePhrases(name);
   return {
     name,
     slug: input.slug,
     flagship: false,
     title: `${name} | Cardápio online e delivery`,
-    description: `Peça no ${name}${where}: cardápio online com entrega e retirada, sem fila.`,
+    description: `Peça ${at}${where}: cardápio online com entrega e retirada, sem fila.`,
     keywords: [name, `${name} delivery`, `${name} cardápio`, "delivery", "cardápio online"],
     ogAlt: `${name} — cardápio online e delivery`,
     slogan: null,
-    about: `Faça seu pedido online no ${name}: entrega ou retirada, com acompanhamento em tempo real.`,
+    about: `Faça seu pedido online ${at}: entrega ou retirada, com acompanhamento em tempo real.`,
     instagramUrl: instagramUrl(input.instagramHandle),
     address,
     mapsQuery: address ? `${name} ${address}` : name,

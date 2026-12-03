@@ -164,7 +164,7 @@ describe("número e nome da loja do pedido", () => {
     f.ctx.rows.set(orders, order({ deliveryType: "PICKUP", status: "READY_FOR_PICKUP" }));
     await notifyReadyForPickup(ORDER);
     expect(channel.run).toHaveBeenCalledWith("t1", expect.any(Function));
-    expect(wa.text).toHaveBeenCalledWith(SESSION_PHONE, expect.stringContaining("balcão de Burger do Zé"));
+    expect(wa.text).toHaveBeenCalledWith(SESSION_PHONE, expect.stringContaining("balcão do Burger do Zé"));
   });
 
   it("loja sem número conectado não envia nada e não lança erro", async () => {
