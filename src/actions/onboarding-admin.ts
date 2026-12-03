@@ -35,6 +35,7 @@ import { verifyMediaImage } from "@/infra/storage/verify-image";
 import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
+import { checkProductImage } from "@/core/admin/avatar";
 
 /* Ativação guiada (somente OWNER). Arquivo próprio: admin.ts já é grande demais para o compilador. */
 
@@ -110,6 +111,8 @@ export async function quickAddProduct(input: unknown): Promise<ActionResult<{ id
     if (!parsed.success) return fromZod(parsed.error);
     const { name, priceCents, categoryId, imageUrl } = parsed.data;
     if (imageUrl) {
+      const foreign = checkProductImage(imageUrl, session.tenantId, process.env.R2_PUBLIC_URL, process.env.MEDIA_EXTRA_HOSTS);
+      if (foreign) return failure(foreign);
       const imageCheck = await verifyMediaImage(imageUrl);
       if (!imageCheck.ok) return failure(imageCheck.error);
     }

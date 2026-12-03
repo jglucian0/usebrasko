@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 
 import { getAuthSession, unauthorizedResponse } from "@/infra/auth/customer-session";
 import { db } from "@/infra/db";
@@ -51,7 +51,7 @@ export async function resolveTokenAccess(token: string | null, orderId: string):
   if (!order) return { ok: false, status: 404 };
 
   // O telefone do token precisa ser o do cliente dono do pedido.
-  const [customer] = await db.select({ phone: customers.phone }).from(customers).where(eq(customers.id, order.customerId)).limit(1);
+  const [customer] = await db.select({ phone: customers.phone }).from(customers).where(and(eq(customers.tenantId, order.tenantId), eq(customers.id, order.customerId))).limit(1);
   if (!customer || !getBrazilianPhoneVariants(claims.phone).includes(customer.phone)) return { ok: false, status: 403 };
 
   return { ok: true, access: { via: "token", customerId: order.customerId, tenantId: order.tenantId } };

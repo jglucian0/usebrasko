@@ -37,6 +37,8 @@ Nada das próximas fases deve começar sobre uma produção desatualizada.
 
 ## Fase 2 — Falhas funcionais e isolamento restante
 
+**Situação: 2.1 a 2.5 implementados; 2.6 parcial.** Sem migração. Em 2.5, link externo e caminho do próprio site continuam aceitos (decisão anterior); só foto do nosso armazenamento precisa ser da própria loja. Em 2.6 restam: Zod (exige a versão 4), PostCSS dentro do Next (exige o Next 16) e, só em desenvolvimento, Vitest e Wrangler.
+
 | # | Item | O que fazer | Teste de aceite | Tam. |
 |---|---|---|---|---|
 | 2.1 | Google Analytics sem compras | Chamar `trackPurchase` quando o pagamento confirma e no pedido pago na entrega, uma vez por pedido (mesmo `eventID` da API de Conversões) | Evento disparado uma vez; nunca em página com token | P |

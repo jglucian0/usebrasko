@@ -11,7 +11,7 @@ import { db } from "@/infra/db";
 import { customers } from "@/infra/db/schema";
 import { getMilesAccount } from "@/infra/miles/miles";
 import { getMissionViews } from "@/infra/miles/missions";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 
 export async function generateMetadata(): Promise<Metadata> {
   const tenant = (await getStorefrontData())?.tenant;
@@ -30,7 +30,7 @@ export default async function MilesPage() {
   const [customer] = await db
     .select({ name: customers.name })
     .from(customers)
-    .where(eq(customers.id, session.customerId))
+    .where(and(eq(customers.tenantId, session.tenantId), eq(customers.id, session.customerId)))
     .limit(1);
   // Nunca derruba a página: se as tabelas de milhas ainda não existem (migração pendente), mostra "em breve".
   let account: Awaited<ReturnType<typeof getMilesAccount>> | null = null;

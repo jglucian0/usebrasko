@@ -65,7 +65,7 @@ export async function createReservation(
   const sameTable = await db
     .select({ reservedFor: tableReservations.reservedFor })
     .from(tableReservations)
-    .where(and(eq(tableReservations.tableId, input.tableId), eq(tableReservations.status, "BOOKED")));
+    .where(and(eq(tableReservations.tenantId, tenantId), eq(tableReservations.tableId, input.tableId), eq(tableReservations.status, "BOOKED")));
   if (hasReservationConflict(sameTable.map((r) => ({ reservedFor: r.reservedFor.toISOString() })), input.reservedFor)) {
     return { ok: false, error: "Esta mesa já tem reserva nesse horário (cada reserva segura a mesa por 2 h)." };
   }

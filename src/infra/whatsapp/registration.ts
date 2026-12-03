@@ -62,12 +62,12 @@ async function findCustomer(tenantId: string, phone: string) {
 }
 
 /** Endereço do pedido recém-pago (só se o pedido for deste cliente), para pré-preencher o formulário. */
-async function orderAddress(customerId: string, orderId: string | undefined) {
+async function orderAddress(tenantId: string, customerId: string, orderId: string | undefined) {
   if (!orderId) return null;
   const [order] = await db
     .select({ customerId: orders.customerId, address: orders.addressSnapshot })
     .from(orders)
-    .where(eq(orders.id, orderId))
+    .where(and(eq(orders.tenantId, tenantId), eq(orders.id, orderId)))
     .limit(1);
   if (!order || order.customerId !== customerId || !order.address) return null;
   return order.address;
@@ -81,7 +81,7 @@ export type RegistrationPrefill = {
 export async function loadRegistrationPrefill(claims: WhatsAppTokenPayload): Promise<RegistrationPrefill> {
   const tenantId = await getTenantId();
   const customer = tenantId ? await findCustomer(tenantId, claims.phone) : null;
-  const a = customer ? await orderAddress(customer.id, claims.orderId) : null;
+  const a = customer ? await orderAddress(customer.tenantId, customer.id, claims.orderId) : null;
   return {
     name: customer?.name ?? "",
     address: {
@@ -143,7 +143,7 @@ export async function completeRegistration(raw: unknown): Promise<RegistrationRe
     .where(and(eq(customers.id, customer.id), eq(customers.tenantId, tenantId)));
 
   /* Zona do endereço: a do pedido pago se rua/número não mudaram; senão geocodifica. Falha não bloqueia. */
-  const snap = await orderAddress(customer.id, claims.orderId);
+  const snap = await orderAddress(customer.tenantId, customer.id, claims.orderId);
   const same =
     snap &&
     snap.street.toLowerCase() === data.street.toLowerCase() &&

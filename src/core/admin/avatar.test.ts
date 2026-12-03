@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { imageBelongsToTenant, initialOf, isOwnImageUrl } from "./avatar";
+import { checkProductImage, imageBelongsToTenant, initialOf, isOwnImageUrl } from "./avatar";
 
 const BASE = "https://cdn.exemplo.com.br";
 
@@ -44,5 +44,16 @@ describe("isOwnImageUrl com o CDN da plataforma e o antigo", () => {
     const base = "https://cdn.usebrasko.com.br";
     expect(isOwnImageUrl("https://evil.com/t1/avatar/a.webp", base)).toBe(false);
     expect(isOwnImageUrl("https://cdn.minhaloja.com.br/t1/logo/a.webp", base, "cdn.minhaloja.com.br")).toBe(true);
+  });
+});
+
+describe("checkProductImage", () => {
+  it("do nosso armazenamento, só a pasta da própria loja; link externo e caminho do site seguem aceitos", () => {
+    expect(checkProductImage(`${BASE}/loja-a/products/x.jpg`, "loja-a", BASE)).toBeNull();
+    expect(checkProductImage(`${BASE}/loja-b/products/x.jpg`, "loja-a", BASE)).not.toBeNull();
+    expect(checkProductImage(`${BASE}/loja-a/%2e%2e/loja-b/x.jpg`, "loja-a", BASE)).not.toBeNull();
+    expect(checkProductImage(`${BASE}/loja-a/../loja-b/x.jpg`, "loja-a", BASE)).not.toBeNull();
+    expect(checkProductImage("https://imagens.exemplo.org/x.jpg", "loja-a", BASE)).toBeNull();
+    expect(checkProductImage("/heroes/x.jpg", "loja-a", BASE)).toBeNull();
   });
 });

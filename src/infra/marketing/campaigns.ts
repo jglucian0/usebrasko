@@ -288,7 +288,7 @@ export async function runWinbackCampaign(now: Date = new Date(), deps: Deps = de
         const [product] = await db
           .select({ imageUrl: products.imageUrl })
           .from(products)
-          .where(eq(products.id, profile.favorite.productId))
+          .where(and(eq(products.tenantId, tenantId), eq(products.id, profile.favorite.productId)))
           .limit(1);
         photo = photoUrlFor(product?.imageUrl);
       }

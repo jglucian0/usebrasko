@@ -18,6 +18,18 @@ export function imageBelongsToTenant(url: string, tenantId: string, folder: "ava
   }
 }
 
+/**
+ * Foto de produto: quando o endereço é do NOSSO armazenamento, precisa estar na pasta desta loja (`<loja>/...`). Link
+ * externo e caminho do próprio site continuam aceitos. Devolve a mensagem de erro ou null.
+ */
+export function checkProductImage(url: string, tenantId: string, publicBase: string | undefined, extraHosts?: string): string | null {
+  if (!isOwnImageUrl(url, publicBase, extraHosts)) return null;
+  const path = new URL(url).pathname;
+  /* Endereço com ".." ou barra codificada poderia apontar para fora da pasta que aparenta. */
+  const forged = /%2e|%2f/i.test(url) || url.includes("..");
+  return !forged && path.startsWith(`/${tenantId}/`) ? null : "Esta foto não é da sua loja. Envie a imagem pelo botão de envio.";
+}
+
 /** Inicial para o avatar sem foto. */
 export function initialOf(name: string | null | undefined, fallback = "?"): string {
   return (Array.from((name ?? "").trim())[0] ?? fallback).toLocaleUpperCase("pt-BR");

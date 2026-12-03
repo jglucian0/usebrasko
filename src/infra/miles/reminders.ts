@@ -75,7 +75,7 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
 
     for (const item of due.slice(0, MAX_PER_RUN)) {
       try {
-        const [customer] = await db.select().from(customers).where(eq(customers.id, item.customerId)).limit(1);
+        const [customer] = await db.select().from(customers).where(and(eq(customers.tenantId, tenantId), eq(customers.id, item.customerId))).limit(1);
         if (!customer) continue;
         const candidates = getBrazilianPhoneVariants(customer.phone).filter((v) => v.startsWith("55"));
         const [session] = candidates.length
