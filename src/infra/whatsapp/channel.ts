@@ -13,6 +13,7 @@ import {
 } from "./channel-scope";
 import { defaultTenantSlug, isDefaultTenantSlug } from "@/core/tenant/default-tenant";
 import { isPassportBrand } from "@/core/themes/passport-travel/identity";
+import { parseHostConfig } from "@/core/tenant/host";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 
@@ -41,13 +42,24 @@ export async function tenantBaseUrl(tenantId: string): Promise<string | undefine
       storefrontBaseUrl({
         slug: tenant.slug,
         host: domain?.host ?? null,
-        baseDomain: process.env.PLATFORM_BASE_DOMAIN,
         flagship: isPassportBrand(tenant.slug),
+        envUrl: process.env.NEXT_PUBLIC_APP_URL,
+        config: parseHostConfig(process.env),
       }) ?? undefined
     );
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Como `tenantBaseUrl`, para quando um link VAI SER ENVIADO: sem o endereço da própria loja a operação falha (a Meta
+ * reentrega, o cron tenta de novo). Seguir sem ele faria o link cair no endereço da loja padrão.
+ */
+export async function requireTenantBaseUrl(tenantId: string): Promise<string> {
+  const baseUrl = await tenantBaseUrl(tenantId);
+  if (!baseUrl) throw new Error(`Endereço público da loja ${tenantId} indisponível (confira PLATFORM_BASE_DOMAIN e os domínios dela).`);
+  return baseUrl;
 }
 
 /** Credenciais do número de uma loja a partir do `phone_number_id` que a Meta manda no webhook. Nulo = número desconhecido. */
@@ -62,8 +74,8 @@ export async function findChannelByNumber(phoneNumberId: string): Promise<(Whats
     .where(and(eq(tenantWhatsappChannels.phoneNumberId, phoneNumberId), eq(tenantWhatsappChannels.status, "ACTIVE")))
     .limit(1);
   if (!row) return null;
-  const baseUrl = await tenantBaseUrl(row.tenantId);
-  return { tenantId: row.tenantId, phoneNumberId: row.phoneNumberId, accessToken: await decryptSecret(requireKey(), row.token), ...(baseUrl ? { baseUrl } : {}) };
+  const baseUrl = await requireTenantBaseUrl(row.tenantId);
+  return { tenantId: row.tenantId, phoneNumberId: row.phoneNumberId, accessToken: await decryptSecret(requireKey(), row.token), baseUrl };
 }
 
 async function isPlatformTenant(tenantId: string): Promise<boolean> {
@@ -98,10 +110,10 @@ export async function resolveTenantChannel(tenantId: string): Promise<ResolvedCh
   });
   if (source === "PLATFORM_ENV") return { source };
   if (source === "NONE" || !row) return { source: "NONE" };
-  const baseUrl = await tenantBaseUrl(tenantId);
+  const baseUrl = await requireTenantBaseUrl(tenantId);
   return {
     source: "TENANT",
-    credentials: { tenantId, phoneNumberId: row.phoneNumberId, accessToken: await decryptSecret(requireKey(), row.token), ...(baseUrl ? { baseUrl } : {}) },
+    credentials: { tenantId, phoneNumberId: row.phoneNumberId, accessToken: await decryptSecret(requireKey(), row.token), baseUrl },
   };
 }
 
@@ -113,7 +125,10 @@ export async function runInTenantWhatsAppChannel<T>(tenantId: string, fn: () => 
   if (getWhatsAppChannelScope()) return fn();
   const resolved = await resolveTenantChannel(tenantId);
   if (resolved.source === "TENANT") return runWithWhatsAppChannel(resolved.credentials, fn);
-  if (resolved.source === "PLATFORM_ENV") return runWithWhatsAppChannel(envCredentials(tenantId), fn);
+  if (resolved.source === "PLATFORM_ENV") {
+    const baseUrl = await requireTenantBaseUrl(tenantId);
+    return runWithWhatsAppChannel({ ...envCredentials(tenantId), baseUrl }, fn);
+  }
   throw new WhatsAppNotConfiguredError();
 }
 

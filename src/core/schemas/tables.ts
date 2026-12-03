@@ -25,6 +25,8 @@ export const placeTableOrderSchema = z.object({
   items: cartInputSchema,
   notes: z.string().trim().max(500).nullish(),
   guests: z.number().int().min(1).max(40).optional(),
+  /** Chave da tentativa: reenvio devolve o pedido já criado. */
+  idempotencyKey: z.string().uuid().nullish(),
 });
 
 export const billPaymentSchema = z.object({
@@ -46,6 +48,7 @@ export const qrOrderSchema = z.object({
   token: qrTokenSchema,
   items: cartInputSchema,
   notes: z.string().trim().max(500).nullish(),
+  idempotencyKey: z.string().uuid().nullish(),
 });
 
 export const qrRequestSchema = z.object({

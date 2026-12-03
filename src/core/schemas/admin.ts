@@ -101,6 +101,8 @@ export type PresignedUploadRequest = z.infer<typeof presignedUploadRequestSchema
 export const manualOrderSchema = z
   .object({
     channel: z.enum(["COUNTER", "WHATSAPP"]),
+    /** Chave da tentativa: reenvio devolve o pedido já criado. */
+    idempotencyKey: z.string().uuid().nullish(),
     customerName: z.string().trim().min(2, "Informe o nome.").max(80),
     customerPhone: phoneSchema,
     deliveryType: deliveryTypeSchema,

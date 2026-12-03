@@ -7,6 +7,7 @@ import { sendCtaUrlButton } from "@/infra/whatsapp/client";
 import { errorSummary } from "@/infra/whatsapp/log";
 import { getBrazilianPhoneVariants } from "@/infra/whatsapp/phone";
 import { checkoutUrl, getTenantId } from "@/infra/whatsapp/shared";
+import { sessionAnyWhere } from "@/infra/whatsapp/tenant-data";
 
 const MIN = 60_000;
 /** O pedido já esperou pelo menos isto antes do lembrete (o cliente pode estar pagando agora). */
@@ -54,7 +55,7 @@ export async function runPaymentRecovery(now: Date = new Date()): Promise<{ sent
       if (!customer) continue;
       const candidates = getBrazilianPhoneVariants(customer.phone).filter((v) => v.startsWith("55"));
       const [session] = candidates.length
-        ? await db.select().from(whatsappSessions).where(inArray(whatsappSessions.phone, candidates)).limit(1)
+        ? await db.select().from(whatsappSessions).where(sessionAnyWhere(tenantId, candidates)).limit(1)
         : [];
       const insideWindow = !!session && now.getTime() - session.lastInteractionAt.getTime() <= WINDOW_MS;
       const paused = !!session?.botPausedUntil && session.botPausedUntil.getTime() > now.getTime();
@@ -68,7 +69,7 @@ export async function runPaymentRecovery(now: Date = new Date()): Promise<{ sent
       const key = `recovery-pay:${order.id}`;
       const claimed = await db
         .insert(whatsappMessages)
-        .values({ wamid: key, phone: session.phone, role: "assistant", content: text, mediaType: "text" })
+        .values({ tenantId, wamid: key, phone: session.phone, role: "assistant", content: text, mediaType: "text" })
         .onConflictDoNothing({ target: whatsappMessages.wamid })
         .returning({ id: whatsappMessages.id });
       if (claimed.length === 0) continue; // já lembrado
@@ -77,7 +78,7 @@ export async function runPaymentRecovery(now: Date = new Date()): Promise<{ sent
         await sendCtaUrlButton(session.phone, text, "Pagar agora", checkoutUrl(order.id, session.phone));
         sent++;
       } catch (error) {
-        await db.delete(whatsappMessages).where(eq(whatsappMessages.wamid, key)).catch(() => undefined);
+        await db.delete(whatsappMessages).where(and(eq(whatsappMessages.tenantId, tenantId), eq(whatsappMessages.wamid, key))).catch(() => undefined);
         throw error;
       }
     } catch (error) {

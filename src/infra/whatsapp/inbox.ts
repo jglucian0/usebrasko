@@ -12,6 +12,7 @@ import { markMessageAsRead } from "./client";
 import { errorSummary } from "./log";
 import { parseRatingReplyId, parseRatingText } from "@/core/store/ratings";
 import type { InboundMessage } from "./webhook";
+import { currentWaTenantId, SESSION_KEY, sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 /** Espera para agrupar mensagens em rajada: só responde se o cliente ficou quieto por esse tempo. */
 export const DEBOUNCE_MS = 3_500;
@@ -32,13 +33,13 @@ const STALLED_AFTER_MS = 30_000;
  *   WHERE processing_lock_until IS NULL OR processing_lock_until < now()
  * Sem linha devolvida => outro turno já está respondendo este telefone.
  */
-async function acquireTurnLock(phone: string): Promise<boolean> {
+async function acquireTurnLock(tenantId: string, phone: string): Promise<boolean> {
   const until = new Date(Date.now() + TURN_LOCK_MS);
   const rows = await db
     .insert(whatsappSessions)
-    .values({ phone, processingLockUntil: until })
+    .values({ tenantId, phone, processingLockUntil: until })
     .onConflictDoUpdate({
-      target: whatsappSessions.phone,
+      target: SESSION_KEY,
       set: { processingLockUntil: until },
       setWhere: or(isNull(whatsappSessions.processingLockUntil), lt(whatsappSessions.processingLockUntil, sql`now()`)),
     })
@@ -47,19 +48,19 @@ async function acquireTurnLock(phone: string): Promise<boolean> {
 }
 
 /** Turnos encadeados podem passar de 30 s: renova o lock a cada turno. */
-async function renewTurnLock(phone: string): Promise<void> {
+async function renewTurnLock(tenantId: string, phone: string): Promise<void> {
   await db
     .update(whatsappSessions)
     .set({ processingLockUntil: new Date(Date.now() + TURN_LOCK_MS) })
-    .where(eq(whatsappSessions.phone, phone))
+    .where(sessionWhere(tenantId, phone))
     .catch((error) => console.error("[whatsapp-bot] falha ao renovar o lock:", errorSummary(error)));
 }
 
-async function releaseTurnLock(phone: string): Promise<void> {
+async function releaseTurnLock(tenantId: string, phone: string): Promise<void> {
   await db
     .update(whatsappSessions)
     .set({ processingLockUntil: null })
-    .where(eq(whatsappSessions.phone, phone))
+    .where(sessionWhere(tenantId, phone))
     .catch((error) => console.error("[whatsapp-bot] falha ao liberar o lock:", errorSummary(error)));
 }
 
@@ -69,10 +70,12 @@ async function releaseTurnLock(phone: string): Promise<void> {
  */
 export async function bufferInbound(messages: InboundMessage[]): Promise<InboundMessage[]> {
   const fresh: InboundMessage[] = [];
+  if (messages.length === 0) return fresh;
+  const tenantId = await currentWaTenantId();
   for (const m of messages) {
     const inserted = await db
       .insert(whatsappInboxBuffer)
-      .values({ phone: m.phone, wamid: m.wamid, payload: m })
+      .values({ tenantId, phone: m.phone, wamid: m.wamid, payload: m })
       .onConflictDoNothing({ target: whatsappInboxBuffer.wamid })
       .returning({ id: whatsappInboxBuffer.id });
     if (inserted.length > 0) {
@@ -106,29 +109,30 @@ export async function processAfterDebounce(
   followUps = 0,
 ): Promise<void> {
   await sleep(delayMs);
+  const tenantId = await currentWaTenantId();
 
   const [latest] = await db
     .select({ wamid: whatsappInboxBuffer.wamid })
     .from(whatsappInboxBuffer)
-    .where(and(eq(whatsappInboxBuffer.phone, phone), eq(whatsappInboxBuffer.processed, false)))
+    .where(pendingWhere(tenantId, phone))
     .orderBy(desc(whatsappInboxBuffer.receivedAt), desc(whatsappInboxBuffer.id))
     .limit(1);
   if (!latest || latest.wamid !== myLastWamid) return; // outra execução assume (ou já processado)
 
   // Lock atômico por telefone: se outro turno está respondendo, encerra sem duplicar a resposta.
   // As mensagens novas ficam no buffer (processed = false); o turno ativo as atende em fila, sem atropelar.
-  if (!(await acquireTurnLock(phone))) return;
+  if (!(await acquireTurnLock(tenantId, phone))) return;
 
   const startedAt = Date.now();
   const seen = new Set<string>();
   try {
-    let run = await claimAndRunBatch(phone);
+    let run = await claimAndRunBatch(tenantId, phone);
     run.ids.forEach((id) => seen.add(id));
 
     // O turno acima já PERSISTIU a resposta em whatsapp_messages. Só então olha o que chegou enquanto
     // respondia e encadeia o próximo turno AINDA com o lock (nenhum outro turno entra no meio).
     for (let i = followUps; i < MAX_FOLLOW_UPS + 2; i++) {
-      if ((await pendingWamids(phone, seen)).length === 0) break;
+      if ((await pendingWamids(tenantId, phone, seen)).length === 0) break;
       // Turno interrompido (cliente escreveu de novo): espera ele terminar de digitar e refaz com tudo junto.
       if (run.interrupted) await sleep(delayMs);
       if (run.failed) {
@@ -137,29 +141,33 @@ export async function processAfterDebounce(
         if (Date.now() - startedAt + retryIn > RETRY_WINDOW_MS) break;
         await sleep(retryIn);
       }
-      await renewTurnLock(phone);
-      run = await claimAndRunBatch(phone);
+      await renewTurnLock(tenantId, phone);
+      run = await claimAndRunBatch(tenantId, phone);
       if (run.ids.length === 0 && !run.interrupted && !run.failed) break;
       run.ids.forEach((id) => seen.add(id));
     }
   } finally {
-    await releaseTurnLock(phone);
+    await releaseTurnLock(tenantId, phone);
   }
 
   // Corrida na borda: mensagem que entrou depois da última checagem e antes de liberar o lock
   // não conseguiu o lock; sem webhook novo ela ficaria encalhada.
   if (followUps < MAX_FOLLOW_UPS) {
-    const fresh = await pendingWamids(phone, seen);
+    const fresh = await pendingWamids(tenantId, phone, seen);
     if (fresh.length > 0) await processAfterDebounce(phone, fresh[0], 0, followUps + 1);
   }
 }
 
+/** Mensagens deste telefone, nesta loja, que ainda esperam um turno. */
+const pendingWhere = (tenantId: string, phone: string) =>
+  and(eq(whatsappInboxBuffer.tenantId, tenantId), eq(whatsappInboxBuffer.phone, phone), eq(whatsappInboxBuffer.processed, false));
+
 /** wamids (mais recente primeiro) das mensagens ainda não processadas, fora as que este turno já tratou. */
-async function pendingWamids(phone: string, seen: Set<string>): Promise<string[]> {
+async function pendingWamids(tenantId: string, phone: string, seen: Set<string>): Promise<string[]> {
   const pending = await db
     .select({ id: whatsappInboxBuffer.id, wamid: whatsappInboxBuffer.wamid })
     .from(whatsappInboxBuffer)
-    .where(and(eq(whatsappInboxBuffer.phone, phone), eq(whatsappInboxBuffer.processed, false)))
+    .where(pendingWhere(tenantId, phone))
     .orderBy(desc(whatsappInboxBuffer.receivedAt), desc(whatsappInboxBuffer.id));
   return pending.filter((r) => !seen.has(r.id)).map((r) => r.wamid);
 }
@@ -169,7 +177,7 @@ async function pendingWamids(phone: string, seen: Set<string>): Promise<string[]
  * `interrupted` = o cliente escreveu de novo no meio do turno: nada foi enviado e o lote voltou à fila para ser
  * refeito junto com a(s) mensagem(ns) nova(s).
  */
-async function claimAndRunBatch(phone: string): Promise<{ ids: string[]; interrupted: boolean; failed: boolean }> {
+async function claimAndRunBatch(tenantId: string, phone: string): Promise<{ ids: string[]; interrupted: boolean; failed: boolean }> {
   // Reserva atômica: só uma execução leva as linhas (as já reservadas e não expiradas ficam de fora).
   const now = new Date();
   const claimed = await db
@@ -177,8 +185,7 @@ async function claimAndRunBatch(phone: string): Promise<{ ids: string[]; interru
     .set({ attempts: sql`${whatsappInboxBuffer.attempts} + 1`, lockedUntil: new Date(now.getTime() + LOCK_MS) })
     .where(
       and(
-        eq(whatsappInboxBuffer.phone, phone),
-        eq(whatsappInboxBuffer.processed, false),
+        pendingWhere(tenantId, phone),
         or(isNull(whatsappInboxBuffer.lockedUntil), lt(whatsappInboxBuffer.lockedUntil, now)),
       ),
     )
@@ -196,7 +203,7 @@ async function claimAndRunBatch(phone: string): Promise<{ ids: string[]; interru
 
   let ok: boolean | "superseded" = false;
   try {
-    ok = await handleBatch(phone, batch);
+    ok = await handleBatch(tenantId, phone, batch);
   } catch (error) {
     console.error("[whatsapp-bot] falha no lote:", errorSummary(error));
   }
@@ -206,7 +213,7 @@ async function claimAndRunBatch(phone: string): Promise<{ ids: string[]; interru
     await db
       .update(whatsappInboxBuffer)
       .set({ attempts: sql`greatest(${whatsappInboxBuffer.attempts} - 1, 0)`, lockedUntil: null })
-      .where(inArray(whatsappInboxBuffer.id, ids));
+      .where(and(eq(whatsappInboxBuffer.tenantId, tenantId), inArray(whatsappInboxBuffer.id, ids)));
     return { ids: [], interrupted: true, failed: false };
   }
 
@@ -214,7 +221,7 @@ async function claimAndRunBatch(phone: string): Promise<{ ids: string[]; interru
     await db
       .update(whatsappInboxBuffer)
       .set({ processed: true, lockedUntil: null })
-      .where(inArray(whatsappInboxBuffer.id, ids));
+      .where(and(eq(whatsappInboxBuffer.tenantId, tenantId), inArray(whatsappInboxBuffer.id, ids)));
     return { ids, interrupted: false, failed: false };
   }
 
@@ -223,17 +230,17 @@ async function claimAndRunBatch(phone: string): Promise<{ ids: string[]; interru
   const retry = ordered.filter((r) => r.attempts < MAX_ATTEMPTS).map((r) => r.id);
   if (giveUp.length > 0) {
     console.error("[whatsapp-bot] desistindo de itens após tentativas esgotadas:", giveUp.length);
-    await alertStore(phone);
+    await alertStore(tenantId, phone);
     await db
       .update(whatsappInboxBuffer)
       .set({ processed: true, lockedUntil: null })
-      .where(inArray(whatsappInboxBuffer.id, giveUp));
+      .where(and(eq(whatsappInboxBuffer.tenantId, tenantId), inArray(whatsappInboxBuffer.id, giveUp)));
   }
   if (retry.length > 0) {
     await db
       .update(whatsappInboxBuffer)
       .set({ lockedUntil: null })
-      .where(inArray(whatsappInboxBuffer.id, retry));
+      .where(and(eq(whatsappInboxBuffer.tenantId, tenantId), inArray(whatsappInboxBuffer.id, retry)));
   }
   // Os que voltam à fila NÃO entram em `seen`: a próxima rodada (ou a varredura do cron) os reprocessa.
   const handledIds = ordered.filter((r) => r.attempts >= MAX_ATTEMPTS).map((r) => r.id);
@@ -244,23 +251,24 @@ async function claimAndRunBatch(phone: string): Promise<{ ids: string[]; interru
  * Esgotou as tentativas: o cliente não recebe nada. Fica só o registro no histórico (aparece no painel como
  * atendimento pendente); NÃO se manda WhatsApp para a loja, porque o número do bot é o mesmo do atendente.
  */
-async function alertStore(phone: string): Promise<void> {
+async function alertStore(tenantId: string, phone: string): Promise<void> {
   await db
     .insert(whatsappMessages)
-    .values({ phone, role: "system", content: "HANDOFF: o assistente não conseguiu responder (falha após várias tentativas)", mediaType: "text" })
+    .values({ tenantId, phone, role: "system", content: "HANDOFF: o assistente não conseguiu responder (falha após várias tentativas)", mediaType: "text" })
     .catch(() => undefined);
 }
 
 /**
  * Varredura (chamada pelo cron): mensagens do cliente paradas na fila, por falha anterior ou função que morreu,
- * são reprocessadas. Nada é enviado ao cliente além da resposta normal.
+ * são reprocessadas. Nada é enviado ao cliente além da resposta normal. Roda no escopo de UMA loja.
  */
 export async function retryStalledInbox(limit = 10): Promise<number> {
+  const tenantId = await currentWaTenantId();
   const cutoff = new Date(Date.now() - STALLED_AFTER_MS);
   const rows = await db
     .select({ phone: whatsappInboxBuffer.phone, wamid: whatsappInboxBuffer.wamid, receivedAt: whatsappInboxBuffer.receivedAt })
     .from(whatsappInboxBuffer)
-    .where(and(eq(whatsappInboxBuffer.processed, false), lt(whatsappInboxBuffer.receivedAt, cutoff)))
+    .where(and(eq(whatsappInboxBuffer.tenantId, tenantId), eq(whatsappInboxBuffer.processed, false), lt(whatsappInboxBuffer.receivedAt, cutoff)))
     .orderBy(desc(whatsappInboxBuffer.receivedAt))
     .limit(200);
   const latestByPhone = new Map<string, string>();
@@ -275,12 +283,13 @@ export async function retryStalledInbox(limit = 10): Promise<number> {
 }
 
 /** true = lote concluído (resposta entregue ou bot pausado); false = falhou e deve voltar à fila; "superseded" = chegou mensagem nova no meio. */
-async function handleBatch(phone: string, batch: InboundMessage[]): Promise<boolean | "superseded"> {
+async function handleBatch(tenantId: string, phone: string, batch: InboundMessage[]): Promise<boolean | "superseded"> {
   // Histórico (idempotente por wamid).
   await db
     .insert(whatsappMessages)
     .values(
       batch.map((m) => ({
+        tenantId,
         wamid: m.wamid,
         phone,
         role: "user" as const,
@@ -292,9 +301,9 @@ async function handleBatch(phone: string, batch: InboundMessage[]): Promise<bool
 
   const [session] = await db
     .insert(whatsappSessions)
-    .values({ phone })
+    .values({ tenantId, phone })
     .onConflictDoUpdate({
-      target: whatsappSessions.phone,
+      target: SESSION_KEY,
       set: { lastInteractionAt: sql`now()`, updatedAt: sql`now()` },
     })
     .returning({ botPausedUntil: whatsappSessions.botPausedUntil });
@@ -313,7 +322,7 @@ async function handleBatch(phone: string, batch: InboundMessage[]): Promise<bool
   if (session?.botPausedUntil && session.botPausedUntil.getTime() > Date.now()) return true;
 
   /* Teto de custo (Gemini): acima dele a mensagem fica só no histórico, sem resposta da IA (visível no painel). */
-  if (!(await allowBotTurn(phone))) {
+  if (!(await allowBotTurn(tenantId, phone))) {
     console.warn("[whatsapp-bot] teto de turnos da IA atingido; mensagem registrada sem resposta.");
     return true;
   }

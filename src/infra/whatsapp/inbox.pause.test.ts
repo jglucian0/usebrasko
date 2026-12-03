@@ -12,7 +12,7 @@ const agent = vi.hoisted(() => ({ run: vi.fn().mockResolvedValue(true) }));
 vi.mock("./agent", () => ({ runBotTurn: agent.run }));
 vi.mock("./client", () => ({ markMessageAsRead: vi.fn() }));
 
-import { whatsappInboxBuffer, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
+import { whatsappInboxBuffer, whatsappMessages, whatsappSessions, tenants } from "@/infra/db/schema";
 
 import { processAfterDebounce } from "./inbox";
 
@@ -32,6 +32,7 @@ beforeEach(() => {
   agent.run.mockReset().mockResolvedValue(true);
   f.ctx.rows.clear();
   f.ctx.writes.length = 0;
+  f.ctx.rows.set(tenants, [{ id: "loja-1", slug: "passaporteburguer" }]);
   f.ctx.rows.set(whatsappInboxBuffer, [row()]);
 });
 

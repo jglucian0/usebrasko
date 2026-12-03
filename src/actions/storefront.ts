@@ -233,8 +233,13 @@ function afterOrderPath(order: KeyedOrder): string {
 }
 
 /** Pedido registrado: o navegador faz a navegação (redirect() dentro da action trava a tela na Cloudflare). */
-export type OrderPlaced = { ok: true; redirectTo: string };
-const placed = (redirectTo: string): OrderPlaced => ({ ok: true, redirectTo });
+export type OrderPlaced = {
+  ok: true;
+  redirectTo: string;
+  /** Pedido já aceito (pagamento na entrega/retirada): o navegador registra a compra. */
+  purchase?: { orderId: string; totalCents: number };
+};
+const placed = (redirectTo: string, purchase?: OrderPlaced["purchase"]): OrderPlaced => ({ ok: true, redirectTo, ...(purchase ? { purchase } : {}) });
 
 export async function createOrder(input: unknown): Promise<ActionFailure | OrderPlaced> {
   /* Primeira coisa: loja fechada (horário em cache) não acorda o Neon para criar pedido. */
@@ -467,7 +472,7 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
       /* Pediu: o carrinho salvo (resgate) deixa de valer. */
       await deleteCartSnapshot(customer.id).catch(() => undefined);
       const { cancelPendingFollowupsOnOrder } = await import("@/infra/whatsapp/followups");
-      await cancelPendingFollowupsOnOrder(customer.phone);
+      await cancelPendingFollowupsOnOrder(tenant.id, customer.phone);
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
       // Corrida de duplo clique: outra requisição já gravou o pedido com a mesma chave.
@@ -511,7 +516,7 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
     return placed(`/pagamento/${created.orderId}`);
   }
 
-  return placed("/meus-pedidos");
+  return placed("/meus-pedidos", { orderId: created.orderId, totalCents: calc.totalCents });
 }
 
 /* ------------------------------------------------------------------ */
@@ -860,7 +865,7 @@ export async function registerCartIntent(rawItems?: unknown): Promise<void> {
     if (!limit.allowed) return;
     await snapshotCart(session, rawItems);
     const { enqueueAbandonedCartFollowup } = await import("@/infra/whatsapp/followups");
-    await enqueueAbandonedCartFollowup(session.phone);
+    await enqueueAbandonedCartFollowup(session.tenantId, session.phone);
   } catch {
     /* lembrete é um extra */
   }

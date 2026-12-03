@@ -159,6 +159,7 @@ export async function placeTableOrder(input: unknown): Promise<ActionResult<{ or
       guests: parsed.data.guests,
       origin: "COUNTER",
       mayOpenTable: true,
+      idempotencyKey: parsed.data.idempotencyKey,
     });
     if (!r.ok) return failure(r.error);
 

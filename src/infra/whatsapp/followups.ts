@@ -17,12 +17,14 @@ import { loadCatalog } from "@/infra/db/queries";
 import { coupons, customers, orders, tenants, whatsappFollowups, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 
+import { hasWhatsAppChannel } from "./channel";
 import { sendCtaUrlButton, sendTemplateMessage, sendTextMessage } from "./client";
 import { errorSummary, sendErrorReason } from "./log";
 import { getBrazilianPhoneVariants } from "./phone";
 import { appUrl, customerPhoneVariants, getTenantId } from "./shared";
 import { generateQuickMenuLink, getCustomerContext } from "./tools";
 import { isPassportBrand } from "@/core/themes/passport-travel/identity";
+import { currentWaTenantId, SESSION_KEY, sessionAnyWhere, sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 /** Janela de atendimento da Meta: texto livre só até 24 h depois da última mensagem do cliente. */
 export const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -66,18 +68,20 @@ export function reopenTemplate(): { name: string; language: string } | null {
 /* ------------------------------------------------------------------ */
 
 export async function setMarketingOptOut(phone: string): Promise<void> {
+  const tenantId = await currentWaTenantId();
   await db
     .insert(whatsappSessions)
-    .values({ phone, marketingOptOutAt: new Date() })
-    .onConflictDoUpdate({ target: whatsappSessions.phone, set: { marketingOptOutAt: new Date() } });
+    .values({ tenantId, phone, marketingOptOutAt: new Date() })
+    .onConflictDoUpdate({ target: SESSION_KEY, set: { marketingOptOutAt: new Date() } });
   await cancelFollowups(phone, "OPT_OUT");
 }
 
 export async function cancelFollowups(phone: string, reason: string): Promise<void> {
+  const tenantId = await currentWaTenantId();
   await db
     .update(whatsappFollowups)
     .set({ status: "CANCELLED", outcome: reason })
-    .where(and(eq(whatsappFollowups.phone, phone), eq(whatsappFollowups.status, "PENDING")));
+    .where(and(eq(whatsappFollowups.tenantId, tenantId), eq(whatsappFollowups.phone, phone), eq(whatsappFollowups.status, "PENDING")));
 }
 
 /* ------------------------------------------------------------------ */
@@ -98,14 +102,14 @@ export async function enqueueReopenFollowup(phone: string, now: Date = new Date(
   const status = getStoreStatus({ openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride, now });
   if (status.isOpen) return "skipped";
 
-  const [session] = await db.select().from(whatsappSessions).where(eq(whatsappSessions.phone, phone)).limit(1);
+  const [session] = await db.select().from(whatsappSessions).where(sessionWhere(tenantId, phone)).limit(1);
   if (session?.marketingOptOutAt) return "skipped";
   if (session?.botPausedUntil && session.botPausedUntil.getTime() > now.getTime()) return "skipped"; // humano atendendo
 
   const [lastUser] = await db
     .select({ createdAt: whatsappMessages.createdAt })
     .from(whatsappMessages)
-    .where(and(eq(whatsappMessages.phone, phone), eq(whatsappMessages.role, "user")))
+    .where(and(eq(whatsappMessages.tenantId, tenantId), eq(whatsappMessages.phone, phone), eq(whatsappMessages.role, "user")))
     .orderBy(desc(whatsappMessages.createdAt))
     .limit(1);
   const lastCustomerMessageAt = lastUser?.createdAt ?? now;
@@ -119,7 +123,7 @@ export async function enqueueReopenFollowup(phone: string, now: Date = new Date(
   );
 
   try {
-    await db.insert(whatsappFollowups).values({ phone, kind: "REOPEN", scheduledFor, lastCustomerMessageAt });
+    await db.insert(whatsappFollowups).values({ tenantId, phone, kind: "REOPEN", scheduledFor, lastCustomerMessageAt });
     return "queued";
   } catch (error) {
     const code = (error as { code?: string; cause?: { code?: string } })?.code ?? (error as { cause?: { code?: string } })?.cause?.code;
@@ -144,7 +148,7 @@ export async function enqueueAbandonedChatFollowup(phone: string, now: Date = ne
   const status = getStoreStatus({ openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride, now });
   if (!status.isOpen) return "skipped";
 
-  const [session] = await db.select().from(whatsappSessions).where(eq(whatsappSessions.phone, phone)).limit(1);
+  const [session] = await db.select().from(whatsappSessions).where(sessionWhere(tenantId, phone)).limit(1);
   if (session?.marketingOptOutAt) return "skipped";
   if (session?.botPausedUntil && session.botPausedUntil.getTime() > now.getTime()) return "skipped";
 
@@ -153,6 +157,7 @@ export async function enqueueAbandonedChatFollowup(phone: string, now: Date = ne
     .from(whatsappFollowups)
     .where(
       and(
+        eq(whatsappFollowups.tenantId, tenantId),
         eq(whatsappFollowups.phone, phone),
         eq(whatsappFollowups.kind, "ABANDONED_CHAT"),
         eq(whatsappFollowups.status, "SENT"),
@@ -164,6 +169,7 @@ export async function enqueueAbandonedChatFollowup(phone: string, now: Date = ne
 
   try {
     await db.insert(whatsappFollowups).values({
+      tenantId,
       phone,
       kind: "ABANDONED_CHAT",
       scheduledFor: new Date(
@@ -194,14 +200,14 @@ function sessionPhoneCandidates(customerPhone: string): string[] {
  * O cliente fez um pedido: tira da fila TUDO o que ainda estava pendente para ele (lembrete de carrinho incluído), na hora,
  * sem esperar o próximo ciclo do cron. Silencioso: nunca atrapalha o pedido.
  */
-export async function cancelPendingFollowupsOnOrder(customerPhone: string): Promise<void> {
+export async function cancelPendingFollowupsOnOrder(tenantId: string, customerPhone: string): Promise<void> {
   try {
     const candidates = sessionPhoneCandidates(customerPhone);
     if (candidates.length === 0) return;
     await db
       .update(whatsappFollowups)
       .set({ status: "CANCELLED", outcome: "ORDERED" })
-      .where(and(inArray(whatsappFollowups.phone, candidates), eq(whatsappFollowups.status, "PENDING")));
+      .where(and(eq(whatsappFollowups.tenantId, tenantId), inArray(whatsappFollowups.phone, candidates), eq(whatsappFollowups.status, "PENDING")));
   } catch (error) {
     console.error("[whatsapp-followups] não cancelou a fila do cliente:", errorSummary(error));
   }
@@ -211,18 +217,18 @@ export async function cancelPendingFollowupsOnOrder(customerPhone: string): Prom
  * Cliente identificado chegou ao checkout com itens: agenda UM lembrete para `cartDelayMin` min depois (texto livre, dentro
  * das 24 h da última mensagem dele; sem template). No máximo um por telefone a cada 24 h. Cancelado se ele pedir ou voltar a falar.
  */
-export async function enqueueAbandonedCartFollowup(customerPhone: string, now: Date = new Date()): Promise<"queued" | "skipped"> {
-  const tenantId = await getTenantId();
-  if (!tenantId) return "skipped";
+export async function enqueueAbandonedCartFollowup(tenantId: string, customerPhone: string, now: Date = new Date()): Promise<"queued" | "skipped"> {
+  /* Loja sem número de WhatsApp não tem por onde lembrar (e nunca usa o número de outra). */
+  if (!(await hasWhatsAppChannel(tenantId))) return "skipped";
   /* Horário em cache (sem acordar o Neon): fechada, ou fechando em menos de 30 min, não agenda. */
-  if ((await isStoreOpenWithMargin(CART_MIN_OPEN_MARGIN_MIN, now)) === false) return "skipped";
+  if ((await isStoreOpenWithMargin(CART_MIN_OPEN_MARGIN_MIN, now, tenantId)) === false) return "skipped";
   const settings = await loadStoreSettings(tenantId);
   if (!settings || !settings.botMessages.cartEnabled) return "skipped";
   if (!getStoreStatus({ openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride, now }).isOpen) return "skipped";
 
   const candidates = sessionPhoneCandidates(customerPhone);
   if (candidates.length === 0) return "skipped";
-  const [session] = await db.select().from(whatsappSessions).where(inArray(whatsappSessions.phone, candidates)).limit(1);
+  const [session] = await db.select().from(whatsappSessions).where(sessionAnyWhere(tenantId, candidates)).limit(1);
   if (session?.marketingOptOutAt) return "skipped";
   if (session?.botPausedUntil && session.botPausedUntil.getTime() > now.getTime()) return "skipped";
   /* Texto livre só dentro das 24 h da última mensagem; sem conversa recente (ou nenhuma) só com o template aprovado. */
@@ -236,6 +242,7 @@ export async function enqueueAbandonedCartFollowup(customerPhone: string, now: D
     .from(whatsappFollowups)
     .where(
       and(
+        eq(whatsappFollowups.tenantId, tenantId),
         eq(whatsappFollowups.phone, phone),
         eq(whatsappFollowups.kind, "ABANDONED_CART"),
         eq(whatsappFollowups.status, "SENT"),
@@ -247,6 +254,7 @@ export async function enqueueAbandonedCartFollowup(customerPhone: string, now: D
 
   try {
     await db.insert(whatsappFollowups).values({
+      tenantId,
       phone,
       kind: "ABANDONED_CART",
       /* 10–15 min (configurável): sorteado para não parecer robô. */
@@ -333,10 +341,10 @@ type SendDeps = {
 };
 const defaultSend: SendDeps = { text: sendTextMessage, cta: sendCtaUrlButton, template: sendTemplateMessage };
 
-async function orderedSince(phone: string, since: Date): Promise<boolean> {
+async function orderedSince(tenantId: string, phone: string, since: Date): Promise<boolean> {
   const variants = customerPhoneVariants(phone);
   if (variants.length === 0) return false;
-  const rows = await db.select({ id: customers.id }).from(customers).where(inArray(customers.phone, variants));
+  const rows = await db.select({ id: customers.id }).from(customers).where(and(eq(customers.tenantId, tenantId), inArray(customers.phone, variants)));
   if (rows.length === 0) return false;
   const [order] = await db
     .select({ id: orders.id })
@@ -379,6 +387,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
     .from(whatsappFollowups)
     .where(
       and(
+        eq(whatsappFollowups.tenantId, tenantId),
         eq(whatsappFollowups.status, "PENDING"),
         or(
           lte(whatsappFollowups.scheduledFor, now),
@@ -395,11 +404,11 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
     db
       .update(whatsappFollowups)
       .set({ status: statusValue, outcome })
-      .where(and(eq(whatsappFollowups.id, id), eq(whatsappFollowups.status, "PENDING")));
+      .where(and(eq(whatsappFollowups.tenantId, tenantId), eq(whatsappFollowups.id, id), eq(whatsappFollowups.status, "PENDING")));
 
   for (const item of due) {
     try {
-      const [session] = await db.select().from(whatsappSessions).where(eq(whatsappSessions.phone, item.phone)).limit(1);
+      const [session] = await db.select().from(whatsappSessions).where(sessionWhere(tenantId, item.phone)).limit(1);
       if (session?.marketingOptOutAt) {
         await finish(item.id, "CANCELLED", "OPT_OUT");
         summary.cancelled++;
@@ -416,6 +425,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
         .from(whatsappMessages)
         .where(
           and(
+            eq(whatsappMessages.tenantId, tenantId),
             eq(whatsappMessages.phone, item.phone),
             eq(whatsappMessages.role, "user"),
             gt(whatsappMessages.createdAt, new Date(item.createdAt.getTime() + 1000)),
@@ -435,7 +445,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
         continue;
       }
       // Carrinho: qualquer pedido depois que ele entrou na fila já resolve; os demais contam desde a última mensagem.
-      if (await orderedSince(item.phone, isCart ? item.createdAt : item.lastCustomerMessageAt)) {
+      if (await orderedSince(tenantId, item.phone, isCart ? item.createdAt : item.lastCustomerMessageAt)) {
         await finish(item.id, "CANCELLED", "ORDERED");
         summary.cancelled++;
         continue;
@@ -469,7 +479,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
         await db
           .update(whatsappFollowups)
           .set({ scheduledFor: next })
-          .where(and(eq(whatsappFollowups.id, item.id), eq(whatsappFollowups.status, "PENDING")));
+          .where(and(eq(whatsappFollowups.tenantId, tenantId), eq(whatsappFollowups.id, item.id), eq(whatsappFollowups.status, "PENDING")));
         if (next.getTime() > now.getTime()) continue;
       }
       if (isAbandoned && now.getTime() - item.scheduledFor.getTime() > ABANDONED_STALE_MS) {
@@ -502,7 +512,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
       const claimed = await db
         .update(whatsappFollowups)
         .set({ status: "SENT", sentAt: now, outcome: insideWindow ? "text" : "template" })
-        .where(and(eq(whatsappFollowups.id, item.id), eq(whatsappFollowups.status, "PENDING")))
+        .where(and(eq(whatsappFollowups.tenantId, tenantId), eq(whatsappFollowups.id, item.id), eq(whatsappFollowups.status, "PENDING")))
         .returning({ id: whatsappFollowups.id });
       if (claimed.length === 0) continue;
 
@@ -519,6 +529,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           await db
             .insert(whatsappMessages)
             .values({
+              tenantId,
               phone: item.phone,
               role: "assistant",
               content: `Oi, ${nome}! Aqui é a ${bm.attendantName}, atendente ${storePhrase}. Vi que você deixou ${cartText} pronto no carrinho, mas não chegou a finalizar o pedido.`,
@@ -544,7 +555,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           await send.cta(item.phone, coupon ? `${body}\nVálido até ${coupon.deadline}.` : body, "Finalizar pedido", url);
           await db
             .insert(whatsappMessages)
-            .values({ phone: item.phone, role: "assistant", content: body, mediaType: "text" })
+            .values({ tenantId, phone: item.phone, role: "assistant", content: body, mediaType: "text" })
             .catch(() => undefined);
         } else if (insideWindow) {
           const variant = Math.floor(Math.random() * 3);
@@ -558,13 +569,13 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
           await send.cta(item.phone, body, isAbandoned ? "Ver cardápio" : "Cardápio Rápido", url);
           await db
             .insert(whatsappMessages)
-            .values({ phone: item.phone, role: "assistant", content: body, mediaType: "text" })
+            .values({ tenantId, phone: item.phone, role: "assistant", content: body, mediaType: "text" })
             .catch(() => undefined);
         } else if (template) {
           await send.template(item.phone, template.name, template.language, reopenTemplateParams(firstName ?? "amigo(a)", bm.attendantName, storePhrase));
           await db
             .insert(whatsappMessages)
-            .values({ phone: item.phone, role: "assistant", content: reopenMessage(firstName, 0, bm.attendantName, storeName, niche), mediaType: "text" })
+            .values({ tenantId, phone: item.phone, role: "assistant", content: reopenMessage(firstName, 0, bm.attendantName, storeName, niche), mediaType: "text" })
             .catch(() => undefined);
         }
         summary.sent++;
@@ -575,7 +586,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
         await db
           .update(whatsappFollowups)
           .set({ status: "CANCELLED", outcome: sendFailureOutcome(sendErrorReason(error)) })
-          .where(eq(whatsappFollowups.id, item.id));
+          .where(and(eq(whatsappFollowups.tenantId, tenantId), eq(whatsappFollowups.id, item.id)));
         summary.failed++;
       }
     } catch (error) {

@@ -69,6 +69,7 @@ export async function getRecoveryReport(tenantId: string, days = 30): Promise<Re
     .from(whatsappFollowups)
     .where(
       and(
+        eq(whatsappFollowups.tenantId, tenantId),
         eq(whatsappFollowups.kind, "ABANDONED_CHAT"),
         eq(whatsappFollowups.status, "SENT"),
         gte(whatsappFollowups.sentAt, since),
@@ -80,6 +81,7 @@ export async function getRecoveryReport(tenantId: string, days = 30): Promise<Re
     .from(whatsappFollowups)
     .where(
       and(
+        eq(whatsappFollowups.tenantId, tenantId),
         eq(whatsappFollowups.kind, "ABANDONED_CART"),
         eq(whatsappFollowups.status, "SENT"),
         gte(whatsappFollowups.sentAt, since),
@@ -90,7 +92,7 @@ export async function getRecoveryReport(tenantId: string, days = 30): Promise<Re
   const reminders = await db
     .select({ wamid: whatsappMessages.wamid })
     .from(whatsappMessages)
-    .where(and(like(whatsappMessages.wamid, "recovery-pay:%"), gte(whatsappMessages.createdAt, since)));
+    .where(and(eq(whatsappMessages.tenantId, tenantId), like(whatsappMessages.wamid, "recovery-pay:%"), gte(whatsappMessages.createdAt, since)));
   const orderIds = reminders.map((r) => (r.wamid ?? "").slice("recovery-pay:".length)).filter(Boolean);
   const recovered = orderIds.length
     ? await db

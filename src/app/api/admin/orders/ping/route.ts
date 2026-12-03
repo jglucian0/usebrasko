@@ -1,4 +1,4 @@
-import { count, eq, gt, max, sql } from "drizzle-orm";
+import { and, count, eq, gt, max, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { getActiveAdminSession as getAdminSession } from "@/infra/auth/active-session";
@@ -29,7 +29,7 @@ export async function GET() {
   const [handoffs] = await db
     .select({ total: count() })
     .from(whatsappSessions)
-    .where(gt(whatsappSessions.botPausedUntil, new Date()));
+    .where(and(eq(whatsappSessions.tenantId, session.tenantId), gt(whatsappSessions.botPausedUntil, new Date())));
 
   /* Mesas que chamaram o garçom / pediram a conta pelo QR: entram na assinatura e disparam a atualização do painel. */
   const tableCalls = await loadTableCalls(session.tenantId).catch(() => []);

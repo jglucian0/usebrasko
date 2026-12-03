@@ -11,7 +11,11 @@ vi.mock("@/infra/db", () => ({
 const markRead = vi.fn().mockResolvedValue({});
 vi.mock("./client", () => ({ markMessageAsRead: (...a: unknown[]) => markRead(...a) }));
 
-import { bufferInbound } from "./inbox";
+import { bufferInbound as buffer } from "./inbox";
+import { runWithTenantScope } from "./tenant-scope";
+
+/* Toda mensagem entra no buffer de UMA loja: a do escopo. */
+const bufferInbound = (...args: Parameters<typeof buffer>) => runWithTenantScope({ tenantId: "loja-1" }, () => buffer(...args));
 
 const msg = (wamid: string) => ({
   wamid,

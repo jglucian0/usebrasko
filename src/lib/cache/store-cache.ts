@@ -13,6 +13,7 @@ import { loadStoreSettings } from "@/infra/db/store-settings";
 import type { OperatingSchedule } from "@/lib/cron/operating-window";
 
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
+import { loadIntegrations } from "@/infra/integrations/store";
 
 /**
  * Leituras públicas de alta leitura e baixa escrita. Cada uma tem sua tag: o painel admin chama
@@ -135,6 +136,18 @@ export function getCachedOperatingSchedule(tenantId: string): Promise<OperatingS
       return settings ? { openingHours: settings.openingHours, isOpenOverride: settings.isOpenOverride } : null;
     },
     ["operating-schedule", tenantId],
+    { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.operatingSchedule },
+  )();
+}
+
+/** Ids PÚBLICOS de anúncio/analytics da loja (nunca os segredos), em cache: o layout os lê em toda página. */
+export function getCachedTrackingIds(tenantId: string): Promise<{ pixelId: string | null; gaId: string | null }> {
+  return unstable_cache(
+    async () => {
+      const found = await loadIntegrations(tenantId);
+      return { pixelId: found.metaPixelId, gaId: found.gaMeasurementId };
+    },
+    ["tracking-ids", tenantId],
     { tags: [CACHE_TAGS.storeConfig], revalidate: CACHE_TTL_SECONDS.operatingSchedule },
   )();
 }

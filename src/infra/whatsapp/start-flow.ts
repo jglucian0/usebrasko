@@ -42,6 +42,35 @@ export const MENU_REMINDERS_BEFORE_HANDOFF = 1;
 /** Aviso ao cliente quando o bot passa o atendimento para uma pessoa por causa da insistência em pedir pelo chat. */
 export const INSIST_HANDOFF_REPLY = "Entendi! Vou chamar uma atendente para te ajudar com o pedido por aqui. Já já ela fala com você 😊";
 
+/** A resposta aponta para um link ("é só pelo link de pedidos 👇"): sem o botão junto, o cliente fica sem ter onde tocar. */
+export function replyPointsToMenu(reply: string): boolean {
+  return /👇|\blink\b|card[aá]pio digital|card[aá]pio r[aá]pido/i.test(reply);
+}
+
+/** A mensagem mostra vontade de pedir ou de ver o que tem. */
+export function showsOrderInterest(texts: string[]): boolean {
+  return texts.some((t) =>
+    /\b(combos?|card[aá]pio|menu|promo(?:ç[aã]o|ç[oõ]es)?|pedir|lanches?|burgu?ers?|hamb[uú]rgu?er(?:es)?|por[cç](?:[aã]o|[oõ]es)|pizzas?|pre[cç]os?|quanto (?:custa|sai|fica|[ée]))(?![\p{L}])/iu.test(t),
+  );
+}
+
+/**
+ * Depois de a IA responder só com texto, o botão do cardápio deve ir junto? Sim quando a resposta aponta para o link,
+ * ou quando é a primeira resposta do atendimento a quem quer pedir. Nunca com a loja fechada, pedido em andamento ou
+ * com o botão enviado há pouco.
+ */
+export function shouldAttachMenu(input: {
+  reply: string;
+  texts: string[];
+  firstReply: boolean;
+  storeOpen: boolean;
+  hasActiveOrder: boolean;
+  menuSentRecently: boolean;
+}): boolean {
+  if (!input.storeOpen || input.hasActiveOrder || input.menuSentRecently) return false;
+  return replyPointsToMenu(input.reply) || (input.firstReply && showsOrderInterest(input.texts));
+}
+
 /** Escolhe um lembrete que não tenha saído nas últimas mensagens do bot. */
 export function pickMenuReminder(sentRecently: string[]): string {
   const fresh = MENU_REMINDER_REPLIES.filter((r) => !sentRecently.includes(r));

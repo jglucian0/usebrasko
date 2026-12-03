@@ -14,6 +14,7 @@ import { lineUnitTotal } from "@/components/storefront/cart-storage";
 import { Menu } from "@/components/storefront/menu";
 import { OverlayProvider, useOverlayOpen } from "@/components/storefront/overlay-context";
 import { brandStyle, cn, formatCents } from "@/lib/utils";
+import { useAttemptKey } from "@/lib/use-attempt-key";
 
 type Props = {
   tenant: PublicTenant;
@@ -44,6 +45,8 @@ function TableMenuInner({ tenant, store, categories, token, tableLabel, hasOpenS
   const empty = !hydrated || count === 0;
   const blocked = !open && !canOpenTable;
 
+  const attempt = useAttemptKey([token, lines]);
+
   async function send() {
     setSending(true);
     setError(null);
@@ -60,10 +63,12 @@ function TableMenuInner({ tenant, store, categories, token, tableLabel, hasOpenS
           addons: l.addons.map((a) => ({ addonId: a.addonId, quantity: a.quantity })),
         })),
         notes: notes || null,
+        idempotencyKey: attempt.key,
       });
       if (!r.ok) {
         setError(r.error);
       } else {
+        attempt.renew();
         setSent(r.data.orderNumber);
         setOpen(true);
         clear();

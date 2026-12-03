@@ -1,4 +1,5 @@
 import type { StoreBrand } from "./store-brand";
+import { storePhrases } from "../store/store-article";
 
 export type AppKind = "entregador" | "garcom";
 
@@ -6,12 +7,12 @@ const COPY: Record<AppKind, { suffix: string; short: string; description: (name:
   entregador: {
     suffix: "Entregador",
     short: "Entregas",
-    description: (name) => `App do entregador do ${name}: pegue, rota e conclua as entregas.`,
+    description: (name) => `App do entregador ${storePhrases(name).of}: pegue, rota e conclua as entregas.`,
   },
   garcom: {
     suffix: "Garçom",
     short: "Garçom",
-    description: (name) => `App do garçom do ${name}: abra mesas, lance pedidos e sirva.`,
+    description: (name) => `App do garçom ${storePhrases(name).of}: abra mesas, lance pedidos e sirva.`,
   },
 };
 

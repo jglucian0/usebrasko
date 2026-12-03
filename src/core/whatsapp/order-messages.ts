@@ -4,9 +4,10 @@ import { formatCents } from "../../lib/utils";
 export type OrderVoice = {
   /** "na chapa", "no forno", "em preparo". */
   cooking: string;
-  /** "em {loja}" (ou a forma própria da loja de marca própria, "no {loja}"). */
+  /** "no Divino Burguer", "na Pizzaria Sol" (ver `storePhrases`). */
   at: string;
-  storeName: string;
+  /** "do Divino Burguer", "da Pizzaria Sol". */
+  of: string;
 };
 
 const label = (n: number) => `#${n}`;
@@ -31,10 +32,8 @@ export function offlineOrderPlacedText(
 }
 
 export function readyForPickupText(orderNumber: number, voice: OrderVoice): string {
-  /* "no X" vira "do X" (marca própria); as demais usam "de X", sem adivinhar o gênero do nome. */
-  const of = voice.at.startsWith("no ") ? `do ${voice.storeName}` : `de ${voice.storeName}`;
   const emoji = voice.cooking === "na chapa" ? "🍔" : "✅";
-  return `Seu pedido ${label(orderNumber)} está pronto! ${emoji} Pode vir retirar no balcão ${of}.`;
+  return `Seu pedido ${label(orderNumber)} está pronto! ${emoji} Pode vir retirar no balcão ${voice.of}.`;
 }
 
 export function outForDeliveryText(orderNumber: number): string {

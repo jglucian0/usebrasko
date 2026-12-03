@@ -46,6 +46,13 @@ export async function deleteCartSnapshot(customerId: string): Promise<void> {
   await db.delete(abandonedCarts).where(eq(abandonedCarts.customerId, customerId));
 }
 
+/** De qual loja é o carrinho deste link (o token é opaco e único): só para levar a visita ao endereço dela. */
+export async function findCartTenantId(token: string): Promise<string | null> {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
+  const [row] = await db.select({ tenantId: abandonedCarts.tenantId }).from(abandonedCarts).where(eq(abandonedCarts.token, token)).limit(1);
+  return row?.tenantId ?? null;
+}
+
 export async function loadCartSnapshotByToken(tenantId: string, token: string) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
   const [row] = await db

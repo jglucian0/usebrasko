@@ -51,8 +51,8 @@ describe("marca da loja no prompt", () => {
   it("outra loja não recebe nenhum traço da Passaporte: nome, nicho, cozinha e fidelidade são os dela", async () => {
     const { buildBotBrand } = await import("@/core/store/bot-brand");
     const p = withBrand(buildBotBrand({ name: "Divino Pizza", flagship: false, niche: "PIZZARIA", city: "Manoel Ribas - PR", loyalty: { programName: "Divino Club", unitLabel: "pontos" } }));
-    expect(p).toContain("Você é a Malu, atendente de Divino Pizza, pizzaria em Manoel Ribas");
-    expect(p).toContain("Você só fala de Divino Pizza:");
+    expect(p).toContain("Você é a Malu, atendente da Divino Pizza, pizzaria em Manoel Ribas");
+    expect(p).toContain("Você só fala da Divino Pizza:");
     expect(p).toContain("pagamento confirmado, está no forno.");
     expect(p).toContain("PROGRAMA DIVINO CLUB (regras oficiais)");
     expect(p).not.toMatch(/Passaporte|Maringá|smash|embarque|carimbo|na chapa|milhas/i);

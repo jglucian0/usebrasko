@@ -13,8 +13,10 @@ import { quickMenuClaimKey, businessWhatsAppNumber } from "@/infra/whatsapp/quic
 import { loadQuickCheckoutPrefill } from "@/infra/whatsapp/quick-checkout";
 import { verifyWhatsAppToken } from "@/infra/whatsapp/session-token";
 import { getTenantId } from "@/infra/whatsapp/shared";
-import { eq } from "drizzle-orm";
-import { runForLinkToken } from "@/infra/whatsapp/web-scope";
+import { and, eq } from "drizzle-orm";
+import { linkTokenTenantId, runForLinkToken } from "@/infra/whatsapp/web-scope";
+import { redirectToStoreHost } from "@/infra/tenant/link-redirect";
+import { sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 export const dynamic = "force-dynamic";
 
@@ -50,8 +52,11 @@ type QuickMenuParams = { token?: string | string[]; cupom?: string | string[] };
 
 export default async function QuickMenuPage({ searchParams }: { searchParams: Promise<QuickMenuParams> }) {
   const params = await searchParams;
+  const token = typeof params.token === "string" ? params.token : "";
+  /* Aberto fora do endereço da loja (painel, outro domínio): leva para o endereço dela. */
+  await redirectToStoreHost(token ? await linkTokenTenantId(token) : null, "/cardapio-rapido", params);
   /* Tudo abaixo (loja, cliente, preços, número) é o da loja do link, nunca o da loja padrão. */
-  return runForLinkToken(typeof params.token === "string" ? params.token : "", () => renderQuickMenu(params));
+  return runForLinkToken(token, () => renderQuickMenu(params));
 }
 
 async function renderQuickMenu(params: QuickMenuParams) {
@@ -69,10 +74,13 @@ async function renderQuickMenu(params: QuickMenuParams) {
     );
   }
 
+  const tenantId = await getTenantId();
+  if (!tenantId) return <Notice title="Loja indisponível" text="Não conseguimos carregar o cardápio agora. Tente de novo em instantes." />;
+
   const [used] = await db
     .select({ id: whatsappMessages.id })
     .from(whatsappMessages)
-    .where(eq(whatsappMessages.wamid, quickMenuClaimKey(token)))
+    .where(and(eq(whatsappMessages.tenantId, tenantId), eq(whatsappMessages.wamid, quickMenuClaimKey(token))))
     .limit(1);
   if (used) {
     return (
@@ -83,13 +91,11 @@ async function renderQuickMenu(params: QuickMenuParams) {
     );
   }
 
-  const tenantId = await getTenantId();
-  if (!tenantId) return <Notice title="Loja indisponível" text="Não conseguimos carregar o cardápio agora. Tente de novo em instantes." />;
   const prefill = { ...(await loadQuickCheckoutPrefill(tenantId, claims.phone)), initialCoupon };
 
   /* Atalho "Repetir pedido": itens já salvos na sessão; só falta entrega/endereço (e cadastro, se novo). */
   if (claims.purpose === "QUICK_CHECKOUT") {
-    const [session] = await db.select().from(whatsappSessions).where(eq(whatsappSessions.phone, claims.phone)).limit(1);
+    const [session] = await db.select().from(whatsappSessions).where(sessionWhere(tenantId, claims.phone)).limit(1);
     const draft = session?.draftCart ?? [];
     const priced = draft.length > 0 ? await priceCart(tenantId, draft, "PICKUP", null, null) : null;
     if (!priced || !priced.ok) {

@@ -5,10 +5,11 @@ import { getStorefrontData } from "@/actions/storefront";
 import { legalContactFromBrand, type LegalContact } from "@/core/brand/store-brand";
 import { getBrandOrDefault } from "@/infra/brand/get-brand";
 import { LegalPage, type LegalSection } from "@/components/legal/legal-page";
+import { storePhrases } from "@/core/store/store-article";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { brand } = await getBrandOrDefault();
-  return { alternates: { canonical: "/termos" }, title: "Termos de Uso", description: `Condições de uso do site e dos pedidos do ${brand.name}.` };
+  return { alternates: { canonical: "/termos" }, title: "Termos de Uso", description: `Condições de uso do site e dos pedidos ${storePhrases(brand.name).of}.` };
 }
 
 async function loadContact(): Promise<LegalContact> {

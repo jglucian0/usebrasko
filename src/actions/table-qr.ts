@@ -54,6 +54,7 @@ export async function submitQrOrder(input: unknown): Promise<ActionResult<{ orde
     items: parsed.data.items,
     notes: parsed.data.notes,
     origin: "QR",
+    idempotencyKey: parsed.data.idempotencyKey,
     mayOpenTable: settings.qrOpensTable,
   });
   if (!r.ok) return failure(r.error);

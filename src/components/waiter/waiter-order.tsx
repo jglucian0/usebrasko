@@ -11,6 +11,7 @@ import { Menu } from "@/components/storefront/menu";
 import { OverlayProvider, useOverlayOpen } from "@/components/storefront/overlay-context";
 import type { CatalogCategory } from "@/core/schemas/product";
 import { brandStyle, cn, formatCents } from "@/lib/utils";
+import { useAttemptKey } from "@/lib/use-attempt-key";
 
 type Props = {
   tenant: PublicTenant;
@@ -47,6 +48,7 @@ function WaiterOrderInner({ categories, storeOpen, tableId, tableLabel, guests, 
 
   const empty = !hydrated || count === 0;
   const blocked = empty || !storeOpen || sending;
+  const attempt = useAttemptKey([tableId, lines, note]);
 
   async function send() {
     setSending(true);
@@ -66,9 +68,11 @@ function WaiterOrderInner({ categories, storeOpen, tableId, tableLabel, guests, 
           addons: l.addons.map((a) => ({ addonId: a.addonId, quantity: a.quantity })),
         })),
         notes: notes || null,
+        idempotencyKey: attempt.key,
       });
       if (!r.ok) setError(r.error);
       else {
+        attempt.renew();
         clear();
         onSent(r.data.orderNumber);
       }

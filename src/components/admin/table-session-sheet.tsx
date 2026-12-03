@@ -29,6 +29,7 @@ import { cn, formatCents } from "@/lib/utils";
 import { Sheet } from "../ui/sheet";
 import { PreBillDialog } from "./pre-bill-dialog";
 import type { PreBillData } from "@/lib/escpos-prebill";
+import { useAttemptKey } from "@/lib/use-attempt-key";
 
 type Tab = "CONTA" | "PEDIDO" | "FECHAR";
 
@@ -463,6 +464,7 @@ function NewOrderTab({
   }, [menu, query]);
 
   const lines = Object.entries(cart).filter(([, q]) => q > 0);
+  const attempt = useAttemptKey([tableId, lines, notes]);
   const total = lines.reduce((sum, [id, q]) => sum + (menu?.find((p) => p.id === id)?.priceCents ?? 0) * q, 0);
   const change = (id: string, delta: number) => setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] ?? 0) + delta) }));
 
@@ -508,8 +510,9 @@ function NewOrderTab({
         disabled={busy || lines.length === 0}
         onClick={() =>
           void run(
-            () => placeTableOrder({ tableId, items: lines.map(([productId, quantity]) => ({ productId, quantity, addons: [] })), notes: notes || null }),
+            () => placeTableOrder({ tableId, items: lines.map(([productId, quantity]) => ({ productId, quantity, addons: [] })), notes: notes || null, idempotencyKey: attempt.key }),
             (d) => {
+              attempt.renew();
               setCart({});
               setNotes("");
               onPlaced(d.orderNumber);

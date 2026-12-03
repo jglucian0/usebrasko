@@ -81,7 +81,7 @@ export function LinksPageForm({ state }: { state: LinksPageState }) {
         <div>
           <h2 className="text-base font-extrabold text-slate-900">Página de links</h2>
           <p className="mt-0.5 text-sm text-slate-500">
-            É a página <strong>/links</strong> da sua loja, para colocar na bio do Instagram. Adicione grupos de WhatsApp, cardápio, localização ou qualquer link.
+            É a página <strong>/links</strong> da sua loja, para colocar na bio do Instagram. Adicione grupos de WhatsApp, cardápio, localização ou qualquer link. Um link de avaliação do Google (ícone <strong>Avaliação</strong>) faz a assistente pedir avaliação aos clientes satisfeitos.
           </p>
         </div>
         <a href={storefront ? `${storefront}/links` : "/links"} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 underline-offset-2 hover:underline">

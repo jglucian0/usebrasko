@@ -446,6 +446,18 @@ export async function createManualOrder(input: unknown): Promise<ActionResult<{ 
     if (!parsed.success) return fromZod(parsed.error);
     const data = parsed.data;
 
+    const repeatedNumber = async () => {
+      if (!data.idempotencyKey) return null;
+      const [found] = await db
+        .select({ orderNumber: orders.orderNumber })
+        .from(orders)
+        .where(and(eq(orders.tenantId, session.tenantId), eq(orders.idempotencyKey, data.idempotencyKey)))
+        .limit(1);
+      return found?.orderNumber ?? null;
+    };
+    const existingNumber = await repeatedNumber();
+    if (existingNumber !== null) return success({ orderNumber: existingNumber });
+
     const catalog = (await loadCatalog(session.tenantId)).flatMap((c) => c.products);
     const isDelivery = data.deliveryType === "DELIVERY";
 
@@ -519,6 +531,7 @@ export async function createManualOrder(input: unknown): Promise<ActionResult<{ 
             deliveryFeeCents,
             totalCents,
             notes,
+            idempotencyKey: data.idempotencyKey ?? null,
           }),
           db.insert(orderItems).values(
             calc.lines.map((line) => ({
@@ -538,6 +551,8 @@ export async function createManualOrder(input: unknown): Promise<ActionResult<{ 
       } catch (error) {
         const e = error as { code?: string; cause?: { code?: string } };
         if (e.code !== "23505" && e.cause?.code !== "23505") throw error;
+        const winner = await repeatedNumber();
+        if (winner !== null) return success({ orderNumber: winner });
       }
     }
     return failure("Não foi possível registrar o pedido. Tente novamente.");

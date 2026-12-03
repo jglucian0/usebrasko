@@ -12,9 +12,12 @@ import { setDeliveryAndPaymentTool, updateCartTool } from "./draft-flow";
 import { escalateForToday, requestHumanHandoff } from "./handoff";
 import { stripUrlsAndMarkdownLinks } from "./sanitizer";
 import { signWhatsAppToken } from "./session-token";
-import { appUrl, getTenantId, GOOGLE_REVIEW_URL, isFlagshipTenant, type ToolContext } from "./shared";
+import { appUrl, getTenantId, type ToolContext } from "./shared";
 import { errorSummary } from "./log";
-import { PASSPORT_BOT } from "@/core/themes/passport-travel/identity";
+import { currentWaTenantId, sessionWhere } from "@/infra/whatsapp/tenant-data";
+import { buildBotBrand } from "@/core/store/bot-brand";
+import { loadReviewUrl } from "./review-link";
+import { loadStoreVoice } from "./store-voice";
 
 export { getCustomerContext, type CustomerContext } from "./customer-context";
 export { HANDOFF_MINUTES, requestHumanHandoff } from "./handoff";
@@ -97,7 +100,7 @@ async function buildMenu() {
 /* Itens já escolhidos pelo cliente (ex.: no Cardápio Rápido), com nomes e ids reais. */
 export async function getDraftCart(phone: string) {
   const tenantId = await getTenantId();
-  const [session] = await db.select().from(whatsappSessions).where(eq(whatsappSessions.phone, phone)).limit(1);
+  const [session] = tenantId ? await db.select().from(whatsappSessions).where(sessionWhere(tenantId, phone)).limit(1) : [];
   const draft = session?.draftCart;
   if (!tenantId || !draft || draft.length === 0) return { hasDraft: false };
 
@@ -212,36 +215,46 @@ export function sendQuickMenuTool(
 }
 
 /** Corpo limpo (sem URL): o link vai no botão nativo "Avaliar no Google". */
-const REVIEW_MESSAGE = PASSPORT_BOT.reviewMessage;
+
+/** Como a casa fala no pedido de avaliação (texto próprio de cada loja). */
+async function loadReviewBrand(tenantId: string) {
+  const voice = await loadStoreVoice(tenantId);
+  return { brand: buildBotBrand({ name: voice.name, flagship: voice.flagship, niche: voice.niche }) };
+}
 
 /**
  * Elogio do cliente: depois da resposta da IA, sai UMA segunda mensagem (texto do sistema) com o link de avaliação.
  * No máximo uma vez por cliente a cada 30 dias.
  */
 export async function sendReviewRequestTool(ctx: ToolContext): Promise<{ queued: boolean; note: string }> {
-  // O link de avaliação do Google é o da loja de marca própria: outra loja não pede avaliação (ainda não há o link dela no cadastro).
-  if (!(await isFlagshipTenant())) return { queued: false, note: "Esta loja não tem link de avaliação cadastrado. Apenas agradeça o elogio com carinho." };
+  const tenantId = await currentWaTenantId();
+  // Só o link de avaliação da página de links da própria loja: sem ele, apenas o agradecimento.
+  const reviewUrl = await loadReviewUrl(tenantId);
+  if (!reviewUrl) return { queued: false, note: "Esta loja não tem link de avaliação cadastrado. Apenas agradeça o elogio com carinho." };
+  const { brand } = await loadReviewBrand(tenantId);
+  const reviewMessage = brand.reviewMessage;
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const [already] = await db
     .select({ id: whatsappMessages.id })
     .from(whatsappMessages)
     .where(
       and(
+        eq(whatsappMessages.tenantId, tenantId),
         eq(whatsappMessages.phone, ctx.phone),
         eq(whatsappMessages.role, "assistant"),
         gte(whatsappMessages.createdAt, since),
         // Convites antigos traziam a URL no texto; os novos têm só o corpo limpo.
-        or(like(whatsappMessages.content, `%${GOOGLE_REVIEW_URL}%`), eq(whatsappMessages.content, REVIEW_MESSAGE)),
+        or(like(whatsappMessages.content, `%${reviewUrl}%`), eq(whatsappMessages.content, reviewMessage)),
       ),
     )
     .limit(1);
   if (already) return { queued: false, note: "O pedido de avaliação já foi enviado a este cliente. Apenas agradeça." };
 
   ctx.afterReply.push(async () => {
-    await sendCtaUrlButton(ctx.phone, REVIEW_MESSAGE, "Avaliar no Google", GOOGLE_REVIEW_URL);
+    await sendCtaUrlButton(ctx.phone, reviewMessage, "Avaliar no Google", reviewUrl);
     await db
       .insert(whatsappMessages)
-      .values({ phone: ctx.phone, role: "assistant", content: REVIEW_MESSAGE, mediaType: "text" })
+      .values({ tenantId, phone: ctx.phone, role: "assistant", content: reviewMessage, mediaType: "text" })
       .catch(() => undefined);
   });
   return { queued: true, note: "O botão de avaliação sai sozinho em outra mensagem. Responda só com o agradecimento, sem link." };

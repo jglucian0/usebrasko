@@ -32,15 +32,13 @@ const imageOrigins = [
  * 'unsafe-inline' (e 'unsafe-eval' só em dev). O ganho está nas demais diretivas:
  * sem plugins, sem framing, sem base/form hijack e conexões restritas à própria origem.
  */
-// Meta Pixel / GA4 só entram na política quando os ids estão configurados.
-const pixelOn = !!process.env.NEXT_PUBLIC_META_PIXEL_ID?.trim();
-const gaOn = !!process.env.NEXT_PUBLIC_GA_ID?.trim();
-const adScripts = [pixelOn ? "https://connect.facebook.net" : "", gaOn ? "https://www.googletagmanager.com" : ""].filter(Boolean);
+// Meta Pixel / GA4: cada loja cadastra o próprio id no painel, então os domínios ficam sempre na política (montada no build).
+const adScripts = ["https://connect.facebook.net", "https://www.googletagmanager.com"];
 const adConnect = [
-  pixelOn ? "https://www.facebook.com https://connect.facebook.net" : "",
-  gaOn ? "https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com" : "",
-].filter(Boolean);
-const adImages = [pixelOn ? "https://www.facebook.com" : "", gaOn ? "https://www.google-analytics.com https://www.googletagmanager.com" : ""].filter(Boolean);
+  "https://www.facebook.com https://connect.facebook.net",
+  "https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com",
+];
+const adImages = ["https://www.facebook.com", "https://www.google-analytics.com https://www.googletagmanager.com"];
 
 const csp = [
   "default-src 'self'",

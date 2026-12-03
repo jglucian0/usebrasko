@@ -72,6 +72,9 @@ const MIGRATIONS = [
   "single-source",
   "cash-register",
   "seo",
+  "whatsapp-tenancy",
+  "integrations",
+  "send-claims",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

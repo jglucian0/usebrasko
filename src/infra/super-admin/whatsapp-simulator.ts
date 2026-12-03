@@ -39,11 +39,13 @@ export async function loadStoreSimulation(tenantId: string, now: Date = new Date
     flagship,
     niche: tenant.niche,
     city: settings.deliveryRules.city,
+    storePhrase: settings.botMessages.storePhrase,
     loyalty: { programName: tenant.loyaltyProgramName, unitLabel: tenant.loyaltyUnitLabel },
   });
   const fallbackUrl = flagship ? process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") || PASSPORT_CANONICAL_URL : "https://endereco-da-loja-nao-configurado";
   const store: SimulationInput["store"] = {
     name: tenant.name,
+    storePhrase: settings.botMessages.storePhrase,
     baseUrl: baseUrl ?? fallbackUrl,
     publicPhone: tenant.phone,
     address: settings.hasPhysicalAddress ? settings.address : null,

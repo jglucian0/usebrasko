@@ -26,18 +26,21 @@ import { isCheckoutReady, nextStep } from "./session-rules";
 import { getTenantId, type ToolContext } from "./shared";
 import { getCustomerContext } from "./customer-context";
 import { loadTenantDelivery } from "@/infra/tenant/tenant-delivery";
+import { currentWaTenantId, SESSION_KEY, sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 /* ------------------------------------------------------------------ */
 /* Sessão                                                              */
 /* ------------------------------------------------------------------ */
 
 async function loadSessionRow(phone: string) {
-  const [row] = await db.select().from(whatsappSessions).where(eq(whatsappSessions.phone, phone)).limit(1);
+  const tenantId = await currentWaTenantId();
+  const [row] = await db.select().from(whatsappSessions).where(sessionWhere(tenantId, phone)).limit(1);
   return row ?? null;
 }
 
 /** Zera o pedido e abre uma nova sessão: o histórico anterior deixa de contaminar o próximo pedido. */
 export async function resetSession(phone: string): Promise<void> {
+  const tenantId = await currentWaTenantId();
   await db
     .update(whatsappSessions)
     .set({
@@ -48,7 +51,7 @@ export async function resetSession(phone: string): Promise<void> {
       sessionStartedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(whatsappSessions.phone, phone));
+    .where(sessionWhere(tenantId, phone));
 }
 
 /* ------------------------------------------------------------------ */
@@ -112,9 +115,9 @@ export async function updateCartTool(ctx: ToolContext, input: unknown): Promise<
   const state = "CONFIRMING_ORDER" as const;
   await db
     .insert(whatsappSessions)
-    .values({ phone: ctx.phone, state, draftCart: items })
+    .values({ tenantId, phone: ctx.phone, state, draftCart: items })
     .onConflictDoUpdate({
-      target: whatsappSessions.phone,
+      target: SESSION_KEY,
       set: { state, draftCart: items, updatedAt: new Date() },
     });
 
@@ -300,8 +303,8 @@ export async function setDeliveryAndPaymentTool(ctx: ToolContext, input: unknown
   };
   await db
     .insert(whatsappSessions)
-    .values({ phone: ctx.phone, ...fields })
-    .onConflictDoUpdate({ target: whatsappSessions.phone, set: { ...fields, updatedAt: new Date() } });
+    .values({ tenantId, phone: ctx.phone, ...fields })
+    .onConflictDoUpdate({ target: SESSION_KEY, set: { ...fields, updatedAt: new Date() } });
 
   return {
     ok: true,

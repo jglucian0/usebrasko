@@ -23,6 +23,7 @@ import { buildStorePageMetadata } from "@/core/seo/tenant-seo";
 import { getRequestBrand, type RequestBrand } from "@/infra/brand/get-brand";
 import { publicPageViewport } from "@/infra/seo/page-metadata";
 import { getRequestSite } from "@/infra/seo/request-seo";
+import { storePhrases } from "@/core/store/store-article";
 
 /* Depende do endereço (loja) de cada visita: nunca pode ser servida do cache de outra loja. */
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export async function generateMetadata(): Promise<Metadata> {
     path: "/links",
     title: "Links",
     shareTitle: page.title ?? found.brand.name,
-    description: `${slogan ? `${slogan} ` : ""}Peça pelo site, fale no WhatsApp e acompanhe o ${found.brand.name}.`,
+    description: `${slogan ? `${slogan} ` : ""}Peça pelo site, fale no WhatsApp e acompanhe seu pedido ${storePhrases(found.brand.name).at}.`,
   });
 }
 
@@ -100,7 +101,7 @@ export default async function LinksPage() {
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={avatarSrc}
-                alt={`Logo do ${brand.name}`}
+                alt={`Logo ${storePhrases(brand.name).of}`}
                 data-testid="links-logo"
                 className="mx-auto block h-auto w-40 object-contain drop-shadow-[0_6px_24px_rgba(0,0,0,0.45)] sm:w-48"
               />
@@ -130,7 +131,7 @@ export default async function LinksPage() {
             </div>
           </header>
 
-          <nav aria-label={`Links do ${brand.name}`} className="flex w-full flex-col items-center gap-3">
+          <nav aria-label={`Links ${storePhrases(brand.name).of}`} className="flex w-full flex-col items-center gap-3">
             {links.map(({ id, label, hint, url, icon, highlight }) => {
               const Icon = ICONS[icon];
               const content = (

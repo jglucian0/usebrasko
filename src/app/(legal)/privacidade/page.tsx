@@ -4,10 +4,11 @@ import { getStorefrontData } from "@/actions/storefront";
 import { legalContactFromBrand, type LegalContact } from "@/core/brand/store-brand";
 import { getBrandOrDefault } from "@/infra/brand/get-brand";
 import { LegalPage, type LegalSection } from "@/components/legal/legal-page";
+import { storePhrases } from "@/core/store/store-article";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { brand } = await getBrandOrDefault();
-  return { alternates: { canonical: "/privacidade" }, title: "Política de Privacidade", description: `Como o ${brand.name} coleta, usa e protege seus dados pessoais.` };
+  return { alternates: { canonical: "/privacidade" }, title: "Política de Privacidade", description: `Como seus dados pessoais são coletados, usados e protegidos ${storePhrases(brand.name).at}.` };
 }
 
 async function loadContact(): Promise<LegalContact> {

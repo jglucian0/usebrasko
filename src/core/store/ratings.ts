@@ -34,8 +34,10 @@ export function ratingReplyKind(rating: number, googleMin: number): "GOOGLE" | "
   return rating <= 2 ? "SORRY" : "FEEDBACK";
 }
 
-export function ratingThanksText(kind: ReturnType<typeof ratingReplyKind>, firstName: string | null): string {
+/** `hasReviewLink`: a loja tem link de avaliação? Sem ele a nota alta recebe só o agradecimento. */
+export function ratingThanksText(kind: ReturnType<typeof ratingReplyKind>, firstName: string | null, hasReviewLink = true): string {
   const name = firstName ? ` ${firstName}` : "";
+  if (kind === "GOOGLE" && !hasReviewLink) return `Que bom saber disso${name}! 🥰 Muito obrigado pela nota.`;
   if (kind === "GOOGLE") {
     return `Que bom saber disso${name}! 🥰 Obrigado pela nota. Se puder, deixa sua avaliação no Google também? Leva só um minutinho e ajuda muito a gente 🙏`;
   }

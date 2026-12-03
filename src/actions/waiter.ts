@@ -127,6 +127,7 @@ export async function waiterPlaceOrder(input: unknown): Promise<ActionResult<{ o
       guests: parsed.data.guests,
       origin: "WAITER",
       waiterId,
+      idempotencyKey: parsed.data.idempotencyKey,
       mayOpenTable: true,
     });
     if (!r.ok) return failure(r.error);

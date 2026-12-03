@@ -7,7 +7,8 @@ import { CompleteRegistrationForm } from "@/components/quick-menu/complete-regis
 import { businessWhatsAppNumber } from "@/infra/whatsapp/quick-cart";
 import { loadRegistrationPrefill, registrationTokenClaims } from "@/infra/whatsapp/registration";
 import { toCustomerPhone } from "@/infra/whatsapp/shared";
-import { runForLinkToken } from "@/infra/whatsapp/web-scope";
+import { linkTokenTenantId, runForLinkToken } from "@/infra/whatsapp/web-scope";
+import { redirectToStoreHost } from "@/infra/tenant/link-redirect";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export const metadata: Metadata = {
 export default async function CompleteRegistrationPage({ searchParams }: { searchParams: Promise<{ token?: string | string[] }> }) {
   const raw = (await searchParams).token;
   const token = typeof raw === "string" ? raw : "";
+  await redirectToStoreHost(token ? await linkTokenTenantId(token) : null, "/completar-cadastro", { token });
   return runForLinkToken(token, () => renderRegistration(token));
 }
 

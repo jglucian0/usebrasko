@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const saipos = vi.hoisted(() => ({ retry: vi.fn(async () => ({ checked: 0, synced: 0 })) }));
 const followups = vi.hoisted(() => ({
   retryStalledInbox: vi.fn(async () => 0),
-  dispatchDueFollowups: vi.fn(async () => ({})),
+  dispatchDueFollowups: vi.fn(async () => ({ storeOpen: true, due: 0, sent: 0, cancelled: 0, skipped: 0, failed: 0 })),
   runWinbackCampaign: vi.fn(async () => ({ ran: false })),
   runPaymentRecovery: vi.fn(async () => ({ sent: 0, skipped: 0 })),
   runRatingRequests: vi.fn(async () => ({ sent: 0, skipped: 0 })),
@@ -17,6 +17,10 @@ vi.mock("@/infra/whatsapp/followups", () => ({ dispatchDueFollowups: followups.d
 vi.mock("@/infra/marketing/campaigns", () => ({ runWinbackCampaign: followups.runWinbackCampaign }));
 vi.mock("@/infra/marketing/payment-recovery", () => ({ runPaymentRecovery: followups.runPaymentRecovery }));
 vi.mock("@/infra/whatsapp/ratings", () => ({ runRatingRequests: followups.runRatingRequests }));
+vi.mock("@/infra/whatsapp/stores", () => ({
+  listWhatsAppStoreIds: async () => ["loja-1"],
+  forEachWhatsAppStore: async (_label: string, ids: string[], job: (id: string) => Promise<unknown>) => Promise.all(ids.map(job)),
+}));
 vi.mock("@/infra/whatsapp/reservation-notify", () => ({ runReservationReminders: async () => ({ sent: 0, skipped: 0 }) }));
 
 import { NextRequest } from "next/server";

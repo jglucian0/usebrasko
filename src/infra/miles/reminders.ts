@@ -2,6 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 
 import { unitWording } from "@/core/loyalty/voice";
 import { computeBalance, MILES_REMINDER_LEAD_DAYS } from "@/core/miles/ledger";
+import { storePhrases } from "@/core/store/store-article";
 import { db } from "@/infra/db";
 import { customers, milesLedger, milesSettings, whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { sendTemplateMessage, sendTextMessage } from "@/infra/whatsapp/client";
@@ -12,6 +13,7 @@ import { loadStoreVoice } from "@/infra/whatsapp/store-voice";
 import { templateParams } from "@/core/whatsapp/templates";
 
 import { loadMilesConfig } from "./config";
+import { sessionAnyWhere } from "@/infra/whatsapp/tenant-data";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_MS = DAY_MS; // texto livre só até 24 h após a última mensagem do cliente
@@ -22,7 +24,7 @@ export function milesExpiryMessage(firstName: string | null, miles: number, laps
   const feminine = mine === "Minhas";
   const name = firstName ? ` ${firstName}` : "";
   const date = lapsesAt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
-  return `Oi${name}! ${feminine ? "Suas" : "Seus"} ${miles.toLocaleString("pt-BR")} ${unit}${storeName?.trim() ? ` da ${storeName.trim()}` : ""} vencem em ${date} ${travel ? "✈️" : "⏳"} Faça um pedido até lá para ${feminine ? "renová-las" : "renová-los"} e não perder nada!`;
+  return `Oi${name}! ${feminine ? "Suas" : "Seus"} ${miles.toLocaleString("pt-BR")} ${unit}${storeName?.trim() ? ` ${storePhrases(storeName).of}` : ""} vencem em ${date} ${travel ? "✈️" : "⏳"} Faça um pedido até lá para ${feminine ? "renová-las" : "renová-los"} e não perder nada!`;
 }
 
 /**
@@ -76,7 +78,7 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
         if (!customer) continue;
         const candidates = getBrazilianPhoneVariants(customer.phone).filter((v) => v.startsWith("55"));
         const [session] = candidates.length
-          ? await db.select().from(whatsappSessions).where(inArray(whatsappSessions.phone, candidates)).limit(1)
+          ? await db.select().from(whatsappSessions).where(sessionAnyWhere(tenantId, candidates)).limit(1)
           : [];
         if (session?.marketingOptOutAt) {
           skipped++;
@@ -99,7 +101,7 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
         const key = `miles-expiry:${item.customerId}:${item.lapsesAt.toISOString().slice(0, 10)}`;
         const claimed = await db
           .insert(whatsappMessages)
-          .values({ wamid: key, phone, role: "assistant", content: text, mediaType: "text" })
+          .values({ tenantId, wamid: key, phone, role: "assistant", content: text, mediaType: "text" })
           .onConflictDoNothing({ target: whatsappMessages.wamid })
           .returning({ id: whatsappMessages.id });
         if (claimed.length === 0) continue; // já avisado neste ciclo
@@ -120,7 +122,7 @@ export async function runMilesExpiryReminders(now: Date = new Date()): Promise<{
           }
           sent++;
         } catch (error) {
-          await db.delete(whatsappMessages).where(and(eq(whatsappMessages.wamid, key))).catch(() => undefined);
+          await db.delete(whatsappMessages).where(and(eq(whatsappMessages.tenantId, tenantId), eq(whatsappMessages.wamid, key))).catch(() => undefined);
           throw error;
         }
       } catch (error) {

@@ -4,6 +4,7 @@
  */
 
 import { templateParams } from "@/core/whatsapp/templates";
+import { storePhrases } from "../store/store-article";
 
 export type MarketingConfig = {
   enabled: boolean;
@@ -96,10 +97,10 @@ export type WinbackCopyInput = {
   storeName?: string;
 };
 
-/** "da {loja}" ou, sem o nome, "da equipe daqui". */
+/** "do/da/de {loja}" ou, sem o nome, "da equipe daqui". */
 function signature(input: WinbackCopyInput): string {
   const name = input.storeName?.trim();
-  return name ? `da ${name}` : "da equipe daqui";
+  return name ? storePhrases(name).of : "da equipe daqui";
 }
 
 /** "da família {loja}" ou, sem o nome, "da nossa família". */

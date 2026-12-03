@@ -18,7 +18,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { UNCONFIGURED_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
 import { createOrder, registerCartIntent, syncCartSnapshot, validateCoupon } from "@/actions/storefront";
 import { COUPON_COOKIE, sanitizeCouponCode } from "@/lib/campaign-link";
-import { trackInitiateCheckout } from "@/lib/track";
+import { trackInitiateCheckout, trackPurchase } from "@/lib/track";
 import { Input, Textarea } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
@@ -43,17 +43,7 @@ import { AddressPicker } from "./address-picker";
 import { PhoneLookup } from "./phone-lookup";
 import { CUSTOMER_PREFILL_KEY, lineTotal, ORDER_PLACED_FLAG } from "./cart-storage";
 import { readReceiveMode } from "./receive-mode";
-
-/** UUID v4 da tentativa de checkout (idempotência no servidor). */
-function newIdempotencyKey(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-  });
-}
+import { newAttemptKey } from "@/lib/use-attempt-key";
 
 /* Visual claro do checkout: sobrescreve o tema escuro dos inputs compartilhados. */
 const inputClass =
@@ -168,7 +158,7 @@ export function CheckoutForm({
   );
   const [documentTouched, setDocumentTouched] = useState(false);
   /* Muda só quando um envio falha (nenhum pedido criado); reenvio/duplo clique reaproveita a chave. */
-  const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
+  const [idempotencyKey, setIdempotencyKey] = useState(newAttemptKey);
 
   const deliveryType: DeliveryType = receive === "DELIVERY" ? "DELIVERY" : "PICKUP";
   const paymentMethod = PAY_METHOD[payChoice];
@@ -485,11 +475,12 @@ export function CheckoutForm({
 
       // Sucesso: navegação completa para o pagamento (não SPA), que carrega do zero e gera o Pix.
       if (result?.ok) {
+        if (result.purchase) trackPurchase(result.purchase.orderId, result.purchase.totalCents);
         window.location.assign(result.redirectTo);
         return;
       }
       if (result && !result.ok) {
-        setIdempotencyKey(newIdempotencyKey());
+        setIdempotencyKey(newAttemptKey());
         try {
           window.sessionStorage.removeItem(ORDER_PLACED_FLAG);
         } catch {

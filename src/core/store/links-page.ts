@@ -16,7 +16,7 @@ export const LINK_ICON_LABELS: Record<LinkIcon, string> = {
   map: "Localização",
   instagram: "Instagram",
   phone: "Telefone",
-  star: "Estrela",
+  star: "Avaliação (estrela)",
   link: "Link",
 };
 
@@ -132,6 +132,32 @@ export function resolveStoreLinks(links: readonly LinkItem[], store: { phone: st
     const number = digits.length <= 11 ? `55${digits}` : digits;
     return [{ ...link, url: `https://wa.me/${number}?text=${encodeURIComponent(WHATSAPP_TEXT)}` }];
   });
+}
+
+const GOOGLE_HOSTS = /^(?:(?:[a-z0-9-]+\.)*google\.com(?:\.br)?|g\.page|maps\.app\.goo\.gl|goo\.gl)$/;
+/** Endereços que só servem para avaliar: valem qualquer que seja o ícone. */
+const WRITE_REVIEW = /\/local\/writereview|^https:\/\/g\.page\/r\/|\/review\/?(?:\?|$)/i;
+
+function isGoogleUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && GOOGLE_HOSTS.test(url.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * O link de avaliação no Google cadastrado em /links, ou nulo. Vale um endereço do Google que seja de avaliar, ou que
+ * o dono marcou como avaliação (ícone de estrela, ou "avaliar/avaliação" no texto). Um "Como chegar" no mapa não conta.
+ */
+export function findReviewUrl(links: readonly LinkItem[]): string | null {
+  const google = links.filter((l) => isGoogleUrl(l.url));
+  const found =
+    google.find((l) => WRITE_REVIEW.test(l.url)) ??
+    google.find((l) => l.icon === "star") ??
+    google.find((l) => /avali/i.test(`${l.label} ${l.hint}`));
+  return found?.url ?? null;
 }
 
 /** Endereço do próprio site (não abre aba nova). */
