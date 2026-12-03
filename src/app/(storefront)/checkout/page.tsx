@@ -22,6 +22,7 @@ export default async function CheckoutPage() {
     <StorefrontShell tenant={data.tenant} store={data.store} showCartBar={false} categories={data.categories}>
       <CheckoutForm
         flagship={data.tenant.brand.flagship}
+        pickupAvailable={data.tenant.hasPhysicalAddress !== false}
         area={data.tenant.deliveryArea}
         etaMinutes={data.tenant.estimatedDeliveryMinutes}
         storeAddress={data.tenant.brand.address}

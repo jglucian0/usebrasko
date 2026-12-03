@@ -10,6 +10,7 @@ import { parseQuery } from "@/infra/security/validate";
 import { getRequestDeliveryArea } from "@/infra/tenant/request-delivery-area";
 
 import { photonSearch, UA } from "../_lib";
+import { UNCONFIGURED_DELIVERY_AREA } from "@/core/delivery/area";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -43,7 +44,7 @@ async function searchByCep(digits: string): Promise<AddressSuggestion[]> {
   let lon: number | null = null;
 
   try {
-    const hits = await photonSearch([street, neighborhood, city, state].filter(Boolean).join(", "), 5);
+    const hits = await photonSearch([street, neighborhood, city, state].filter(Boolean).join(", "), 5, { ...UNCONFIGURED_DELIVERY_AREA, uf: state });
     const hit = hits.find((h) => normalizeCity(h.city) === normalizeCity(city));
     if (hit) {
       lat = hit.lat;

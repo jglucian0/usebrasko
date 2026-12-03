@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Instalar agente de impressao - Passaporte Burguer
+title Instalar agente de impressao - Brasko
 where node >nul 2>nul
 if errorlevel 1 (
   echo.

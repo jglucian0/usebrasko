@@ -37,11 +37,17 @@ export const storeSettingsSchema = z.object({
   phoneWhatsapp: phoneSchema.nullish(),
   address: z.string().trim().max(200).nullish(),
   logoUrl: z.string().url().nullish(),
-  /** Vitrine (opcionais: ausente = não mexe no que está salvo; vazio = volta ao texto padrão). */
+  /** Ausente = não mexe no que está salvo. Os textos do Hero NÃO entram aqui: são do operador (código). */
   instagramHandle: z.string().trim().max(60).nullish(),
-  heroBadgeText: z.string().trim().max(60).nullish(),
-  heroTitle: z.string().trim().max(80).nullish(),
-  heroSubtitle: z.string().trim().max(200).nullish(),
+  /** false = só delivery: o endereço fica interno e não há retirada no balcão. */
+  hasPhysicalAddress: z.boolean().optional(),
+  /** Telefone/WhatsApp do proprietário: uso interno, nunca aparece em público. */
+  ownerPhone: z
+    .string()
+    .trim()
+    .max(20)
+    .refine((v) => v === "" || /^\d{10,13}$/.test(v.replace(/\D/g, "")), "Telefone do proprietário: informe DDD + número.")
+    .nullish(),
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Cor inválida (#RRGGBB)."),
   minOrderCents: centsSchema,
   autoAcceptOrders: z.boolean(),
@@ -125,7 +131,8 @@ export const deliveryRulesSchema = z
     restrictToCity: z.boolean(),
     city: z.string().trim().min(2, "Informe a cidade.").max(80),
     maxRadiusKm: z.number().min(0.5, "Raio mínimo: 0,5 km.").max(100),
-    baseAddress: z.string().trim().min(5, "Informe o endereço base.").max(200),
+    /** Cópia do endereço da loja (fonte única em Configurações → Loja); o servidor sobrescreve ao salvar. */
+    baseAddress: z.string().trim().max(200).default(""),
     baseLatitude: z.number().min(-90).max(90).nullable().optional(),
     baseLongitude: z.number().min(-180).max(180).nullable().optional(),
     bands: z

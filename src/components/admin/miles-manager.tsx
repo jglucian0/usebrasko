@@ -116,7 +116,7 @@ function settingsSnapshot(config: AdminMiles["config"]): SettingsSnapshot {
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** `unit`: unidade do programa definida pela plataforma (ex.: "milhas", "pontos"). */
-export function MilesManager({ data, unit = "milhas", icon = "plane" }: { data: AdminMiles; unit?: string; icon?: LoyaltyIcon }) {
+export function MilesManager({ data, unit = "pontos", icon = "coins" }: { data: AdminMiles; unit?: string; icon?: LoyaltyIcon }) {
   const ProgramIcon = loyaltyIconComponent(icon);
   /* Concordância dos textos: "as milhas ganhas" (feminino) x "os pontos ganhos". Com "milhas" o texto é o de sempre. */
   const fem = unit.trim().toLowerCase() === "milhas";

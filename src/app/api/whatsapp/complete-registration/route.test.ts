@@ -53,7 +53,7 @@ beforeEach(() => {
   process.env.WHATSAPP_BUSINESS_NUMBER = "5543996098333";
   f.ctx.rows.clear();
   f.ctx.writes.length = 0;
-  f.ctx.rows.set(tenants, [{ id: "t1" }]);
+  f.ctx.rows.set(tenants, [{ id: "t1", slug: "passaporteburguer" }]);
   f.ctx.rows.set(customers, [{ id: "cu1", name: "Maria", phone: "43999999999", passwordHash: null, phoneVerifiedAt: null }]);
   f.ctx.rows.set(customerAddresses, []);
 });

@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 
 import { db } from "@/infra/db";
 import { tenants, tenantWhatsappChannels } from "@/infra/db/schema";
+import { isDefaultTenantSlug } from "@/core/tenant/default-tenant";
 
 export type WhatsappChannelOverview = {
   tenantId: string;
@@ -47,12 +48,11 @@ export async function listWhatsappChannels(): Promise<WhatsappChannelOverview[]>
     .from(tenants)
     .leftJoin(tenantWhatsappChannels, eq(tenantWhatsappChannels.tenantId, tenants.id))
     .orderBy(asc(tenants.createdAt));
-  const defaultSlug = process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
   return rows.map((r) => ({
     tenantId: r.tenantId,
     name: r.name,
     slug: r.slug,
-    isPlatformDefault: r.slug === defaultSlug,
+    isPlatformDefault: isDefaultTenantSlug(r.slug),
     channel: r.phoneNumberId
       ? {
           phoneNumberId: r.phoneNumberId,

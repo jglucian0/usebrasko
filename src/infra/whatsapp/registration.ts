@@ -14,6 +14,7 @@ import { geocodeAddress } from "./geocode";
 import { businessWhatsAppNumber } from "./quick-cart";
 import { verifyWhatsAppToken, type WhatsAppTokenPayload } from "./session-token";
 import { customerPhoneVariants, getTenantId, toCustomerPhone } from "./shared";
+import { loadTenantDelivery } from "@/infra/tenant/tenant-delivery";
 
 /**
  * O telefone NUNCA vem do corpo: `.strict()` recusa qualquer campo extra (inclusive `phone`)
@@ -148,7 +149,9 @@ export async function completeRegistration(raw: unknown): Promise<RegistrationRe
     snap.number.toLowerCase() === data.number.toLowerCase();
   let zoneId: string | null = same ? snap.deliveryZoneId : null;
   if (!same) {
-    const geo = await geocodeAddress(data.street, data.number).catch(() => null);
+    const geo = await loadTenantDelivery(tenantId)
+      .then(({ area }) => geocodeAddress(data.street, data.number, area))
+      .catch(() => null);
     if (geo) {
       const zones = await loadDeliveryZones(tenantId, { includeInactive: true });
       zoneId = resolveDeliveryZone(zones, geo.neighborhood, OTHER_ZONE_NAME)?.id ?? null;
@@ -183,6 +186,6 @@ export async function completeRegistration(raw: unknown): Promise<RegistrationRe
       set: { customerId: customer.id, updatedAt: new Date() },
     });
 
-  const number = businessWhatsAppNumber();
+  const number = await businessWhatsAppNumber(tenantId);
   return { status: 200, body: { ok: true, redirectUrl: number ? `https://wa.me/${number}` : "https://wa.me/" } };
 }

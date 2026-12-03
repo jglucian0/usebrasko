@@ -1,7 +1,7 @@
 import { and, eq, gte, inArray, lte, notInArray, or } from "drizzle-orm";
 
 import { db } from "@/infra/db";
-import { addons, customers, orderItems, orders, products } from "@/infra/db/schema";
+import { addons, customers, orderItems, orders, products, tenants } from "@/infra/db/schema";
 import { loadStoreSettings } from "@/infra/db/store-settings";
 import { recordTimelineEvent } from "@/infra/db/timeline";
 
@@ -12,7 +12,6 @@ import { recordTimelineEvent } from "@/infra/db/timeline";
  * Auth: POST /auth {idPartner, secret}; o token vai cru no header Authorization e vale 2 dias.
  */
 
-const CHANNEL_NAME = "Passaporte Burguer";
 const REQUEST_TIMEOUT_MS = 8_000;
 const TOKEN_SAFETY_MARGIN_MS = 60_000;
 /** Caso a API não informe a validade do token. */
@@ -128,7 +127,10 @@ async function buildPayload(orderId: string, config: SaiposConfig) {
   const isDelivery = order.deliveryType === "DELIVERY";
   const address = order.addressSnapshot;
   const createdAt = order.createdAt.toISOString();
-  const notes = [`[${CHANNEL_NAME}]`, order.notes].filter(Boolean).join(" ");
+  /* Canal nas observações do PDV: o nome da loja do pedido. */
+  const [store] = await db.select({ name: tenants.name }).from(tenants).where(eq(tenants.id, order.tenantId)).limit(1);
+  const channel = store?.name?.trim();
+  const notes = [channel ? `[${channel}]` : "", order.notes].filter(Boolean).join(" ");
 
   return {
     order_id: order.id,
@@ -162,7 +164,7 @@ async function buildPayload(orderId: string, config: SaiposConfig) {
           delivery_address: {
             country: "BR",
             state: process.env.SAIPOS_DEFAULT_STATE || "PR",
-            city: address.city || settings?.deliveryRules.city || "Maringá",
+            city: address.city || (settings?.deliveryRules.city ?? "").replace(/\s*-\s*[A-Z]{2}$/i, ""),
             district: address.district || address.neighborhood,
             street_name: address.street,
             street_number: address.number,

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { CatalogDeliveryZone } from "../schemas/product";
+import { PASSPORT_STORE_ORIGIN as STORE_ORIGIN } from "../themes/passport-travel/identity";
+import { PASSPORT_DELIVERY_AREA as AREA } from "./area";
 import {
   calculateDeliveryQuote,
   haversineKm,
   normalizeCity,
   resolveDeliveryZone,
-  STORE_ORIGIN,
   withQuotedFee,
 } from "./quote";
 
@@ -14,7 +15,7 @@ const zone = (neighborhood: string, isActive = true, feeCents = 500) =>
   ({ id: neighborhood, neighborhood, isActive, feeCents }) as unknown as CatalogDeliveryZone;
 
 describe("calculateDeliveryQuote", () => {
-  const at = (dLat: number, city = "Maringá") => calculateDeliveryQuote(STORE_ORIGIN.lat + dLat, STORE_ORIGIN.lon, city);
+  const at = (dLat: number, city = "Maringá") => calculateDeliveryQuote(STORE_ORIGIN.lat + dLat, STORE_ORIGIN.lon, city, AREA);
 
   it("faixas de frete por distância", () => {
     expect(at(0)).toMatchObject({ deliverable: true, feeCents: 699 });
@@ -33,8 +34,8 @@ describe("calculateDeliveryQuote", () => {
   });
 
   it("coordenadas inválidas não entregam", () => {
-    expect(calculateDeliveryQuote(NaN, 0, "Maringá")).toMatchObject({ deliverable: false, distanceKm: null });
-    expect(calculateDeliveryQuote(91, 0, "Maringá")).toMatchObject({ deliverable: false });
+    expect(calculateDeliveryQuote(NaN, 0, "Maringá", AREA)).toMatchObject({ deliverable: false, distanceKm: null });
+    expect(calculateDeliveryQuote(91, 0, "Maringá", AREA)).toMatchObject({ deliverable: false });
   });
 });
 

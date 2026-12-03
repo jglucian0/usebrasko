@@ -55,6 +55,7 @@ export type CachedStoreConfig = {
     address: string | null;
     /** Página de links crua (use resolveLinksPage). */
     linksPage: unknown;
+    hasPhysicalAddress: boolean;
     /** Regras de entrega da loja (cidade, ponto, raio e faixas). */
     deliveryRules: DeliveryRules;
   };
@@ -112,6 +113,7 @@ export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfi
           isOpenOverride: settings.isOpenOverride,
           estimatedDeliveryMinutes: settings.estimatedDeliveryMinutes,
           address: settings.address,
+          hasPhysicalAddress: settings.hasPhysicalAddress,
           linksPage: settings.linksPage,
           deliveryRules: settings.deliveryRules,
         },

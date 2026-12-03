@@ -7,7 +7,6 @@ import { saveStoreSettings, type AdminStoreSettings } from "@/actions/admin";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import type { AdminRole } from "@/core/schemas/common";
-import { heroPlaceholders } from "@/core/store/niche";
 import { closesNextDay, type OpeningHours } from "@/core/store/opening-hours";
 import { formatPhone } from "@/lib/utils";
 
@@ -40,13 +39,10 @@ const ENABLE_WHITE_LABEL = true;
 export function StoreSettingsForm({
   settings,
   role,
-  niche,
 }: {
   settings: AdminStoreSettings;
   role: AdminRole;
-  niche?: string | null;
 }) {
-  const heroHints = heroPlaceholders(niche);
   const { run, isPending, error, setError } = useRunAction();
   const [toast, setToast] = useState<ToastState>(null);
   const dismiss = useCallback(() => setToast(null), []);
@@ -54,12 +50,11 @@ export function StoreSettingsForm({
   const saved = {
     name: settings.name,
     phone: formatPhone((settings.phoneWhatsapp ?? "").replace(/^55/, "")),
+    ownerPhone: formatPhone((settings.ownerPhone ?? "").replace(/^55(?=\d{10,11}$)/, "")),
+    hasPhysicalAddress: settings.hasPhysicalAddress,
     address: settings.address ?? "",
     logoUrl: settings.logoUrl,
     instagram: settings.instagramHandle ? `@${settings.instagramHandle}` : "",
-    heroBadge: settings.heroBadgeText ?? "",
-    heroTitle: settings.heroTitle ?? "",
-    heroSubtitle: settings.heroSubtitle ?? "",
     primaryColor: settings.primaryColor,
     minOrder: centsToReais(settings.minOrderCents),
     autoAccept: settings.autoAcceptOrders,
@@ -70,11 +65,10 @@ export function StoreSettingsForm({
   const [name, setName] = useState(saved.name);
   const [phone, setPhone] = useState(saved.phone);
   const [address, setAddress] = useState(saved.address);
+  const [ownerPhone, setOwnerPhone] = useState(saved.ownerPhone);
+  const [hasPhysicalAddress, setHasPhysicalAddress] = useState(saved.hasPhysicalAddress);
   const [logoUrl, setLogoUrl] = useState<string | null>(saved.logoUrl);
   const [instagram, setInstagram] = useState(saved.instagram);
-  const [heroBadge, setHeroBadge] = useState(saved.heroBadge);
-  const [heroTitle, setHeroTitle] = useState(saved.heroTitle);
-  const [heroSubtitle, setHeroSubtitle] = useState(saved.heroSubtitle);
   const [primaryColor, setPrimaryColor] = useState(saved.primaryColor);
   const [minOrder, setMinOrder] = useState(saved.minOrder);
   const [autoAccept, setAutoAccept] = useState(saved.autoAccept);
@@ -83,7 +77,7 @@ export function StoreSettingsForm({
 
   const readOnly = role !== "OWNER";
   const isDirty = isFormDirty(
-    { name, phone, address, logoUrl, instagram, heroBadge, heroTitle, heroSubtitle, primaryColor, minOrder, autoAccept, etaMinutes, hours },
+    { name, phone, ownerPhone, address, hasPhysicalAddress, logoUrl, instagram, primaryColor, minOrder, autoAccept, etaMinutes, hours },
     saved,
   );
 
@@ -103,11 +97,10 @@ export function StoreSettingsForm({
     setName(saved.name);
     setPhone(saved.phone);
     setAddress(saved.address);
+    setOwnerPhone(saved.ownerPhone);
+    setHasPhysicalAddress(saved.hasPhysicalAddress);
     setLogoUrl(saved.logoUrl);
     setInstagram(saved.instagram);
-    setHeroBadge(saved.heroBadge);
-    setHeroTitle(saved.heroTitle);
-    setHeroSubtitle(saved.heroSubtitle);
     setPrimaryColor(saved.primaryColor);
     setMinOrder(saved.minOrder);
     setAutoAccept(saved.autoAccept);
@@ -145,11 +138,10 @@ export function StoreSettingsForm({
           name,
           phoneWhatsapp: phone.trim() ? phone : null,
           address: address.trim() || null,
+          hasPhysicalAddress,
+          ownerPhone: ownerPhone.trim(),
           logoUrl,
           instagramHandle: instagram.trim() || null,
-          heroBadgeText: heroBadge.trim() || null,
-          heroTitle: heroTitle.trim() || null,
-          heroSubtitle: heroSubtitle.trim() || null,
           primaryColor,
           minOrderCents,
           autoAcceptOrders: autoAccept,
@@ -192,35 +184,11 @@ export function StoreSettingsForm({
               </FormField>
             ) : null}
             {ENABLE_WHITE_LABEL ? (
-              <FormField label="Selo do topo da vitrine" hint="Texto curto acima do título. Opcional.">
-                <Input className={inputCls} value={heroBadge} onChange={(e) => setHeroBadge(e.target.value)} maxLength={60} placeholder={heroHints.badge} />
-              </FormField>
-            ) : null}
-            {ENABLE_WHITE_LABEL ? (
-              <FormField label="Título da vitrine" hint="Vazio = usa um título padrão com o nome da loja.">
-                <Input className={inputCls} value={heroTitle} onChange={(e) => setHeroTitle(e.target.value)} maxLength={80} placeholder={heroHints.title} />
-              </FormField>
-            ) : null}
-            {ENABLE_WHITE_LABEL ? (
-              <FormField label="Subtítulo da vitrine" hint="Vazio = usa o texto padrão da loja.">
-                <Input className={inputCls} value={heroSubtitle} onChange={(e) => setHeroSubtitle(e.target.value)} maxLength={200} placeholder={heroHints.subtitle} />
-              </FormField>
-            ) : null}
-            {ENABLE_WHITE_LABEL ? (
               <FormField label="Nome da loja">
                 <Input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />
               </FormField>
             ) : null}
             <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-              <FormField label="WhatsApp oficial">
-                <Input
-                  className={inputCls}
-                  value={phone}
-                  onChange={(e) => setPhone(formatPhone(e.target.value))}
-                  inputMode="tel"
-                  placeholder="(44) 99833-3450"
-                />
-              </FormField>
               <FormField label="Pedido mínimo" prefix="R$">
                 <Input
                   className={inputCls}
@@ -246,15 +214,32 @@ export function StoreSettingsForm({
                 </FormField>
               ) : null}
             </div>
-            <FormField label="Endereço físico">
-              <Input
-                className={inputCls}
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
-                maxLength={200}
-                placeholder="Av. São Paulo, 123 - Zona 07, Maringá - PR"
-              />
-            </FormField>
+
+            <div className="space-y-4 border-t border-slate-100 pt-4">
+              <h3 className="font-bold text-slate-900">Endereço da loja</h3>
+              <FormField label="Endereço" hint="Único lugar do endereço: rodapé, página de links, retirada e origem do frete usam este.">
+                <Input className={inputCls} value={address} onChange={(e) => setAddress(e.target.value)} maxLength={200} placeholder="Rua, número - Bairro, Cidade - UF" />
+              </FormField>
+              <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3">
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">Possui atendimento / retirada em endereço físico</p>
+                  <p className="text-xs text-slate-500">Desligado (só delivery): o endereço segue salvo para o frete, mas não aparece no site nem há retirada no balcão.</p>
+                </div>
+                <Switch aria-label="Possui atendimento / retirada em endereço físico" checked={hasPhysicalAddress} onCheckedChange={setHasPhysicalAddress} />
+              </div>
+            </div>
+
+            <div className="space-y-4 border-t border-slate-100 pt-4">
+              <h3 className="font-bold text-slate-900">Contatos &amp; WhatsApp da loja</h3>
+              <FormField label="WhatsApp / Telefone público da loja" hint="Aparece para os clientes: site, rodapé, página de links e suporte.">
+                <Input className={inputCls} value={phone} onChange={(e) => setPhone(formatPhone(e.target.value))} inputMode="tel" placeholder="(DD) 90000-0000" />
+              </FormField>
+              {readOnly ? null : (
+                <FormField label="Telefone / WhatsApp do proprietário (interno)" hint="Nunca aparece em público. Hoje é o número que envia notinhas de compra para a loja.">
+                  <Input className={inputCls} value={ownerPhone} onChange={(e) => setOwnerPhone(formatPhone(e.target.value))} inputMode="tel" placeholder="(DD) 90000-0000" />
+                </FormField>
+              )}
+            </div>
 
             <div className="space-y-4 border-t border-slate-100 pt-4">
               <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50 p-3">

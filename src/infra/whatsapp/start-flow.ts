@@ -3,13 +3,11 @@
  * Funções puras; o agent.ts cuida do envio.
  */
 
-import { buildBotBrand, startMenuBody, welcomeBackLine, welcomeLine, type BotBrand } from "@/core/store/bot-brand";
+import { NEUTRAL_BRAND, startMenuBody, welcomeBackLine, welcomeLine, type BotBrand } from "@/core/store/bot-brand";
 
 import type { GreetingMode } from "./greeting";
 import { capitalize, isGreetingOnly, normalizeText } from "./guardrails";
-
-/** Marca usada quando quem chama não informa a loja (os testes e o roteiro histórico da Passaporte). */
-const LEGACY_BRAND = buildBotBrand({ name: "Passaporte Burguer", flagship: true, niche: "HAMBURGUERIA" });
+import { PASSPORT_BOT } from "@/core/themes/passport-travel/identity";
 
 export const REPEAT_BUTTON_ID = "REPEAT_LAST";
 export const REPEAT_BUTTON_TITLE = "Repetir pedido";
@@ -20,7 +18,7 @@ export const MENU_BUTTON_BODY = "Aqui está o nosso cardápio digital 👇\nÉ r
 /** Todos os corpos de botão do cardápio que o bot já envia (para saber se o link foi mandado há pouco). */
 export const MENU_BUTTON_BODIES: readonly string[] = [
   MENU_BUTTON_BODY,
-  "Escolha o destino de hoje 👇",
+  PASSPORT_BOT.startMenuBody,
   "Escolha seu pedido pelo cardápio 👇",
 ];
 
@@ -77,7 +75,7 @@ export function buildStartFlow(
   greeting: string,
   mode: GreetingMode,
   customer: StartCustomer,
-  brand: BotBrand = LEGACY_BRAND,
+  brand: BotBrand = NEUTRAL_BRAND,
   attendant = "Malu",
 ): StartFlow {
   if (!customer.isRegistered) {

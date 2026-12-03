@@ -1,5 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+import { getWhatsAppChannelScope } from "./channel-scope";
+import { getTenantScope } from "./tenant-scope";
+
 /** QUICK_MENU: cardápio + dados + pagamento. QUICK_CHECKOUT: só dados + pagamento, com o rascunho já salvo (atalho Repetir pedido). */
 export type WhatsAppTokenPurpose = "QUICK_MENU" | "QUICK_CHECKOUT" | "COMPLETE_REGISTRATION" | "ORDER_PAYMENT";
 
@@ -7,6 +10,8 @@ export type WhatsAppTokenPayload = {
   phone: string;
   purpose: WhatsAppTokenPurpose;
   orderId?: string;
+  /** Loja do link. Ausente na assinatura = a do escopo atual (número que atende ou link em andamento). */
+  tenantId?: string;
 };
 
 type Claims = WhatsAppTokenPayload & { exp: number };
@@ -28,7 +33,9 @@ function mac(body: string): Buffer {
  * nunca como query string pura. O corpo é assinado, não criptografado.
  */
 export function signWhatsAppToken(payload: WhatsAppTokenPayload, expiresInMinutes = 30): string {
+  const tenantId = payload.tenantId ?? getWhatsAppChannelScope()?.tenantId ?? getTenantScope()?.tenantId;
   const claims: Claims = {
+    ...(tenantId ? { tenantId } : {}),
     phone: payload.phone,
     purpose: payload.purpose,
     ...(payload.orderId ? { orderId: payload.orderId } : {}),
@@ -68,5 +75,6 @@ export function verifyWhatsAppToken(token: string): WhatsAppTokenPayload | null 
     phone: claims.phone,
     purpose: claims.purpose,
     ...(typeof claims.orderId === "string" ? { orderId: claims.orderId } : {}),
+    ...(typeof claims.tenantId === "string" ? { tenantId: claims.tenantId } : {}),
   };
 }

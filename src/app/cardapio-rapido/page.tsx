@@ -14,6 +14,7 @@ import { loadQuickCheckoutPrefill } from "@/infra/whatsapp/quick-checkout";
 import { verifyWhatsAppToken } from "@/infra/whatsapp/session-token";
 import { getTenantId } from "@/infra/whatsapp/shared";
 import { eq } from "drizzle-orm";
+import { runForLinkToken } from "@/infra/whatsapp/web-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +25,8 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-function Notice({ title, text }: { title: string; text: string }) {
-  const number = businessWhatsAppNumber();
+async function Notice({ title, text }: { title: string; text: string }) {
+  const number = await businessWhatsAppNumber();
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#071329] p-8 text-center text-white">
       <span className="flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">
@@ -45,12 +46,15 @@ function Notice({ title, text }: { title: string; text: string }) {
   );
 }
 
-export default async function QuickMenuPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ token?: string | string[]; cupom?: string | string[] }>;
-}) {
+type QuickMenuParams = { token?: string | string[]; cupom?: string | string[] };
+
+export default async function QuickMenuPage({ searchParams }: { searchParams: Promise<QuickMenuParams> }) {
   const params = await searchParams;
+  /* Tudo abaixo (loja, cliente, preços, número) é o da loja do link, nunca o da loja padrão. */
+  return runForLinkToken(typeof params.token === "string" ? params.token : "", () => renderQuickMenu(params));
+}
+
+async function renderQuickMenu(params: QuickMenuParams) {
   const raw = params.token;
   const initialCoupon = sanitizeCouponCode(Array.isArray(params.cupom) ? params.cupom[0] : params.cupom);
   const token = typeof raw === "string" ? raw : "";

@@ -25,7 +25,7 @@ export type CarouselCard = {
   artworkUrl?: string | null;
   /** Categoria do cardápio para onde o clique no cartão leva (âncora). Sem ela, filtra pelo destino (Passaporte). */
   categoryId?: string | null;
-  /** Selos do cartão desenhado (padrão: Passaporte Burguer). */
+  /** Selos do cartão desenhado (ausente = sem palavra nem selos). */
   brand?: { word: string; stampTop: string; stampBottom: string; showStamps?: boolean };
 };
 
@@ -94,7 +94,7 @@ function PassportCard({ card, active, slot, light = false }: { card: CarouselCar
   const { destination } = card;
   const imageLoading = cardImageLoading(slot);
   const artwork = card.artworkUrl ?? CARD_IMAGES[destination.id];
-  const brand = card.brand ?? { word: "Passaporte", stampTop: "PASSAPORTE", stampBottom: "BURGUER" };
+  const brand = card.brand ?? { word: "", stampTop: "", stampBottom: "", showStamps: false };
 
   if (artwork) {
     return (

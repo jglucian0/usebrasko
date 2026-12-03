@@ -207,6 +207,8 @@ export const storeSettings = pgTable(
     openingHours: jsonb("opening_hours").$type<OpeningHours>().notNull(),
     /** Endereço físico da loja (exibição). */
     address: text("address"),
+    /** Atende/retira em endereço físico? false = só delivery: o endereço fica interno (frete) e não aparece em público. */
+    hasPhysicalAddress: boolean("has_physical_address").notNull().default(true),
     /** Cobertura/faixas de frete por raio; nulo = padrão de `DEFAULT_DELIVERY_RULES`. */
     deliveryRules: jsonb("delivery_rules").$type<DeliveryRules>(),
     /** Mensagens automáticas do bot (textos e atrasos); nulo = padrões de `DEFAULT_BOT_MESSAGES`. */

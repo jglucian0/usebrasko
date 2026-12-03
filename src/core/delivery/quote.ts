@@ -1,35 +1,16 @@
 /**
- * Cercamento e taxa de entrega por distância (Maringá-PR).
+ * Cercamento e taxa de entrega por distância, sempre a partir da área da PRÓPRIA loja.
  * Módulo puro: roda no cliente (prévia) e no servidor (valor que vale).
  */
 import type { CatalogDeliveryZone } from "../schemas/product";
 
-import { areaCityLabel, DEFAULT_DELIVERY_AREA, type DeliveryArea } from "./area";
+import { areaCityLabel, type DeliveryArea } from "./area";
 import { normalizeCity } from "./quote-text";
 
 export { normalizeCity };
 
-export const STORE_ORIGIN = {
-  label: "Av. São Paulo, 123 - Zona 07, Maringá - PR",
-  lat: -23.4139,
-  lon: -51.9378,
-} as const;
-
 /** Fator que converte distância em linha reta numa estimativa de rota urbana. */
 export const URBAN_FACTOR = 1.28;
-export const MAX_DELIVERY_KM = 11.0;
-export const SERVICE_CITY_KEY = "maringa";
-
-/** Faixas de frete (limite superior inclusivo, em km). */
-export const FEE_TIERS = [
-  { maxKm: 6.0, feeCents: 699 },
-  { maxKm: 8.5, feeCents: 999 },
-  { maxKm: MAX_DELIVERY_KM, feeCents: 1299 },
-] as const;
-
-export const NOT_IN_CITY_MESSAGE = "Entregamos apenas em Maringá-PR.";
-export const OUT_OF_RANGE_MESSAGE = `Este endereço está fora da nossa área de entrega (até ${MAX_DELIVERY_KM
-  .toFixed(0)} km).`;
 
 export type DeliveryQuote =
   | { deliverable: true; distanceKm: number; feeCents: number }
@@ -49,11 +30,8 @@ export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: numb
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
-/**
- * Frete por distância para um ponto. Sem `area` vale a de marca própria (Maringá-PR, constantes acima); lojas comuns
- * passam a área montada das regras delas (`deliveryAreaFor`).
- */
-export function calculateDeliveryQuote(lat: number, lon: number, city: string, area: DeliveryArea = DEFAULT_DELIVERY_AREA): DeliveryQuote {
+/** Frete por distância para um ponto, na área da loja (`deliveryAreaFor`). A área é obrigatória de propósito. */
+export function calculateDeliveryQuote(lat: number, lon: number, city: string, area: DeliveryArea): DeliveryQuote {
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
     return { deliverable: false, distanceKm: null, message: "Não foi possível localizar este endereço." };
   }

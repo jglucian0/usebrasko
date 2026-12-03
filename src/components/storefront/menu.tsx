@@ -28,6 +28,7 @@ import { ProductCard } from "./product-card";
 const loadProductModal = () => import("./product-modal").then((m) => m.ProductModal);
 const ProductModal = dynamic(loadProductModal, { ssr: false });
 import { pickBestSellers, pickUpsells } from "./upsell";
+import { useStoreIdentity } from "./store-identity";
 
 export function Menu({
   categories,
@@ -71,12 +72,15 @@ export function Menu({
     return map;
   }, [categories]);
 
+  /* Destinos e carimbos são do tema PASSPORT_TRAVEL: loja comum com um "X-México" no cardápio não vira viagem. */
+  const { passport } = useStoreIdentity();
+
   /* Destino de cada produto + destinos que realmente têm itens no cardápio. */
   const { destinationsByProduct, available } = useMemo(() => {
     const byProduct = new Map<string, Destination[]>();
     const ids = new Set<string>();
 
-    for (const category of categories) {
+    for (const category of passport ? categories : []) {
       for (const product of category.products) {
         const found = matchDestinations(category.name, product.name, product.description);
         if (found.length === 0) continue;
@@ -89,7 +93,7 @@ export function Menu({
       destinationsByProduct: byProduct,
       available: DESTINATIONS.filter((d) => ids.has(d.id)),
     };
-  }, [categories]);
+  }, [categories, passport]);
 
   /* Destinos "carimbados": os que já têm algum item no carrinho. */
   const visited = useMemo(() => {
@@ -113,7 +117,7 @@ export function Menu({
       window.removeEventListener(PASSPORT_SELECT_EVENT, onSelectDestination);
   }, [available]);
 
-  /* Deep-link vindo do Meu Passaporte: /?destino=<id>#cardapio filtra pelo destino e rola até o cardápio. */
+  /* Deep-link vindo da área do cliente: /?destino=<id>#cardapio filtra pelo destino e rola até o cardápio. */
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("destino");
     if (!id || !available.some((d) => d.id === id)) return;

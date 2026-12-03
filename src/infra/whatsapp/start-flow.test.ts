@@ -2,10 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import { endOfTodaySaoPaulo } from "./greeting";
 import { buildStartFlow, isRepeatRequest, shouldUseStartFlow } from "./start-flow";
+import { buildBotBrand } from "@/core/store/bot-brand";
+
+const PASSPORT = buildBotBrand({ name: "Passaporte Burguer", flagship: true, niche: "HAMBURGUERIA" });
 
 describe("buildStartFlow", () => {
-  it("cliente novo: boas-vindas + como funciona (curtas) + botão, sem atalho", () => {
+  it("sem marca informada o texto é neutro (nunca o de uma loja específica)", () => {
     const f = buildStartFlow("Boa tarde", "FIRST_TODAY", { isRegistered: false });
+    expect([...f.preface, f.ctaBody].join(" ")).not.toMatch(/passaporte|destino|bordo|✈/i);
+  });
+
+  it("cliente novo: boas-vindas + como funciona (curtas) + botão, sem atalho", () => {
+    const f = buildStartFlow("Boa tarde", "FIRST_TODAY", { isRegistered: false }, PASSPORT);
     expect(f.preface).toHaveLength(2);
     expect(f.preface[0]).toBe("Boa tarde! Bem-vindo a bordo do Passaporte Burguer! ✈️");
     expect(f.preface.every((t) => t.length <= 130)).toBe(true);
@@ -13,13 +21,13 @@ describe("buildStartFlow", () => {
   });
 
   it("cadastrado: chama pelo nome e oferece repetir o último pedido", () => {
-    const f = buildStartFlow("Bom dia", "FIRST_TODAY", { isRegistered: true, firstName: "João", lastOrderSummary: "1x México + 1x Batata" });
+    const f = buildStartFlow("Bom dia", "FIRST_TODAY", { isRegistered: true, firstName: "João", lastOrderSummary: "1x México + 1x Batata" }, PASSPORT);
     expect(f.preface).toEqual(["Bom dia, João! Bem-vindo de volta a bordo ✈️"]);
     expect(f.repeatSummary).toBe("1x México + 1x Batata");
   });
 
   it("cadastrado sem pedido anterior: sem atalho; retorno do dia não repete a saudação", () => {
-    const f = buildStartFlow("Boa noite", "RETURNING_TODAY", { isRegistered: true, firstName: "Ana", lastOrderSummary: null });
+    const f = buildStartFlow("Boa noite", "RETURNING_TODAY", { isRegistered: true, firstName: "Ana", lastOrderSummary: null }, PASSPORT);
     expect(f.preface).toEqual(["Oi de novo, Ana! ✈️"]);
     expect(f.repeatSummary).toBeNull();
   });

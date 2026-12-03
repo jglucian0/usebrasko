@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultLinks, isInternalLink, MAX_LINKS, newLinkId, normalizeLinkUrl, parseLinksPageInput, resolveLinksPage } from "./links-page";
+import { defaultLinks, isInternalLink, MAX_LINKS, newLinkId, normalizeLinkUrl, parseLinksPageInput, resolveLinksPage, resolveStoreLinks } from "./links-page";
 
 describe("normalizeLinkUrl", () => {
   it("aceita https, http, tel, mailto e caminho do próprio site", () => {
@@ -58,16 +58,19 @@ describe("resolveLinksPage", () => {
 });
 
 describe("defaultLinks", () => {
-  const input = { phone: "(44) 99999-1234", address: "Rua 7, 951", mapsQuery: "Armazém Rua 7, 951", instagramUrl: "https://www.instagram.com/armazem/" };
+  const input = { phone: "(44) 99999-1234", address: "Rua 7, 951", instagramUrl: "https://www.instagram.com/armazem/" };
   it("monta cardápio (destaque), WhatsApp, mapa e Instagram", () => {
     const links = defaultLinks(input);
     expect(links.map((l) => l.icon)).toEqual(["menu", "whatsapp", "map", "instagram"]);
     expect(links[0]).toMatchObject({ url: "/cardapio", highlight: true });
-    expect(links[1].url).toContain("https://wa.me/44999991234");
+    expect(links[1].url).toBe("loja:whatsapp");
+    const resolved = resolveStoreLinks(links, { phone: input.phone, mapsQuery: "Armazém", hasPhysicalAddress: true });
+    expect(resolved[1].url).toContain("https://wa.me/5544999991234");
+    expect(resolved[2].url).toContain("google.com/maps");
     expect(links[3].hint).toBe("@armazem");
   });
   it("sem telefone, endereço e Instagram fica só o cardápio", () => {
-    expect(defaultLinks({ phone: null, address: null, mapsQuery: "", instagramUrl: null }).map((l) => l.id)).toEqual(["menu"]);
+    expect(defaultLinks({ phone: null, address: null, instagramUrl: null }).map((l) => l.id)).toEqual(["menu"]);
   });
 });
 

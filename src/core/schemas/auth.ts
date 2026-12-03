@@ -65,7 +65,7 @@ export const whatsappInitBody = z
 export const whatsappCheckBody = z
   .object({
     phone: phoneInput,
-    code: z.string().max(12).transform((v) => v.trim().toUpperCase()).pipe(z.string().regex(/^(PASS-[A-Z0-9]{4}|\d{6})$/)),
+    code: z.string().max(12).transform((v) => v.trim().toUpperCase()).pipe(z.string().regex(/^((COD|PASS)-[A-Z0-9]{4}|\d{6})$/)),
     confirm: z.boolean().optional(),
   })
   .strict();

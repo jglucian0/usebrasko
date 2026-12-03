@@ -27,7 +27,7 @@ import { getTenantRef } from "@/infra/tenant/resolve";
 import { failure, fromZod, success, type ActionFailure, type ActionResult } from "./result";
 
 // Hash descartável: mantém o tempo de resposta parecido quando o telefone não existe.
-const DUMMY_HASH = bcrypt.hashSync("passaporteburguer-dummy", 10);
+const DUMMY_HASH = bcrypt.hashSync("brasko-dummy", 10);
 const INVALID_CREDENTIALS = "Celular ou senha inválidos.";
 
 export type CourierLoginSuccess = { redirectTo: string };

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { headers } from "next/headers";
 
 import { PLATFORM_BRAND } from "@/core/brand/store-brand";
-import { BRASKO_STAFF_THEME, buildThemeCss, isBraskoStaffPath, isStorefrontPath } from "@/core/brand/store-theme";
+import { BRASKO_STAFF_THEME, buildThemeCss, isBraskoStaffPath, isStorefrontPath, resolveSiteTheme } from "@/core/brand/store-theme";
 import { getRequestBrand } from "@/infra/brand/get-brand";
 import { getSiteIcons } from "@/infra/brand/icons";
 import { getHostTarget } from "@/infra/tenant/resolve";
@@ -15,6 +15,7 @@ import { AdPixels } from "@/components/analytics/ad-pixels";
 import { AttributionCapture } from "@/components/analytics/attribution-capture";
 
 import "./globals.css";
+import { PASSPORT_TEXT } from "@/core/themes/passport-travel/identity";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -81,23 +82,24 @@ export async function generateMetadata(): Promise<Metadata> {
       ...(image ? { images: [image.url] } : {}),
     },
     // Verificação de domínio da Meta (Business Manager): só da loja de marca própria.
-    ...(brand.flagship ? { other: { "facebook-domain-verification": "0x1wg78yct78x4mc2qqaeqkqnfnfrf" } } : {}),
+    ...(brand.flagship ? { other: { "facebook-domain-verification": PASSPORT_TEXT.facebookDomainVerification } } : {}),
   };
 }
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  themeColor: "#03257a",
-};
+/** Cor da barra do navegador: a de marca própria mantém a dela; cada loja usa a cor escura do próprio tema. */
+export async function generateViewport(): Promise<Viewport> {
+  const theme = await storefrontTheme();
+  return { width: "device-width", initialScale: 1, themeColor: theme?.dark ?? (await getRequestBrand().then((f) => (f?.brand.flagship ? "#03257a" : "#121417"))) };
+}
 
-/** Tema do site do cliente: só em loja com tema cadastrado e só nas páginas do cliente (nunca painel/equipe). */
+/** Tema do site do cliente (cadastrado, ou derivado da cor da loja) e só nas páginas do cliente (nunca painel/equipe). */
 async function storefrontTheme() {
   try {
     const pathname = (await headers()).get("x-pathname");
     if (isBraskoStaffPath(pathname)) return BRASKO_STAFF_THEME;
     if (!isStorefrontPath(pathname)) return null;
-    return (await getRequestBrand())?.theme ?? null;
+    const found = await getRequestBrand();
+    return found ? resolveSiteTheme(found) : null;
   } catch {
     return null;
   }

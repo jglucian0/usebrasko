@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { MapContainer, useMap, useMapEvents } from "react-leaflet";
 
 import { MapViewToggle, SmartTileLayer, useMapView } from "@/components/maps/smart-tile-layer";
-import { DEFAULT_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
+import { UNCONFIGURED_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
 import { calculateDeliveryQuote } from "@/core/delivery/quote";
 import { formatCents } from "@/lib/utils";
 
@@ -48,9 +48,9 @@ export default function AddressMap({
   onCancel,
   storeMode = false,
   heightClass = "h-64",
-  area = DEFAULT_DELIVERY_AREA,
+  area = UNCONFIGURED_DELIVERY_AREA,
 }: {
-  /** Área de entrega da loja para a prévia do frete (sem ela, a de Maringá). */
+  /** Área de entrega da loja para a prévia do frete (sem ela, nada é entregável). */
   area?: DeliveryArea;
   lat: number;
   lon: number;

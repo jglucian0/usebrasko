@@ -56,6 +56,7 @@ import { failure, fromZod, success, type ActionFailure, type ActionResult } from
 import { resolveBackgroundColor } from "@/lib/color-utils";
 import { isPickupOnly } from "@/infra/onboarding/status";
 import { isOnlinePaymentAvailable } from "@/infra/payments/tenant-account";
+import { isPassportBrand } from "@/core/themes/passport-travel/identity";
 
 /* ------------------------------------------------------------------ */
 /* Tipos públicos                                                      */
@@ -75,8 +76,10 @@ export type PublicTenant = {
   heroBadgeText?: string | null;
   heroTitle?: string | null;
   heroSubtitle?: string | null;
-  /** Endereço de exibição (modal "Ver info"). */
+  /** Endereço de exibição (modal "Ver info"); nulo quando a loja não atende em endereço físico. */
   address?: string | null;
+  /** false = só delivery (sem retirada no balcão). Ausente = true. */
+  hasPhysicalAddress?: boolean;
   primaryColor: string;
   /** Cor de fundo da vitrine cadastrada no /super-admin; clara = hero e cabeçalho claros. */
   surfaceColor?: string | null;
@@ -134,7 +137,7 @@ export type CustomerOrdersData = {
   customerName: string;
   /** Falta nome ou CPF: ainda precisa concluir o cadastro (sem senha). */
   needsRegistration: boolean;
-  /** Apenas dígitos; exibido no card de dados do Meu Passaporte. */
+  /** Apenas dígitos; exibido no card de dados da área do cliente. */
   customerPhone: string;
   orders: CustomerOrderView[];
   /** Resumo das milhas (saldo real do extrato). null = programa indisponível/erro. */
@@ -176,17 +179,19 @@ export async function getStorefrontData(): Promise<StorefrontData | null> {
       ...config.tenant,
       moduleMarketing: modules.marketing,
       surfaceColor: resolveBackgroundColor(config.tenant.theme),
-      address: config.settings.address ?? null,
+      hasPhysicalAddress: config.settings.hasPhysicalAddress !== false,
+      address: config.settings.hasPhysicalAddress === false ? null : (config.settings.address ?? null),
       brand: buildStoreBrand({
         name: config.tenant.name,
         slug: config.tenant.slug,
         address: config.settings.address ?? null,
+        hasPhysicalAddress: config.settings.hasPhysicalAddress,
         instagramHandle: config.tenant.instagramHandle,
-        flagship: config.tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"),
+        flagship: isPassportBrand(config.tenant.slug),
       }),
       openingHours: config.settings.openingHours,
       estimatedDeliveryMinutes: config.settings.estimatedDeliveryMinutes,
-      deliveryArea: deliveryAreaFor(config.tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"), config.settings.deliveryRules),
+      deliveryArea: deliveryAreaFor(isPassportBrand(config.tenant.slug), config.settings.deliveryRules),
     },
     categories,
     zones,
@@ -220,7 +225,7 @@ async function findOrderByKey(
   return row ?? null;
 }
 
-/** Pedido online aguardando pagamento vai para a tela de pagamento; o resto, para Meu Passaporte. */
+/** Pedido online aguardando pagamento vai para a tela de pagamento; o resto, para a área do cliente. */
 function afterOrderPath(order: KeyedOrder): string {
   return isOnlinePaymentMethod(order.paymentMethod) && order.status === "AWAITING_PAYMENT"
     ? `/pagamento/${order.id}`
@@ -289,7 +294,7 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
   if (data.deliveryType === "DELIVERY") {
     /* Loja que escolheu "apenas retirada" na ativação nunca aceita entrega (o servidor decide, não o navegador). */
     if (await isPickupOnly(tenant.id)) return failure("Esta loja atende apenas retirada no balcão.");
-    const area = deliveryAreaFor(tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"), settings.deliveryRules);
+    const area = deliveryAreaFor(isPassportBrand(tenant.slug), settings.deliveryRules);
     const quote = calculateDeliveryQuote(data.lat ?? NaN, data.lon ?? NaN, data.city ?? "", area);
     if (!quote.deliverable) return failure(quote.message);
 
@@ -299,7 +304,10 @@ export async function createOrder(input: unknown): Promise<ActionFailure | Order
     zone = withQuotedFee(base, quote.feeCents);
   }
 
-  /* Pagamento online só em loja com conta Asaas própria ativa: senão o pedido ficaria aguardando um pagamento impossível. */
+  /* Loja sem endereço físico não tem balcão: retirada é recusada aqui, não só escondida na tela. */
+  if (data.deliveryType === "PICKUP" && settings.hasPhysicalAddress === false) return failure("Esta loja atende apenas por entrega.");
+
+  /* Pagamento online só em loja com conta Asaas própria ativa. */
   if (isOnlinePaymentMethod(data.paymentMethod) && !(await isOnlinePaymentAvailable(tenant.id))) {
     return failure("Esta loja ainda não aceita pagamento online. Escolha pagar na entrega ou na retirada.");
   }
@@ -702,7 +710,7 @@ export async function getCustomerOrders(): Promise<CustomerOrdersData | null> {
 
   return {
     customerName: customer.name,
-    /* "Meu Passaporte" só exige o nome: o CPF é pedido (uma vez) no pagamento online, não aqui. */
+    /* A área do cliente só exige o nome: o CPF é pedido (uma vez) no pagamento online, não aqui. */
     needsRegistration: customer.name.trim().length < 2,
     customerPhone: customer.phone,
     orders: await loadCustomerOrders(ref.id, customer.id),

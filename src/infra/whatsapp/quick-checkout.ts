@@ -1,9 +1,11 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
+import type { DeliveryArea } from "@/core/delivery/area";
 import { calculateDeliveryQuote } from "@/core/delivery/quote";
 import { cleanText, cpfInput } from "@/core/schemas/auth";
 import { db } from "@/infra/db";
+import { loadStoreSettings } from "@/infra/db/store-settings";
 import { customerAddresses, customers, whatsappSessions, type AddressSnapshot, type WhatsAppDraftCartItem } from "@/infra/db/schema";
 
 import { isProfileComplete } from "@/infra/auth/account";
@@ -11,6 +13,7 @@ import { isProfileComplete } from "@/infra/auth/account";
 import { buildSnapshot } from "./draft-flow";
 import { priceCart, type Coords } from "./order-flow";
 import { customerPhoneVariants, toCustomerPhone } from "./shared";
+import { loadTenantDelivery } from "@/infra/tenant/tenant-delivery";
 
 /**
  * Dados que o cliente preenche NO cardápio (depois de escolher os itens): entrega/retirada, endereço e,
@@ -66,6 +69,9 @@ export type QuickCheckoutPrefill = {
   /** Taxa de entrega do 1º endereço salvo (null = não deu para calcular). O servidor recalcula ao fechar. */
   primaryFeeCents?: number | null;
   /** 1º endereço salvo já localizado (com ponto): vira o endereço inicial do seletor. */
+  /** Área de entrega e balcão da loja do link (o formulário calcula a prévia do frete com ela). */
+  area?: DeliveryArea;
+  pickupAvailable?: boolean;
   defaultAddress?: {
     street: string;
     number: string;
@@ -92,8 +98,9 @@ export async function findCustomer(tenantId: string, phone: string) {
 
 /** O que o formulário precisa saber do cliente deste telefone (sugestão de endereços, nome, se precisa de senha). */
 export async function loadQuickCheckoutPrefill(tenantId: string, phone: string): Promise<QuickCheckoutPrefill> {
-  const customer = await findCustomer(tenantId, phone);
-  if (!customer) return { hasAccount: false, needsProfile: true, name: "", hasDocument: false, addresses: [] };
+  const [customer, { area }, settings] = await Promise.all([findCustomer(tenantId, phone), loadTenantDelivery(tenantId), loadStoreSettings(tenantId)]);
+  const place = { area, pickupAvailable: settings?.hasPhysicalAddress !== false };
+  if (!customer) return { hasAccount: false, needsProfile: true, name: "", hasDocument: false, addresses: [], ...place };
   const rows = await db
     .select()
     .from(customerAddresses)
@@ -112,7 +119,7 @@ export async function loadQuickCheckoutPrefill(tenantId: string, phone: string):
         reference: first.reference,
       });
       if (built.ok) {
-        const quote = calculateDeliveryQuote(built.coords.lat, built.coords.lon, built.coords.city);
+        const quote = calculateDeliveryQuote(built.coords.lat, built.coords.lon, built.coords.city, area);
         if (quote.deliverable) {
           primaryFeeCents = quote.feeCents;
           defaultAddress = {
@@ -121,7 +128,7 @@ export async function loadQuickCheckoutPrefill(tenantId: string, phone: string):
             complement: first.complement ?? "",
             neighborhood: built.snapshot.district ?? "",
             city: built.coords.city,
-            state: "PR",
+            state: area.uf,
             postalCode: built.snapshot.postalCode ?? "",
             lat: built.coords.lat,
             lon: built.coords.lon,
@@ -133,6 +140,7 @@ export async function loadQuickCheckoutPrefill(tenantId: string, phone: string):
     }
   }
   return {
+    ...place,
     hasAccount: true,
     needsProfile: !isProfileComplete(customer),
     name: customer.name,
@@ -181,6 +189,10 @@ export async function prepareCheckout(
       documentNumber = doc.data;
     }
     profile = { name, documentNumber };
+  }
+
+  if (input.deliveryType === "PICKUP" && (await loadStoreSettings(tenantId))?.hasPhysicalAddress === false) {
+    return { ok: false, status: 422, error: "Esta loja atende apenas por entrega." };
   }
 
   let snapshot: AddressSnapshot | null = null;

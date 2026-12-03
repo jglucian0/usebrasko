@@ -3,7 +3,7 @@ import { after } from "next/server";
 import { z } from "zod";
 
 import { calculateCart, pickBestCoupon, type CalculateCartResult, type CartCoupon } from "@/core/cart/calculate-cart";
-import { calculateDeliveryQuote, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
+import { calculateDeliveryQuote, fallbackZoneFor, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
 import type { CatalogDeliveryZone } from "@/core/schemas/product";
 import { effectiveMinOrderCents } from "@/core/store/min-order";
 import { OTHER_ZONE_NAME } from "@/core/store/maringa-zones";
@@ -34,6 +34,7 @@ import { formatCents } from "@/lib/utils";
 import { notifyOfflineOrderPlaced } from "./notifications";
 import { getBrazilianPhoneVariants } from "./phone";
 import { checkoutUrl, getTenantId, toCustomerPhone, type ToolContext } from "./shared";
+import { loadTenantDelivery } from "@/infra/tenant/tenant-delivery";
 
 export type Coords = { lat: number; lon: number; city: string };
 
@@ -81,10 +82,11 @@ export async function priceCart(
   let zone: CatalogDeliveryZone | null = null;
   if (deliveryType === "DELIVERY") {
     if (!coords) return { ok: false, error: "Endereço de entrega não localizado." };
-    const quote = calculateDeliveryQuote(coords.lat, coords.lon, coords.city);
+    const { area } = await loadTenantDelivery(tenantId);
+    const quote = calculateDeliveryQuote(coords.lat, coords.lon, coords.city, area);
     if (!quote.deliverable) return { ok: false, error: quote.message };
     const zones = await loadDeliveryZones(tenantId, { includeInactive: true });
-    const base = resolveDeliveryZone(zones, neighborhood, OTHER_ZONE_NAME);
+    const base = resolveDeliveryZone(zones, neighborhood, OTHER_ZONE_NAME) ?? fallbackZoneFor(area, neighborhood, settings.estimatedDeliveryMinutes);
     if (!base) return { ok: false, error: "Não foi possível atender este endereço no momento." };
     zone = withQuotedFee(base, quote.feeCents);
   }

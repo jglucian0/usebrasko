@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm";
 
 import { checkStoreLogo } from "@/core/admin/store-logo";
 import { buildStoreBrand } from "@/core/brand/store-brand";
-import { defaultLinks, parseLinksPageInput, resolveLinksPage, type LinksPage } from "@/core/store/links-page";
+import { parseLinksPageInput, resolveLinksPage, storeLinksPage, type LinksPage } from "@/core/store/links-page";
 import { getActiveAdminSession } from "@/infra/auth/active-session";
 import { db } from "@/infra/db";
 import { storeSettings } from "@/infra/db/schema";
@@ -13,18 +13,17 @@ import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
 import { getCachedStoreConfig } from "@/lib/cache/store-cache";
 
 import { failure, success, type ActionResult } from "./result";
+import { isPassportBrand } from "@/core/themes/passport-travel/identity";
 
 /* Página de links (/links) editável pelo dono. Arquivo próprio: admin.ts já é grande demais para o compilador. */
 
 export type LinksPageState = {
   /** O que o dono salvou; nulo = ainda usa os links automáticos. */
   saved: LinksPage | null;
-  /** Links automáticos da loja: ponto de partida do editor. */
-  defaults: LinksPage["links"];
+  /** Ponto de partida do editor enquanto nada foi salvo (é o que a página mostra hoje). */
+  defaults: LinksPage;
   /** Logo do cardápio, usado enquanto não há foto própria da página. */
   logoUrl: string | null;
-  /** A loja de marca própria mantém a página fixa dela: o editor não é oferecido. */
-  flagship: boolean;
 };
 
 export async function getLinksPageState(): Promise<LinksPageState | null> {
@@ -33,13 +32,11 @@ export async function getLinksPageState(): Promise<LinksPageState | null> {
   const config = await getCachedStoreConfig(session.tenantId);
   if (!config) return null;
   const [row] = await db.select({ linksPage: storeSettings.linksPage }).from(storeSettings).where(eq(storeSettings.tenantId, session.tenantId)).limit(1);
-  const defaultSlug = process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
-  const brand = buildStoreBrand({ name: config.tenant.name, slug: config.tenant.slug, address: config.settings.address, instagramHandle: config.tenant.instagramHandle, flagship: config.tenant.slug === defaultSlug });
+  const brand = buildStoreBrand({ name: config.tenant.name, slug: config.tenant.slug, address: config.settings.address, instagramHandle: config.tenant.instagramHandle, flagship: isPassportBrand(config.tenant.slug), hasPhysicalAddress: config.settings.hasPhysicalAddress });
   return {
     saved: resolveLinksPage(row?.linksPage),
-    defaults: defaultLinks({ phone: config.tenant.phoneWhatsapp, address: brand.address, mapsQuery: brand.mapsQuery, instagramUrl: brand.instagramUrl }),
+    defaults: storeLinksPage(null, { flagship: brand.flagship, phone: config.tenant.phoneWhatsapp, address: brand.address, instagramUrl: brand.instagramUrl }),
     logoUrl: config.tenant.logoUrl,
-    flagship: brand.flagship,
   };
 }
 
@@ -49,6 +46,10 @@ export async function saveLinksPageAction(input: unknown): Promise<ActionResult<
   if (!session) return failure("Sessão expirada. Faça login novamente.");
   if (session.role !== "OWNER") return failure("Somente o proprietário pode fazer isso.");
 
+  const config = await getCachedStoreConfig(session.tenantId);
+  /* A foto do ponto de partida (se houver) também pode ser mantida ao salvar pela primeira vez. */
+  const preset = storeLinksPage(null, { flagship: isPassportBrand(config?.tenant.slug), phone: null, address: null, instagramUrl: null });
+
   const parsed = parseLinksPageInput(input);
   if (!parsed.ok) return failure(parsed.error);
 
@@ -56,15 +57,16 @@ export async function saveLinksPageAction(input: unknown): Promise<ActionResult<
   if (!row) return failure("Configurações da loja não encontradas.");
 
   /* A foto só pode ser uma imagem enviada pelo painel para ESTA loja (ou a que já estava salva). */
+  const currentAvatar = resolveLinksPage(row.linksPage)?.avatarUrl ?? preset.avatarUrl;
   const problem = checkStoreLogo({
     next: parsed.data.avatarUrl,
-    current: resolveLinksPage(row.linksPage)?.avatarUrl,
+    current: currentAvatar,
     tenantId: session.tenantId,
     publicBase: process.env.R2_PUBLIC_URL,
     extraHosts: process.env.MEDIA_EXTRA_HOSTS,
   });
   if (problem) return failure(problem.replace("Logo inválido", "Foto inválida"));
-  if (parsed.data.avatarUrl && parsed.data.avatarUrl !== resolveLinksPage(row.linksPage)?.avatarUrl) {
+  if (parsed.data.avatarUrl && parsed.data.avatarUrl !== currentAvatar) {
     const imageCheck = await verifyMediaImage(parsed.data.avatarUrl);
     if (!imageCheck.ok) return failure(imageCheck.error);
   }

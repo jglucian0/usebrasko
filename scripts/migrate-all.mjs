@@ -69,6 +69,7 @@ const MIGRATIONS = [
   "store-theme",
   "links-page",
   "customer-portal",
+  "single-source",
   "cash-register",
 ];
 

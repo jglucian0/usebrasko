@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PASSPORT_LINKS_PRESET } from "../themes/passport-travel/identity";
 
 /**
  * Página de links da loja (`/links`, a "linktree" da bio do Instagram). Regra PURA.
@@ -21,10 +22,19 @@ export const LINK_ICON_LABELS: Record<LinkIcon, string> = {
 
 export const MAX_LINKS = 12;
 
+/**
+ * Endereços DINÂMICOS: o link guarda só a referência e a página usa o dado atual de Configurações → Loja (fonte única).
+ * Trocar o telefone ou o endereço lá atualiza os links sem editar a página.
+ */
+export const STORE_WHATSAPP_LINK = "loja:whatsapp";
+export const STORE_MAP_LINK = "loja:mapa";
+const WHATSAPP_TEXT = "Olá! Vim pelo Instagram e gostaria de tirar uma dúvida.";
+
 /** Endereço aceito: https/http, telefone, e-mail ou caminho do próprio site. Nunca `javascript:` e afins. */
 export function normalizeLinkUrl(raw: string): string | null {
   const text = raw.trim();
   if (!text || /\s/.test(text)) return null;
+  if (text === STORE_WHATSAPP_LINK || text === STORE_MAP_LINK) return text;
   if (text.startsWith("/") && !text.startsWith("//")) return text;
   if (/^(tel:|mailto:)/i.test(text)) return text.length > 7 ? text : null;
   if (/^[a-z][a-z0-9+.-]*:/i.test(text)) {
@@ -84,21 +94,44 @@ export function resolveLinksPage(raw: unknown): LinksPage | null {
 }
 
 /** Links automáticos de uma loja (o ponto de partida do editor e o que a página mostra sem configuração). */
-export function defaultLinks(input: { phone: string | null | undefined; address: string | null | undefined; mapsQuery: string; instagramUrl: string | null | undefined; waMessage?: string }): LinkItem[] {
-  const digits = (input.phone ?? "").replace(/\D/g, "");
+export function defaultLinks(input: { phone: string | null | undefined; address: string | null | undefined; instagramUrl: string | null | undefined }): LinkItem[] {
   const links: LinkItem[] = [{ id: "menu", label: "Cardápio Online", hint: "Pedir pelo site", url: "/cardapio", icon: "menu", highlight: true }];
-  if (digits) {
-    const text = input.waMessage ?? "Olá! Vim pelo Instagram e gostaria de tirar uma dúvida.";
-    links.push({ id: "whatsapp", label: "Atendimento via WhatsApp", hint: "Tire suas dúvidas", url: `https://wa.me/${digits}?text=${encodeURIComponent(text)}`, icon: "whatsapp", highlight: false });
+  if ((input.phone ?? "").replace(/\D/g, "")) {
+    links.push({ id: "whatsapp", label: "Atendimento via WhatsApp", hint: "Tire suas dúvidas", url: STORE_WHATSAPP_LINK, icon: "whatsapp", highlight: false });
   }
-  if (input.address) {
-    links.push({ id: "map", label: "Como Chegar", hint: "Google Maps", url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(input.mapsQuery)}`, icon: "map", highlight: false });
-  }
+  if (input.address) links.push({ id: "map", label: "Como Chegar", hint: "Google Maps", url: STORE_MAP_LINK, icon: "map", highlight: false });
   if (input.instagramUrl) {
     const handle = input.instagramUrl.replace(/\/+$/, "").split("/").pop();
     links.push({ id: "instagram", label: "Nosso Instagram", hint: handle ? `@${handle}` : "Instagram", url: input.instagramUrl, icon: "instagram", highlight: false });
   }
   return links;
+}
+
+/**
+ * A página de uma loja: o que o dono salvou ou o ponto de partida dela. A de marca própria parte do conteúdo que já
+ * estava no ar (tema PASSPORT_TRAVEL), agora editável como o de qualquer loja.
+ */
+export function storeLinksPage(
+  saved: unknown,
+  store: { flagship: boolean; phone: string | null | undefined; address: string | null | undefined; instagramUrl: string | null | undefined },
+): LinksPage {
+  const own = resolveLinksPage(saved);
+  if (own) return own;
+  if (store.flagship) return linksPageSchema.parse(PASSPORT_LINKS_PRESET);
+  return linksPageSchema.parse({ links: defaultLinks(store) });
+}
+
+/** Troca as referências pelo dado atual. Sem telefone, o link some; sem endereço físico, nada de mapa. */
+export function resolveStoreLinks(links: readonly LinkItem[], store: { phone: string | null | undefined; mapsQuery: string; hasPhysicalAddress: boolean }): LinkItem[] {
+  const digits = (store.phone ?? "").replace(/\D/g, "");
+  return links.flatMap((link) => {
+    if (!store.hasPhysicalAddress && (link.icon === "map" || link.url === STORE_MAP_LINK)) return [];
+    if (link.url === STORE_MAP_LINK) return [{ ...link, url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(store.mapsQuery)}` }];
+    if (link.url !== STORE_WHATSAPP_LINK) return [link];
+    if (!digits) return [];
+    const number = digits.length <= 11 ? `55${digits}` : digits;
+    return [{ ...link, url: `https://wa.me/${number}?text=${encodeURIComponent(WHATSAPP_TEXT)}` }];
+  });
 }
 
 /** Endereço do próprio site (não abre aba nova). */

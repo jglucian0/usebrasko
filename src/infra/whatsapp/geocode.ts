@@ -1,4 +1,5 @@
-import { normalizeCity, SERVICE_CITY_KEY } from "@/core/delivery/quote";
+import { areaCityLabel, type DeliveryArea } from "@/core/delivery/area";
+import { normalizeCity } from "@/core/delivery/quote";
 
 import { photonSearch, UA } from "@/app/api/address/_lib";
 
@@ -26,17 +27,19 @@ type NominatimHit = {
 };
 
 /**
- * Geocodifica "número + rua" em Maringá-PR (o bot não tem o seletor de mapa do site).
+ * Geocodifica "número + rua" na cidade da loja (o bot não tem o seletor de mapa do site).
  * Mesma estratégia da rota /api/address/geocode: Nominatim estruturado e Photon como reserva.
  * Retorna null se não achar (o bot pede para o cliente confirmar rua/número).
  */
-export async function geocodeAddress(street: string, number: string): Promise<GeocodedAddress | null> {
+export async function geocodeAddress(street: string, number: string, area: DeliveryArea): Promise<GeocodedAddress | null> {
+  /* Sem cidade cadastrada não há onde procurar: melhor não achar do que achar a cidade de outra loja. */
+  if (!area.cityName) return null;
   try {
     const url = new URL("https://nominatim.openstreetmap.org/search");
     url.searchParams.set("format", "jsonv2");
     url.searchParams.set("street", `${number} ${street}`);
-    url.searchParams.set("city", "Maringá");
-    url.searchParams.set("state", "Paraná");
+    url.searchParams.set("city", area.cityName);
+    if (area.uf) url.searchParams.set("state", area.uf);
     url.searchParams.set("country", "Brasil");
     url.searchParams.set("addressdetails", "1");
     url.searchParams.set("limit", "3");
@@ -45,7 +48,7 @@ export async function geocodeAddress(street: string, number: string): Promise<Ge
       const hits = (await res.json()) as NominatimHit[];
       const inCity = hits.filter((h) => {
         const a = h.address;
-        return normalizeCity(a?.city ?? a?.town ?? a?.village ?? a?.municipality ?? "") === SERVICE_CITY_KEY;
+        return normalizeCity(a?.city ?? a?.town ?? a?.village ?? a?.municipality ?? "") === area.cityKey;
       });
       const best = inCity.find((h) => h.address?.house_number) ?? inCity[0];
       const lat = Number(best?.lat);
@@ -54,7 +57,7 @@ export async function geocodeAddress(street: string, number: string): Promise<Ge
         return {
           lat,
           lon,
-          city: "Maringá",
+          city: area.cityName,
           neighborhood: best.address?.suburb ?? best.address?.neighbourhood ?? null,
           postalCode: best.address?.postcode?.replace(/\D/g, "").slice(0, 8) || null,
         };
@@ -65,14 +68,14 @@ export async function geocodeAddress(street: string, number: string): Promise<Ge
   }
 
   try {
-    const hits = await photonSearch(`${street} ${number} Maringá PR`, 5);
-    const inCity = hits.filter((h) => normalizeCity(h.city) === SERVICE_CITY_KEY);
+    const hits = await photonSearch(`${street} ${number} ${areaCityLabel(area).replace("-", " ")}`, 5, area);
+    const inCity = hits.filter((h) => normalizeCity(h.city) === area.cityKey);
     const best = inCity.find((h) => h.number === number) ?? inCity[0];
     if (best) {
       return {
         lat: best.lat,
         lon: best.lon,
-        city: "Maringá",
+        city: area.cityName,
         neighborhood: best.neighborhood || null,
         postalCode: best.postalCode || null,
       };

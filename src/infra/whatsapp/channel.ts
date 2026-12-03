@@ -11,6 +11,8 @@ import {
   WhatsAppNotConfiguredError,
   type WhatsAppCredentials,
 } from "./channel-scope";
+import { defaultTenantSlug, isDefaultTenantSlug } from "@/core/tenant/default-tenant";
+import { isPassportBrand } from "@/core/themes/passport-travel/identity";
 
 const GRAPH = "https://graph.facebook.com/v21.0";
 
@@ -40,7 +42,7 @@ export async function tenantBaseUrl(tenantId: string): Promise<string | undefine
         slug: tenant.slug,
         host: domain?.host ?? null,
         baseDomain: process.env.PLATFORM_BASE_DOMAIN,
-        flagship: tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"),
+        flagship: isPassportBrand(tenant.slug),
       }) ?? undefined
     );
   } catch {
@@ -66,7 +68,7 @@ export async function findChannelByNumber(phoneNumberId: string): Promise<(Whats
 
 async function isPlatformTenant(tenantId: string): Promise<boolean> {
   const [row] = await db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
-  return row?.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
+  return isDefaultTenantSlug(row?.slug);
 }
 
 export type ResolvedChannel =

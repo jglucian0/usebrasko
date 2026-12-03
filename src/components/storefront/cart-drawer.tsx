@@ -13,6 +13,7 @@ import { useCart } from "./cart-provider";
 import { lineTotal, type CartLine } from "./cart-storage";
 import { ProductModal } from "./product-modal";
 import { isOneTap } from "./upsell";
+import { useStoreIdentity } from "./store-identity";
 
 function addonsSummary(line: CartLine): string {
   return line.addons.map((a) => (a.quantity > 1 ? `+ ${a.quantity}x ${a.name}` : `+ ${a.name}`)).join(", ");
@@ -28,6 +29,7 @@ export function CartDrawer({
   categories?: CatalogCategory[];
 }) {
   const { lines, subtotalCents, isOpen, closeCart, setQuantity, removeLine, addLine } = useCart();
+  const identity = useStoreIdentity();
   const [editing, setEditing] = useState<CartLine | null>(null);
   const missing = Math.max(0, minOrderCents - subtotalCents);
 
@@ -186,13 +188,13 @@ export function CartDrawer({
                   </div>
                   {missing > 0 ? (
                     <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                      {minOrderMessage(minOrderCents, missing)}. Na retirada não há pedido mínimo.
+                      {minOrderMessage(minOrderCents, missing)}.{identity.pickup ? " Na retirada não há pedido mínimo." : ""}
                     </p>
                   ) : null}
                   {lastCall.length > 0 ? (
                     <section aria-labelledby="last-call-title">
                       <h3 id="last-call-title" className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
-                        Algo mais antes do embarque?
+                        {identity.passport ? "Algo mais antes do embarque?" : "Algo mais antes de fechar?"}
                       </h3>
                       <ul className="no-scrollbar -mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1">
                         {lastCall.map((p) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, Minus, Plus, Stamp, X } from "lucide-react";
+import { Check, ImageOff, Minus, Plus, Stamp, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { getProductDisplayPrice } from "@/core/menu/pricing";
@@ -13,6 +13,7 @@ import { matchDestination } from "./destinations";
 import { MAX_LINE_QUANTITY, type CartLine, type CartLineAddon } from "./cart-storage";
 import { useRegisterOverlay } from "./overlay-context";
 import { MAIN_CATEGORY, isDrinkGroup, isDrinkProduct } from "./upsell";
+import { useStoreIdentity } from "./store-identity";
 
 const NOTE_MAX = 140;
 
@@ -119,11 +120,14 @@ export function ProductModal({
   onClose: () => void;
   /** Linha do carrinho a editar: o modal abre preenchido e substitui a linha ao confirmar. */
   editing?: CartLine;
-  /** Categoria do produto: a prateleira "Complete seu embarque" só aparece em Hambúrgueres/Kids. */
+  /** Categoria do produto: a prateleira de complementos só aparece em Hambúrgueres/Kids. */
   categoryName?: string;
   upsells?: CatalogProduct[];
 }) {
   const { addLine, removeLine } = useCart();
+  const { passport } = useStoreIdentity();
+  const Placeholder = passport ? Stamp : ImageOff;
+  const shelfTitle = passport ? "Complete seu embarque" : "Complete seu pedido";
   useRegisterOverlay();
   const [extras, setExtras] = useState<Set<string>>(() => new Set());
   const [quantity, setQuantity] = useState(editing?.quantity ?? 1);
@@ -148,7 +152,7 @@ export function ProductModal({
   /* Fundo desfocado: hambúrguer usa a foto da cidade (public/cidades/<destino>.webp);
    * combos, bebidas etc. usam a própria foto do produto. */
   const destination =
-    categoryName && MAIN_CATEGORY.test(categoryName)
+    passport && categoryName && MAIN_CATEGORY.test(categoryName)
       ? matchDestination(categoryName, product.name)
       : null;
   const cityUrl = destination ? CITY_BACKGROUNDS[destination.id] : undefined;
@@ -465,7 +469,7 @@ export function ProductModal({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <Stamp className="h-6 w-6" strokeWidth={1.25} />
+                    <Placeholder className="h-6 w-6" strokeWidth={1.25} />
                   )}
                 </div>
                 <p className="mt-1.5 line-clamp-2 min-h-[2rem] text-xs font-semibold leading-tight text-[#0A2540]">
@@ -539,7 +543,7 @@ export function ProductModal({
                     />
                   </div>
                 ) : (
-                  <Stamp className="relative z-10 h-12 w-12 text-slate-500" strokeWidth={1.25} />
+                  <Placeholder className="relative z-10 h-12 w-12 text-slate-500" strokeWidth={1.25} />
                 )}
               </div>
 
@@ -560,7 +564,7 @@ export function ProductModal({
                 {requiredGroups.map((group) => renderGroup(group))}
 
                 {upgrade ? (
-                  <Step blocks={blockRefs.current} id="upgrade" n={1} title="Primeira Classe" hint="Vire combo: batata + refrigerante">
+                  <Step blocks={blockRefs.current} id="upgrade" n={1} title={passport ? "Primeira Classe" : "Vire combo"} hint="Vire combo: batata + refrigerante">
                     <button
                       type="button"
                       aria-pressed={firstClass}
@@ -571,7 +575,7 @@ export function ProductModal({
                       )}
                     >
                       <span className="min-w-0">
-                        <span className="block text-sm font-bold text-[#0A2540]">Embarque Primeira Classe</span>
+                        <span className="block text-sm font-bold text-[#0A2540]">{passport ? "Embarque Primeira Classe" : "Combo completo"}</span>
                         <span className="block text-xs text-slate-500">
                           {upgrade.fries.name} + {upgrade.drink.name}
                         </span>
@@ -596,12 +600,12 @@ export function ProductModal({
                   funnel ? (
                     <Step blocks={blockRefs.current} id="extras" n={upgrade ? 2 : 1} title="Adicionais extras" hint="Capriche no seu lanche">
                       {extraGroups.map((group) => renderGroup(group))}
-                      {shelfOther.length > 0 ? renderShelf(shelfOther, "upsell", "Complete seu embarque") : null}
+                      {shelfOther.length > 0 ? renderShelf(shelfOther, "upsell", shelfTitle) : null}
                     </Step>
                   ) : (
                     <>
                       {extraGroups.map((group) => renderGroup(group))}
-                      {shelfOther.length > 0 ? renderShelf(shelfOther, "upsell", "Complete seu embarque") : null}
+                      {shelfOther.length > 0 ? renderShelf(shelfOther, "upsell", shelfTitle) : null}
                     </>
                   )
                 ) : null}

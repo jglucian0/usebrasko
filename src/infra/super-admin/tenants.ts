@@ -19,6 +19,7 @@ import { db } from "@/infra/db";
 import { isUniqueViolation } from "@/infra/db/errors";
 import { resolveBackgroundColor } from "@/lib/color-utils";
 import { adminUsers, orders, storeSettings, tenantDomains, tenants } from "@/infra/db/schema";
+import { defaultTenantSlug, isDefaultTenantSlug } from "@/core/tenant/default-tenant";
 
 /** Gravação do operador: devolve a mensagem em português, sem lançar para erros previstos (duplicidade etc.). */
 export type OperatorResult<T = null> = { ok: true; data: T } | { ok: false; error: string; field?: string };
@@ -84,7 +85,6 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
     db.select({ tenantId: orders.tenantId, total: sql<number>`count(*)::int` }).from(orders).groupBy(orders.tenantId),
   ]);
   const countOf = new Map(orderCounts.map((o) => [o.tenantId, o.total]));
-  const defaultSlug = process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
   const hostOf = new Map(domains.map((d) => [d.tenantId, d.host]));
   const ownerOf = new Map<string, string>();
   for (const o of owners) if (!ownerOf.has(o.tenantId)) ownerOf.set(o.tenantId, o.email);
@@ -104,7 +104,7 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
     niche: resolveNiche(r.niche),
     ownerEmail: ownerOf.get(r.id) ?? null,
     orderCount: countOf.get(r.id) ?? 0,
-    isPlatformDefault: r.slug === defaultSlug,
+    isPlatformDefault: isDefaultTenantSlug(r.slug),
   }));
 }
 

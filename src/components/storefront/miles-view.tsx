@@ -73,9 +73,9 @@ export function MilesView({ data }: { data: MilesViewData }) {
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [cashMiles, setCashMiles] = useState<number | null>(null);
 
-  const flagship = data.program?.flagship ?? true;
+  const flagship = data.program?.flagship ?? false;
   const { unit } = unitWording(data.program?.unitLabel, flagship);
-  const ProgramIcon = flagship || !data.program ? Plane : loyaltyIconComponent(data.program.icon);
+  const ProgramIcon = flagship ? Plane : loyaltyIconComponent(data.program?.icon ?? "star");
   const tierLabels = tierLabelsFor(unit);
 
   if (!data.enabled) {
@@ -150,7 +150,7 @@ export function MilesView({ data }: { data: MilesViewData }) {
     <div className="space-y-4">
       <section className="rounded-2xl bg-[#071329] p-5 text-white shadow-sm">
         <p className="flex items-center gap-2 text-xs uppercase tracking-wide text-[#CBD5E1]">
-          <ProgramIcon className="h-4 w-4 text-[#F59E0B]" /> {flagship ? "Milhas Passaporte" : data.program?.name} · {data.firstName}
+          <ProgramIcon className="h-4 w-4 text-[#F59E0B]" /> {flagship ? "Milhas Passaporte" : (data.program?.name ?? "Fidelidade")} · {data.firstName}
         </p>
         <p className="mt-2 text-4xl font-extrabold text-[#F59E0B]">{fmtMiles(data.available)}</p>
         <p className="text-sm text-[#CBD5E1]">{unit} disponíveis</p>

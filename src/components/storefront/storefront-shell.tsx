@@ -27,6 +27,7 @@ import { effectiveMinOrderCents } from "@/core/store/min-order";
 import { Header } from "./header";
 import { OverlayProvider, useOverlayOpen } from "./overlay-context";
 import { DRINK_CATEGORY, MAIN_CATEGORY } from "./upsell";
+import { StoreIdentityProvider } from "@/components/storefront/store-identity";
 
 /** Telas de pagamento (/pedido/[id]/pagamento e /pagamento/[id]): foco total no Pix/cartão, sem sacola nem tab bar. */
 export function isPaymentRoute(pathname: string): boolean {
@@ -273,6 +274,7 @@ export function StorefrontShell({
 }) {
   const pathname = usePathname();
   return (
+    <StoreIdentityProvider passport={tenant.brand.flagship} pickup={tenant.hasPhysicalAddress !== false}>
     <CartProvider tenantId={tenant.id}>
       <OverlayProvider>
       <div style={brandStyle(tenant.primaryColor)} className="min-h-dvh bg-[#071329]">
@@ -286,5 +288,6 @@ export function StorefrontShell({
       </div>
       </OverlayProvider>
     </CartProvider>
+    </StoreIdentityProvider>
   );
 }

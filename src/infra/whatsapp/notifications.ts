@@ -1,6 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 
 import { buildBotBrand } from "@/core/store/bot-brand";
+import { offlineOrderPlacedText, outForDeliveryText, paymentConfirmedText, readyForPickupText } from "@/core/whatsapp/order-messages";
 import { milesEarnedLine } from "@/infra/miles/miles";
 import { db } from "@/infra/db";
 import {
@@ -16,10 +17,10 @@ import { WhatsAppNotConfiguredError } from "./channel-scope";
 import { sendCtaUrlButton, sendTextMessage } from "./client";
 import { signWhatsAppToken } from "./session-token";
 import { getBrazilianPhoneVariants } from "./phone";
-import { formatCents } from "@/lib/utils";
 
 import { appUrl } from "./shared";
 import { errorSummary } from "./log";
+import { isPassportBrand } from "@/core/themes/passport-travel/identity";
 
 /** A Meta só aceita texto livre até 24h depois da última mensagem do cliente. */
 const SESSION_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -47,7 +48,7 @@ async function findChat(orderId: string) {
   if (Date.now() - session.lastInteractionAt.getTime() > SESSION_WINDOW_MS) return null;
   const [tenant] = await db.select({ name: tenants.name, slug: tenants.slug, niche: tenants.niche }).from(tenants).where(eq(tenants.id, order.tenantId)).limit(1);
   const storeName = tenant?.name?.trim() || "a loja";
-  const flagship = tenant?.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
+  const flagship = isPassportBrand(tenant?.slug);
   const brand = buildBotBrand({ name: storeName, flagship, niche: tenant?.niche });
   // "no Passaporte Burguer" é o texto de sempre; outra loja usa "em {nome}" (o gênero do nome não dá para adivinhar).
   return { order, customer, session, storeName, cooking: brand.cooking, at: flagship ? `no ${storeName}` : `em ${storeName}` };
@@ -79,19 +80,14 @@ async function claimNotification(phone: string, key: string, content: string): P
   return claimed.length > 0;
 }
 
-const orderLabel = (n: number) => `#${n}`;
-
 /** Pagamento aprovado: confirma no WhatsApp e, se o cadastro está incompleto, oferece completá-lo. */
 async function paymentConfirmed(orderId: string): Promise<void> {
   try {
     const chat = await findChat(orderId);
     if (!chat) return;
-    const { order, customer, session, cooking, at } = chat;
+    const { order, customer, session } = chat;
 
-    const text =
-      order.deliveryType === "DELIVERY"
-        ? `Pagamento confirmado! ✅ Seu pedido ${orderLabel(order.orderNumber)} já está ${cooking} ${at}. Avisaremos quando sair para entrega!`
-        : `Pagamento confirmado! ✅ Seu pedido ${orderLabel(order.orderNumber)} já está ${cooking} ${at}. Avisaremos quando estiver pronto para retirada!`;
+    const text = paymentConfirmedText({ orderNumber: order.orderNumber, delivery: order.deliveryType === "DELIVERY" }, chat);
 
     const milesLine = await milesEarnedLine(orderId);
     const key = `notif:${orderId}:paid`;
@@ -135,20 +131,19 @@ async function offlineOrderPlaced(orderId: string): Promise<void> {
   try {
     const chat = await findChat(orderId);
     if (!chat) return;
-    const { order, session, cooking, at } = chat;
+    const { order, session } = chat;
 
-    const delivery = order.deliveryType === "DELIVERY";
-    const payLabel =
-      order.paymentMethod === "CASH"
-        ? order.changeForCents
-          ? `dinheiro (troco para ${formatCents(order.changeForCents)})`
-          : "dinheiro (sem troco)"
-        : "cartão na máquina";
-    const status =
-      order.status === "PREPARING"
-        ? `já está ${cooking}`
-        : "foi recebido e vai para a cozinha assim que ela confirmar";
-    const text = `Pedido ${orderLabel(order.orderNumber)} confirmado! ✅ Seu pedido ${status} ${at}. Pagamento na ${delivery ? "entrega" : "retirada"}: ${payLabel}. Total ${formatCents(order.totalCents)}. Avisaremos quando ${delivery ? "sair para entrega" : "estiver pronto para retirada"}!`;
+    const text = offlineOrderPlacedText(
+      {
+        orderNumber: order.orderNumber,
+        delivery: order.deliveryType === "DELIVERY",
+        paymentMethod: order.paymentMethod,
+        changeForCents: order.changeForCents,
+        totalCents: order.totalCents,
+        preparing: order.status === "PREPARING",
+      },
+      chat,
+    );
 
     const key = `notif:${orderId}:placed`;
     if (!(await claimNotification(session.phone, key, text))) return;
@@ -173,7 +168,7 @@ async function readyForPickup(orderId: string): Promise<void> {
   try {
     const chat = await findChat(orderId);
     if (!chat || chat.order.deliveryType !== "PICKUP" || chat.order.status !== "READY_FOR_PICKUP") return;
-    const text = `Seu pedido ${orderLabel(chat.order.orderNumber)} está pronto! 🍔 Pode vir retirar no balcão do ${chat.storeName}.`;
+    const text = readyForPickupText(chat.order.orderNumber, chat);
     const key = `notif:${orderId}:ready`;
     if (!(await claimNotification(chat.session.phone, key, text))) return;
     try {
@@ -192,7 +187,7 @@ async function outForDelivery(orderId: string): Promise<void> {
   try {
     const chat = await findChat(orderId);
     if (!chat || chat.order.deliveryType !== "DELIVERY" || chat.order.status !== "OUT_FOR_DELIVERY") return;
-    const text = `Seu pedido ${orderLabel(chat.order.orderNumber)} saiu para entrega! 🛵 Já já chega aí.`;
+    const text = outForDeliveryText(chat.order.orderNumber);
     const key = `notif:${orderId}:out`;
     if (!(await claimNotification(chat.session.phone, key, text))) return;
     try {

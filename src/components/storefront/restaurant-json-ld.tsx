@@ -55,7 +55,7 @@ export async function RestaurantJsonLd({
   const image = brand.flagship ? abs("/og-image.jpg") : logoUrl ? abs(logoUrl) : null;
   const logo = brand.flagship ? abs("/logo_passaporteburguer.webp") : logoUrl ? abs(logoUrl) : null;
   const city = cityFromAddress(brand.address)?.split(" - ");
-  const address = brand.flagship
+  const address = brand.flagship && brand.address
     ? { "@type": "PostalAddress", ...BUSINESS.address }
     : brand.address
       ? { "@type": "PostalAddress", streetAddress: brand.address, addressCountry: "BR", ...(city ? { addressLocality: city[0], addressRegion: city[1] } : {}) }
@@ -74,7 +74,7 @@ export async function RestaurantJsonLd({
     priceRange: "$$",
     ...(phone ? { telephone: `+${phone.startsWith("55") ? phone : `55${phone}`}` } : {}),
     ...(address ? { address } : {}),
-    ...(brand.flagship ? { geo: { "@type": "GeoCoordinates", ...BUSINESS.geo } } : {}),
+    ...(brand.flagship && brand.address ? { geo: { "@type": "GeoCoordinates", ...BUSINESS.geo } } : {}),
     openingHoursSpecification: openingHoursSpec(tenant.openingHours),
     hasMenu: menuJson(categories, brand.name, origin, abs),
     potentialAction: {
@@ -90,7 +90,7 @@ export async function RestaurantJsonLd({
       },
       deliveryMethod: [
         "http://purl.org/goodrelations/v1#DeliveryModeOwnFleet",
-        "http://purl.org/goodrelations/v1#DeliveryModePickUp",
+        ...(tenant.hasPhysicalAddress === false ? [] : ["http://purl.org/goodrelations/v1#DeliveryModePickUp"]),
       ],
     },
   };

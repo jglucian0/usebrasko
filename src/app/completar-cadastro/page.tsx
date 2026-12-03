@@ -7,6 +7,7 @@ import { CompleteRegistrationForm } from "@/components/quick-menu/complete-regis
 import { businessWhatsAppNumber } from "@/infra/whatsapp/quick-cart";
 import { loadRegistrationPrefill, registrationTokenClaims } from "@/infra/whatsapp/registration";
 import { toCustomerPhone } from "@/infra/whatsapp/shared";
+import { runForLinkToken } from "@/infra/whatsapp/web-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -17,17 +18,17 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default async function CompleteRegistrationPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ token?: string | string[] }>;
-}) {
+export default async function CompleteRegistrationPage({ searchParams }: { searchParams: Promise<{ token?: string | string[] }> }) {
   const raw = (await searchParams).token;
   const token = typeof raw === "string" ? raw : "";
+  return runForLinkToken(token, () => renderRegistration(token));
+}
+
+async function renderRegistration(token: string) {
   const claims = token ? registrationTokenClaims(token) : null;
 
   if (!claims) {
-    const number = businessWhatsAppNumber();
+    const number = await businessWhatsAppNumber();
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[#071329] p-8 text-center text-white">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-amber-500/20 text-amber-400">

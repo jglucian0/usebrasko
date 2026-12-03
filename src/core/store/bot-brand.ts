@@ -1,9 +1,10 @@
 import { resolveNiche, type Niche } from "./niche";
+import { PASSPORT_BOT, PASSPORT_NAME } from "../themes/passport-travel/identity";
 
 /**
  * Como a atendente (Malu) fala DA LOJA: apresentação, identidade, boas-vindas, vocabulário da cozinha e o programa de
- * fidelidade. Regra PURA, sem banco. A loja de marca própria (a Passaporte, `flagship`) mantém os textos editoriais de
- * sempre; toda outra loja recebe texto gerado do que ela cadastrou (nome, nicho, cidade, programa), sem citar outra marca.
+ * fidelidade. Regra PURA, sem banco. A loja de marca própria (`flagship`) usa os textos do tema
+ * PASSPORT_TRAVEL; toda outra loja recebe texto gerado do que ela cadastrou (nome, nicho, cidade, programa), sem citar outra marca.
  *
  * Os textos evitam "do/da/no/na" + nome da loja (o gênero não dá para adivinhar): usam "de {nome}" ou só o nome.
  */
@@ -22,7 +23,7 @@ export type BotBrand = {
   flagship: boolean;
   /** Nome da loja ou nulo. */
   name: string | null;
-  /** Completa "Você só fala ___": "do Passaporte Burguer" / "de Divino Burguer" / "da loja". */
+  /** Completa "Você só fala ___": "de Divino Burguer" / "da loja". */
   of: string;
   /** Depois de "Você é a {atendente}, ": quem é a casa. */
   intro: string;
@@ -52,12 +53,6 @@ const COOKING: Record<Niche, string> = {
   CAFETERIA: "em preparo",
 };
 
-const FLAGSHIP_INTRO =
-  'atendente do Passaporte Burguer, hamburgueria artesanal de smash burgers em Maringá-PR ("O mundo em cada mordida"), atendendo pelo WhatsApp.';
-
-const FLAGSHIP_IDENTITY =
-  'A casa é uma viagem gastronômica: hambúrgueres inspirados em países e cidades, com "passaporte", "destino", "embarque" e "carimbo". Use NO MÁXIMO uma referência dessas por conversa, só quando encaixar natural (ex.: "qual vai ser o destino de hoje?", "seu pedido já está embarcando"). Nunca em toda mensagem.';
-
 export function buildBotBrand(input: BotBrandInput): BotBrand {
   const niche = resolveNiche(input.niche);
   const name = input.name?.trim() || null;
@@ -68,14 +63,14 @@ export function buildBotBrand(input: BotBrandInput): BotBrand {
   if (input.flagship) {
     return {
       flagship: true,
-      name: name ?? "Passaporte Burguer",
-      of: "do Passaporte Burguer",
-      intro: FLAGSHIP_INTRO,
-      identity: FLAGSHIP_IDENTITY,
-      offTopic: "Aqui eu cuido só dos pedidos e dúvidas do Passaporte Burguer, tá? ✈️\n\nQuer dar uma olhada no cardápio ou já me conta o que vai pedir?",
+      name: name ?? PASSPORT_NAME,
+      of: PASSPORT_BOT.of,
+      intro: PASSPORT_BOT.intro,
+      identity: PASSPORT_BOT.identity,
+      offTopic: PASSPORT_BOT.offTopic,
       cooking,
-      loyalty: { name: "Passaporte", unit: "milhas" },
-      reviewMessage: "Se puder, deixa sua avaliação pra gente? Leva só um minutinho e ajuda muito o Passaporte Burguer ✈️",
+      loyalty: { ...PASSPORT_BOT.loyalty },
+      reviewMessage: PASSPORT_BOT.reviewMessage,
     };
   }
 
@@ -99,25 +94,25 @@ export const NEUTRAL_BRAND: BotBrand = buildBotBrand({ name: null, flagship: fal
 
 /** Boas-vindas do primeiro contato (depois do "Boa noite!"). */
 export function welcomeLine(brand: BotBrand, attendant: string): string {
-  if (brand.flagship) return "Bem-vindo a bordo do Passaporte Burguer! ✈️";
+  if (brand.flagship) return PASSPORT_BOT.welcome;
   return brand.name ? `Aqui é a ${attendant}, de ${brand.name}. Que bom ter você por aqui!` : `Aqui é a ${attendant}. Que bom ter você por aqui!`;
 }
 
 /** Boas-vindas a quem já é cliente: no primeiro contato do dia e nas voltas seguintes. */
 export function welcomeBackLine(brand: BotBrand, firstContactToday: boolean, firstName: string, greeting: string): string {
   const cap = greeting.charAt(0).toUpperCase() + greeting.slice(1);
-  if (brand.flagship) return firstContactToday ? `${cap}, ${firstName}! Bem-vindo de volta a bordo ✈️` : `Oi de novo, ${firstName}! ✈️`;
+  if (brand.flagship) return firstContactToday ? `${cap}, ${firstName}! ${PASSPORT_BOT.welcomeBack}` : `Oi de novo, ${firstName}! ✈️`;
   return firstContactToday ? `${cap}, ${firstName}! Que bom te ver de novo 😊` : `Oi de novo, ${firstName}!`;
 }
 
 /** Corpo do botão do Cardápio Rápido no primeiro contato. */
 export function startMenuBody(brand: BotBrand): string {
-  return brand.flagship ? "Escolha o destino de hoje 👇" : "Escolha seu pedido pelo cardápio 👇";
+  return brand.flagship ? PASSPORT_BOT.startMenuBody : "Escolha seu pedido pelo cardápio 👇";
 }
 
 /**
- * A frase que cita a loja nos modelos de WhatsApp ("do Passaporte Burguer", "de Divino Burguer"). O que o dono escreveu
- * vence; senão sai do nome da loja ("de {nome}", ou "do Passaporte Burguer" para a loja de marca própria).
+ * A frase que cita a loja nos modelos de WhatsApp ("de Divino Burguer"). O que o dono escreveu vence; senão sai do
+ * nome da loja ("de {nome}"; a de marca própria tem a frase no tema).
  */
 export function resolveStorePhrase(input: { custom?: string | null; name: string | null | undefined; flagship: boolean }): string {
   const custom = input.custom?.replace(/\s+/g, " ").trim();

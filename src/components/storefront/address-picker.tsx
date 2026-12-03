@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { AddressSuggestion } from "@/core/delivery/address";
-import { DEFAULT_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
+import { UNCONFIGURED_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
 import { calculateDeliveryQuote } from "@/core/delivery/quote";
 import { Input } from "@/components/ui/input";
 import { cn, formatCents } from "@/lib/utils";
@@ -67,9 +67,9 @@ export function AddressPicker({
   onChange,
   estimatedMinutes,
   defaultAddress = null,
-  area = DEFAULT_DELIVERY_AREA,
+  area = UNCONFIGURED_DELIVERY_AREA,
 }: {
-  /** Área de entrega da loja (cidade, ponto de partida, raio e faixas). Sem ela vale a de Maringá. */
+  /** Área de entrega da loja (cidade, ponto de partida, raio e faixas). */
   area?: DeliveryArea;
   value: ConfirmedAddress | null;
   onChange: (address: ConfirmedAddress | null) => void;
@@ -91,7 +91,7 @@ export function AddressPicker({
   const [numberError, setNumberError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [mapNote, setMapNote] = useState<Msg | null>(null);
-  /** Endereço do perfil (Meu Passaporte): só aparece como opção, nunca é aplicado sozinho. */
+  /** Endereço do perfil: só aparece como opção, nunca é aplicado sozinho. */
   const [profileAddress, setProfileAddress] = useState<SavedAddress | null>(null);
   const [usingProfile, setUsingProfile] = useState(false);
 
@@ -366,7 +366,7 @@ export function AddressPicker({
           complement: profileAddress.complement ?? "",
           neighborhood: place?.neighborhood ?? "",
           city,
-          state: place?.state || area.uf || "PR",
+          state: place?.state || area.uf,
           postalCode: place?.postalCode ?? "",
           lat: g.lat,
           lon: g.lon,

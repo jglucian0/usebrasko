@@ -60,6 +60,7 @@
     "db:migrate-cash-register": "tsx --env-file=.env.local src/infra/db/migrate-cash-register.ts",
     "db:migrate-niche":"tsx --env-file=.env.local src/infra/db/migrate-niche.ts",
     "db:migrate-store-theme": "tsx --env-file=.env.local src/infra/db/migrate-store-theme.ts",
+    "db:migrate-single-source": "tsx --env-file=.env.local src/infra/db/migrate-single-source.ts",
     "db:migrate-links-page": "tsx --env-file=.env.local src/infra/db/migrate-links-page.ts",
     "db:migrate-panel-logo": "tsx --env-file=.env.local src/infra/db/migrate-panel-logo.ts",
     "db:migrate-storefront-hero": "tsx --env-file=.env.local src/infra/db/migrate-storefront-hero.ts",

@@ -15,6 +15,7 @@ import { OverlayProvider, useOverlayOpen } from "@/components/storefront/overlay
 import { brandStyle, cn, formatCents } from "@/lib/utils";
 
 import { QuickCheckoutForm, type CheckoutPrefill } from "./quick-checkout-form";
+import { StoreIdentityProvider } from "@/components/storefront/store-identity";
 
 function QuickMenuInner({
   tenant,
@@ -181,10 +182,12 @@ export function QuickMenu(props: {
   prefill: CheckoutPrefill;
 }) {
   return (
-    <CartProvider tenantId={`quick-${props.tenant.id}`}>
-      <OverlayProvider>
-        <QuickMenuInner {...props} />
-      </OverlayProvider>
-    </CartProvider>
+    <StoreIdentityProvider passport={props.tenant.brand.flagship} pickup={props.tenant.hasPhysicalAddress !== false}>
+      <CartProvider tenantId={`quick-${props.tenant.id}`}>
+        <OverlayProvider>
+          <QuickMenuInner {...props} />
+        </OverlayProvider>
+      </CartProvider>
+    </StoreIdentityProvider>
   );
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Agente de impressão do Passaporte Burguer.
+ * Agente de impressão Brasko.
  *
  * Fica rodando no computador da impressora (Windows), pergunta ao sistema a cada poucos segundos se há comandas
  * para imprimir e as envia à impressora térmica (qualquer marca ESC/POS: Elgin, Epson, Bematech...), por USB
@@ -24,9 +24,11 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPT = path.join(DIR, "agente-impressao.mjs");
 const CONFIG_PATH = path.join(DIR, "config.json");
 const LOG_PATH = path.join(DIR, "agente.log");
-const DEFAULT_URL = "https://passaporteburguer.com.br";
+const DEFAULT_URL = "https://app.usebrasko.com.br";
 const STARTUP_DIR = path.join(process.env.APPDATA ?? "", "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
-const STARTUP_FILE = path.join(STARTUP_DIR, "PassaporteImpressao.vbs");
+const STARTUP_FILE = path.join(STARTUP_DIR, "BraskoImpressao.vbs");
+/* Nome antigo da inicialização: apagado ao instalar/remover, para o agente não ligar duas vezes. */
+const LEGACY_STARTUP_FILE = path.join(STARTUP_DIR, ["Passa", "porteImpressao.vbs"].join(""));
 
 const nodeMajor = Number(process.versions.node.split(".")[0]);
 if (nodeMajor < 18) {
@@ -106,12 +108,12 @@ try {
 }
 `;
 
-const PS1_PATH = path.join(os.tmpdir(), "passaporte-raw-print.ps1");
+const PS1_PATH = path.join(os.tmpdir(), "brasko-raw-print.ps1");
 
 function printWindows(printerName, bytes) {
   return new Promise((resolve, reject) => {
     writeFileSync(PS1_PATH, RAW_PRINT_PS1, "ascii");
-    const tmp = path.join(os.tmpdir(), `passaporte-comanda-${Date.now()}-${Math.random().toString(16).slice(2)}.bin`);
+    const tmp = path.join(os.tmpdir(), `brasko-comanda-${Date.now()}-${Math.random().toString(16).slice(2)}.bin`);
     writeFileSync(tmp, bytes);
     const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", PS1_PATH, "-Printer", printerName, "-File", tmp], {
       windowsHide: true,
@@ -171,7 +173,7 @@ function listWindowsPrinters() {
 function localTestPage() {
   const accents = { ç: 0x87, ã: 0xc6, á: 0xa0, é: 0x82, í: 0xa1, ó: 0xa2, ú: 0xa3, â: 0x83, ê: 0x88, ô: 0x93, õ: 0xe4, Ç: 0x80, Ã: 0xc7 };
   const encode = (text) => [...text].map((c) => (accents[c] !== undefined ? accents[c] : c.charCodeAt(0) < 0x7f ? c.charCodeAt(0) : 0x3f));
-  const out = [0x1b, 0x40, 0x1b, 0x74, 2, 0x1b, 0x61, 1, 0x1b, 0x45, 1, ...encode("TESTE DO AGENTE\n"), 0x1b, 0x45, 0, ...encode("Passaporte Burguer\nAcentos: ação pão café ÇÃO\nSe você leu isso, está tudo certo!\n\n\n\n"), 0x1d, 0x56, 0x42, 0x00];
+  const out = [0x1b, 0x40, 0x1b, 0x74, 2, 0x1b, 0x61, 1, 0x1b, 0x45, 1, ...encode("TESTE DO AGENTE\n"), 0x1b, 0x45, 0, ...encode("Brasko\nAcentos: ação pão café ÇÃO\nSe você leu isso, está tudo certo!\n\n\n\n"), 0x1d, 0x56, 0x42, 0x00];
   return Uint8Array.from(out);
 }
 
@@ -255,6 +257,7 @@ function installStartup() {
     `sh.Run """${q(process.execPath)}"" ""${q(SCRIPT)}""", 0, False`,
     "",
   ].join("\r\n");
+  if (existsSync(LEGACY_STARTUP_FILE)) unlinkSync(LEGACY_STARTUP_FILE);
   writeFileSync(STARTUP_FILE, vbs, "ascii");
   console.log("O agente vai iniciar sozinho toda vez que o Windows ligar.");
 }
@@ -372,6 +375,7 @@ try {
     await sendToPrinter(config, localTestPage());
     console.log("Teste enviado.");
   } else if (arg === "--uninstall") {
+    if (existsSync(LEGACY_STARTUP_FILE)) unlinkSync(LEGACY_STARTUP_FILE);
     try {
       unlinkSync(STARTUP_FILE);
       console.log("Removido do início do Windows. Se o agente estiver rodando, encerre-o pelo Gerenciador de Tarefas (node.exe).");

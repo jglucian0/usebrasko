@@ -56,6 +56,6 @@ describe("página de fidelidade do cliente", () => {
     expect(text).toContain("Seus 500 pontos");
     expect(text).toContain("renová-los");
     expect(text).not.toMatch(/milha|✈️/i);
-    expect(milesExpiryMessage("Ana", 500, new Date())).toContain("Suas 500 milhas");
+    expect(milesExpiryMessage("Ana", 500, new Date())).toContain("Seus 500 pontos");
   });
 });

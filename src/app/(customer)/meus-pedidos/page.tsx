@@ -9,7 +9,7 @@ import { resolveCustomerPortal } from "@/core/customer/portal";
 import { getRequestBrand } from "@/infra/brand/get-brand";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const flagship = (await getRequestBrand())?.brand.flagship ?? true;
+  const flagship = (await getRequestBrand())?.brand.flagship ?? false;
   return { title: flagship ? "Meu Passaporte" : "Meus pedidos", robots: { index: false, follow: false } };
 }
 export const dynamic = "force-dynamic";

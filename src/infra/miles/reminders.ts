@@ -17,7 +17,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const WINDOW_MS = DAY_MS; // texto livre só até 24 h após a última mensagem do cliente
 const MAX_PER_RUN = 100;
 
-export function milesExpiryMessage(firstName: string | null, miles: number, lapsesAt: Date, storeName?: string | null, unitLabel = "milhas"): string {
+export function milesExpiryMessage(firstName: string | null, miles: number, lapsesAt: Date, storeName?: string | null, unitLabel = "pontos"): string {
   const { unit, mine, travel } = unitWording(unitLabel);
   const feminine = mine === "Minhas";
   const name = firstName ? ` ${firstName}` : "";

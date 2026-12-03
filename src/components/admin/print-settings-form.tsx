@@ -17,6 +17,7 @@ import { FormField } from "./form-field";
 import { Toast, type ToastState } from "./toast";
 import { usePrintDevice } from "./use-print-device";
 import { useRunAction } from "./use-run-action";
+import { useStorefrontOrigin } from "./storefront-origin-context";
 
 const inputCls = "border-slate-300 bg-white text-slate-900";
 
@@ -65,6 +66,8 @@ export function PrintSettingsForm({
   storePhone: string | null;
   etaMinutes: number;
 }) {
+  /* Endereço da loja, para o atalho da cozinha (o painel também responde nele). */
+  const panelOrigin = useStorefrontOrigin() ?? "https://app.usebrasko.com.br";
   const { run, isPending, error } = useRunAction();
   const [toast, setToast] = useState<ToastState>(null);
   const dismiss = useCallback(() => setToast(null), []);
@@ -262,7 +265,7 @@ export function PrintSettingsForm({
             <b>Node.js (versão LTS)</b> em nodejs.org, se ainda não tiver.
           </Step>
           <Step n={2}>
-            Baixe os 2 arquivos e salve <b>na mesma pasta</b> (por exemplo, <code className="rounded bg-white px-1 text-xs">C:\ImpressaoPassaporte</code>):
+            Baixe os 2 arquivos e salve <b>na mesma pasta</b> (por exemplo, <code className="rounded bg-white px-1 text-xs">C:\ImpressaoPedidos</code>):
             <div className="mt-2 flex flex-wrap gap-2">
               <a href="/print-agent/instalar.bat" download className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-slate-50">
                 <Download className="h-3.5 w-3.5" /> instalar.bat
@@ -327,7 +330,7 @@ export function PrintSettingsForm({
               <b>Feche todas as janelas do Chrome</b> e, na Área de Trabalho, clique com o botão direito → <b>Novo → Atalho</b>. No campo &quot;Local do item&quot;,
               cole (ajuste o caminho do Chrome se for diferente):
               <code className="mt-1 block break-all rounded bg-slate-100 p-2 text-xs">
-                &quot;C:Program FilesGoogleChromeApplicationchrome.exe&quot; --kiosk-printing --user-data-dir=&quot;C:ChromeCozinha&quot; https://passaporteburguer.com.br/admin/pedidos
+                &quot;C:Program FilesGoogleChromeApplicationchrome.exe&quot; --kiosk-printing --user-data-dir=&quot;C:ChromeCozinha&quot; {panelOrigin}/admin/pedidos
               </code>
               Dê o nome &quot;Painel da Cozinha&quot;. Se preferir usar um atalho do Chrome que já existe: botão direito → Propriedades → Destino, e acrescente{" "}
               <code className="rounded bg-slate-100 px-1 text-xs">--kiosk-printing</code> depois das aspas finais.

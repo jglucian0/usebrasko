@@ -6,6 +6,7 @@ import { tenantPaymentCredentials, tenants } from "@/infra/db/schema";
 import { decryptSecret } from "@/infra/security/secret-box";
 
 import { AsaasNotConfiguredError, hasAsaasAccountScope, runWithAsaasAccount, type AsaasAccount } from "./account-scope";
+import { isDefaultTenantSlug } from "@/core/tenant/default-tenant";
 
 /** Chave de cifra das credenciais de pagamento. Reaproveita a do emissor fiscal quando não há uma própria. */
 export function paymentsEncryptionKey(): string | undefined {
@@ -15,7 +16,7 @@ export function paymentsEncryptionKey(): string | undefined {
 /** A conta do ambiente (`ASAAS_API_KEY`) é da loja original do operador; outra loja nunca a usa. */
 async function isPlatformTenant(tenantId: string): Promise<boolean> {
   const [row] = await db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
-  return row?.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
+  return isDefaultTenantSlug(row?.slug);
 }
 
 export type ResolvedAccount =

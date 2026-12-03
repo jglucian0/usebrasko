@@ -35,7 +35,7 @@ const buildSections = (C: LegalContact): LegalSection[] => [
     title: "Acesso com WhatsApp",
     body: (
       <ul>
-        <li>O acesso é feito informando seu WhatsApp e enviando à loja o código de embarque gerado;</li>
+        <li>O acesso é feito informando seu WhatsApp e enviando à loja o código de acesso gerado;</li>
         <li>Use somente um número do qual você seja titular ou esteja autorizado a usar;</li>
         <li>O código vale por 10 minutos e é de uso único; não o compartilhe com terceiros;</li>
         <li>Você é responsável pelas ações realizadas na sua sessão.</li>

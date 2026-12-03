@@ -4,7 +4,6 @@ import Link from "next/link";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { NfeImporter } from "@/components/admin/inventory/nfe-importer";
-import { OwnerPhoneForm } from "@/components/admin/inventory/owner-phone-form";
 import { PageHeader } from "@/components/admin/page-header";
 import { requireOwner } from "@/infra/auth/admin-guard";
 import { loadIngredients } from "@/infra/inventory/stock";
@@ -50,7 +49,12 @@ export default async function ImportNfePage() {
             </ul>
           </section>
         ) : null}
-        <OwnerPhoneForm initial={ownerPhone ?? ""} />
+        <p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+          {ownerPhone ? `Notinhas aceitas do telefone do proprietário (final ${ownerPhone.slice(-4)}).` : "Para enviar notinhas pelo WhatsApp, cadastre o telefone do proprietário."}{" "}
+          <a href="/admin/config?aba=loja" className="font-semibold text-slate-900 underline">
+            Alterar em Configurações → Contatos & WhatsApp da loja
+          </a>
+        </p>
         <NfeImporter ingredients={ingredients.map((i) => ({ id: i.id, name: i.name, baseUnit: i.baseUnit }))} />
       </div>
     </AdminShell>

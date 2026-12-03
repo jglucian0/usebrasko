@@ -121,7 +121,7 @@ async function processBotMessages(forBot: InboundMessage[], scope: WhatsAppCrede
   }
 }
 
-/** POST: mensagens recebidas. Marca como verificado o PASS-XXXX enviado pelo próprio número. */
+/** POST: mensagens recebidas. Marca como verificado o código de acesso enviado pelo próprio número. */
 export async function POST(request: Request) {
   const raw = await request.text();
   if (!validSignature(raw, request.headers.get("x-hub-signature-256"))) {

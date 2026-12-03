@@ -31,8 +31,9 @@ describe("tela do programa de fidelidade segue a unidade da loja", () => {
     expect(html).toContain("Clientes com milhas");
   });
 
-  it("sem informar a unidade o padrão é milhas (compatível com antes)", () => {
-    expect(render()).toContain("Programa de milhas");
+  it("sem informar a unidade o texto é neutro (pontos)", () => {
+    expect(render()).toContain("Programa de pontos");
+    expect(render()).not.toMatch(/milha/i);
   });
 
   it("loja de pontos não mostra a palavra milhas em lugar nenhum", () => {

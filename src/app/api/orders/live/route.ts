@@ -12,7 +12,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 /** Só os pedidos recentes: o resto é histórico e não muda. */
 const LIVE_WINDOW = 20;
 
-/** Polling leve do "Meu Passaporte": status dos pedidos do cliente, sem renderizar a árvore RSC. */
+/** Polling leve da área do cliente: status dos pedidos do cliente, sem renderizar a árvore RSC. */
 export async function GET() {
   /* Primeira coisa: fora do expediente (+2 h de tolerância para pedidos ativos) nada acorda o Neon. */
   if (!(await isJobWithinOperatingWindow("orderTracking"))) {

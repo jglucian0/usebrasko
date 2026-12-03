@@ -4,6 +4,7 @@ import { ARMAZEM_DONA_LUIZA_HERO } from "./armazem-dona-luiza";
 import { buildDefaultStoreHero } from "./padrao";
 import { PASSPORT_HERO_CONTENT } from "./passaporte";
 import type { HeroContent } from "./types";
+import { PASSPORT_SLUG } from "@/core/themes/passport-travel/identity";
 
 /**
  * Conteúdo do hero de cada loja, pelo `slug`. Para um hero próprio: crie `heroes/<slug>.ts` (copie o de outra loja),
@@ -13,7 +14,7 @@ import type { HeroContent } from "./types";
  * padrão (layout do Armazém, montado com o nome, o nicho e as categorias dela: `padrao.ts`).
  */
 const HERO_CONTENT_BY_SLUG: Record<string, HeroContent> = {
-  passaporteburguer: PASSPORT_HERO_CONTENT,
+  [PASSPORT_SLUG]: PASSPORT_HERO_CONTENT,
   armazemdonaluiza: ARMAZEM_DONA_LUIZA_HERO,
 };
 
@@ -28,6 +29,6 @@ export type HeroStoreContext = {
 export function heroContentFor(slug: string | null | undefined, store?: HeroStoreContext): HeroContent {
   const own = slug ? HERO_CONTENT_BY_SLUG[slug] : undefined;
   if (own) return own;
-  if (!store || store.flagship) return PASSPORT_HERO_CONTENT;
-  return buildDefaultStoreHero({ name: store.name, niche: store.niche, categories: store.categories });
+  if (store?.flagship) return PASSPORT_HERO_CONTENT;
+  return buildDefaultStoreHero({ name: store?.name ?? "", niche: store?.niche, categories: store?.categories ?? [] });
 }

@@ -174,7 +174,7 @@ function QuickOrder({ item, onAdd }: { item: ShowcaseItem; onAdd: (item: Showcas
 
 /**
  * Hero "Vitrine Assinatura": topbar integrada, copy editorial + card de pedido rápido e um leque interativo de 3 cards
- * com os destaques da casa. É o tema padrão das lojas (STANDARD_SHOWCASE); o hero de viagem da Passaporte é outro.
+ * com os destaques da casa. É o tema padrão das lojas (STANDARD_SHOWCASE); o hero de viagem é outro.
  */
 export function SignatureShowcaseHero({
   tenant,
@@ -200,8 +200,8 @@ export function SignatureShowcaseHero({
 
   useEffect(() => {
     const saved = readReceiveMode(tenant.id);
-    if (saved) setMode(saved);
-  }, [tenant.id]);
+    if (saved && (tenant.hasPhysicalAddress !== false || saved === "DELIVERY")) setMode(saved);
+  }, [tenant.id, tenant.hasPhysicalAddress]);
 
   function chooseMode(next: ReceiveMode) {
     setMode(next);
@@ -326,7 +326,7 @@ export function SignatureShowcaseHero({
               </dl>
 
               <div role="radiogroup" aria-label="Como você quer receber" className="mt-3 grid grid-cols-2 gap-1 rounded-full bg-black/25 p-1">
-                {MODES.map((m) => (
+                {MODES.filter((m) => tenant.hasPhysicalAddress !== false || m.id === "DELIVERY").map((m) => (
                   <button
                     key={m.id}
                     type="button"
@@ -415,7 +415,7 @@ export function SignatureShowcaseHero({
 
         {/* Pilares */}
         <ul className="grid grid-cols-3 gap-3 border-t border-white/10 py-4 text-center sm:gap-6">
-          {PILLARS.map((p) => (
+          {PILLARS.filter((p) => tenant.hasPhysicalAddress !== false || p.title !== "Retirada Sem Fila").map((p) => (
             <li key={p.title}>
               <p className="text-xs font-bold sm:text-sm">{p.title}</p>
               <p className="mt-0.5 hidden text-xs text-white/55 sm:block">{p.text}</p>

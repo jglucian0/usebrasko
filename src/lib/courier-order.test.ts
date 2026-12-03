@@ -82,7 +82,7 @@ describe("routeUrls", () => {
 
   it("sem ponto usa o endereço escrito, codificado", () => {
     const { mapsUrl } = routeUrls({ street: "Rua A", number: "10", neighborhood: "Zona 7", city: "Maringá" }, null, null);
-    expect(mapsUrl).toContain(encodeURIComponent("Rua A, 10, Zona 7, Maringá, PR"));
+    expect(mapsUrl).toContain(encodeURIComponent("Rua A, 10, Zona 7, Maringá"));
   });
 
   it("sem nada devolve nulos", () => {
