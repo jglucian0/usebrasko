@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { cartItemInputSchema } from "@/core/schemas/cart";
 import { db } from "@/infra/db";
-import { whatsappMessages, whatsappSessions, type WhatsAppDraftCartItem } from "@/infra/db/schema";
+import { tenants, tenantWhatsappChannels, whatsappMessages, whatsappSessions, type WhatsAppDraftCartItem } from "@/infra/db/schema";
 import { checkRateLimit } from "@/infra/security/rate-limit";
 import { formatCents } from "@/lib/utils";
 
@@ -14,6 +14,7 @@ import { checkoutInputSchema, prepareCheckout, saveCheckoutSession } from "./qui
 import { verifyWhatsAppToken } from "./session-token";
 import { getTenantId, type ToolContext } from "./shared";
 import { errorSummary } from "./log";
+import { isDefaultTenantSlug } from "@/core/tenant/default-tenant";
 
 /** Sacola do Cardápio Rápido. Atalho "Repetir pedido" (QUICK_CHECKOUT): sem itens, usa o rascunho já salvo na sessão. */
 export const quickItemsSchema = z
@@ -58,10 +59,30 @@ export function quickMenuClaimKey(token: string): string {
   return `qm:${createHash("sha256").update(token).digest("hex")}`;
 }
 
-/** Número do WhatsApp do negócio (só dígitos) para o wa.me. */
-export function businessWhatsAppNumber(): string | null {
-  const n = (process.env.WHATSAPP_BUSINESS_NUMBER || process.env.STORE_WHATSAPP || "").replace(/\D/g, "");
-  return n || null;
+/**
+ * Número do WhatsApp (só dígitos) para o wa.me, SEMPRE o da loja da operação: o número conectado dela ou o telefone
+ * público do cadastro. O número do ambiente vale só para a loja padrão (é o dela).
+ */
+export async function businessWhatsAppNumber(tenantId?: string | null): Promise<string | null> {
+  const digits = (value: string | null | undefined) => (value ?? "").replace(/\D/g, "") || null;
+  try {
+    const id = tenantId ?? (await getTenantId());
+    if (!id) return null;
+    const [tenant] = await db.select({ slug: tenants.slug, phone: tenants.phoneWhatsapp }).from(tenants).where(eq(tenants.id, id)).limit(1);
+    if (!tenant) return null;
+    if (isDefaultTenantSlug(tenant.slug)) {
+      return digits(process.env.WHATSAPP_BUSINESS_NUMBER || process.env.STORE_WHATSAPP) ?? digits(tenant.phone);
+    }
+    const [channel] = await db
+      .select({ displayPhone: tenantWhatsappChannels.displayPhone })
+      .from(tenantWhatsappChannels)
+      .where(eq(tenantWhatsappChannels.tenantId, id))
+      .limit(1)
+      .catch(() => []);
+    return digits(channel?.displayPhone) ?? digits(tenant.phone);
+  } catch {
+    return null;
+  }
 }
 
 function describeItems(
@@ -161,7 +182,7 @@ Subtotal: ${formatCents(itemsPriced.calc.subtotalCents)}`,
           .join("\n") || undefined,
     });
     if (order.ok && order.offline) {
-      const number = businessWhatsAppNumber();
+      const number = await businessWhatsAppNumber(tenantId);
       return {
         status: 200,
         body: { ok: true, offline: true, orderNumber: order.orderNumber, whatsappUrl: number ? `https://wa.me/${number}` : null },

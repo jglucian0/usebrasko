@@ -10,7 +10,6 @@ import {
   nfeImportSchema,
   nfePreviewSchema,
   manualPurchaseSchema,
-  ownerPhoneSchema,
   receiptApproveSchema,
   recipeSchema,
   stockAdjustSchema,
@@ -28,8 +27,6 @@ import { importNfe, previewNfe, type ImportResult, type NfePreview } from "@/inf
 import { recordManualPurchase } from "@/infra/inventory/manual-purchase";
 import { saveRecipe } from "@/infra/inventory/recipes";
 import { approveReceiptDraft, rejectReceiptDraft } from "@/infra/receipts/drafts";
-import { ownerPhoneTakenByOtherTenant } from "@/infra/receipts/platform-intake";
-import { saveOwnerPhone } from "@/infra/receipts/whatsapp-intake";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
 
@@ -196,19 +193,6 @@ export async function rejectReceiptAction(input: unknown): Promise<ActionResult>
     const id = z.string().uuid().safeParse(input);
     if (!id.success) return failure("Notinha inválida.");
     return (await rejectReceiptDraft(session.tenantId, id.data)) ? success(null) : failure("Esta notinha já foi aprovada ou descartada.");
-  });
-}
-
-export async function saveOwnerPhoneAction(input: unknown): Promise<ActionResult> {
-  return guardOwner(async (session) => {
-    const parsed = ownerPhoneSchema.safeParse(input);
-    if (!parsed.success) return fromZod(parsed.error);
-    const digits = parsed.data.phone.replace(/\D/g, "");
-    if (digits && (await ownerPhoneTakenByOtherTenant(digits, session.tenantId))) {
-      return failure("Este telefone já é o dono de outra loja. Use o seu próprio número.");
-    }
-    await saveOwnerPhone(session.tenantId, digits || null);
-    return success(null);
   });
 }
 

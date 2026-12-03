@@ -51,29 +51,6 @@ const withName = (firstName: string | null | undefined, sep: string) => {
   return name ? `${sep}${name}` : "";
 };
 
-/** Primeiro contato do dia (exemplo aprovado pela loja). `greeting` = "Boa noite" / "Bom dia" / "Boa tarde". */
-export function welcomeMessage(greeting: string, firstName?: string | null): string {
-  return [
-    `${capitalize(greeting)}${withName(firstName, ", ")}! Bem-vindo a bordo do Passaporte Burguer! ✈️`,
-    "Quer ver o cardápio digital ou já me conta o que vai querer?"
-  ].join("\n\n");
-}
-
-/** Cliente que já falou hoje e abre um novo atendimento: sem repetir Boa noite nem se apresentar. */
-export function returningMessage(firstName?: string | null): string {
-  return [
-    `Oi de novo${withName(firstName, ", ")}! ✈️`,
-    "Quer ver o cardápio ou já me conta o que vai pedir?"
-  ].join("\n\n");
-}
-
-/** Texto do Cardápio Rápido (vira o corpo do botão). */
-export function menuMessage(_firstName?: string | null): string {
-  return MENU_SHOW_LINK_IN_BODY
-    ? "Aqui está nosso cardápio digital 👇\nQualquer dúvida, é só chamar!"
-    : "Aqui está nosso cardápio digital 👇\nQualquer dúvida ou se quiser pedir por aqui, é só chamar!";
-}
-
 /** "PARAR", "Sair", "Não quero receber mensagens": o cliente não quer mais mensagens ativas da loja. */
 export function isOptOutMessage(text: string): boolean {
   const t = normalizeText(text);
@@ -84,11 +61,6 @@ export function isOptOutMessage(text: string): boolean {
 
 export const OPT_OUT_REPLY =
   "Tudo certo! Não vou mais te mandar mensagens de retorno. Quando bater a fome, é só chamar por aqui 🍔";
-
-export const OFF_TOPIC_REPLY = [
-  "Aqui eu cuido só dos pedidos e dúvidas do Passaporte Burguer, tá? ✈️",
-  "Quer dar uma olhada no cardápio ou já me conta o que vai pedir?"
-].join("\n\n");
 
 /* ------------------------------------------------------------------ */
 /* Tentativa de manipulação                                            */

@@ -36,7 +36,7 @@ describe("templateParams", () => {
 
 describe("renderTemplateExample e botão", () => {
   it("troca as variáveis pelos exemplos ou pelos valores dados", () => {
-    expect(renderTemplateExample(templateSpec("REOPEN"))).toBe("Oi, João! Aqui é a Malu, atendente do Passaporte Burguer. Já abrimos e estamos prontos para receber o seu pedido. Quer ver o cardápio?");
+    expect(renderTemplateExample(templateSpec("REOPEN"))).toBe("Oi, João! Aqui é a Malu, atendente da Padaria Sol. Já abrimos e estamos prontos para receber o seu pedido. Quer ver o cardápio?");
     expect(renderTemplateExample(templateSpec("REOPEN"), { loja: "de Divino Pizza" })).toContain("atendente de Divino Pizza");
   });
   it("o endereço do botão é o da loja; sem botão ou sem endereço, nulo", () => {

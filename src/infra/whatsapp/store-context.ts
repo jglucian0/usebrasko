@@ -11,6 +11,7 @@ import { formatCents } from "@/lib/utils";
 import { and, asc, eq } from "drizzle-orm";
 
 import { getTenantId } from "./shared";
+import { isPassportBrand, PASSPORT_BOT } from "@/core/themes/passport-travel/identity";
 
 /** Situação operacional da loja, já em texto, para o prompt do atendente. */
 export type StoreContext = {
@@ -114,19 +115,25 @@ export function describeStoreStatus(
   return next ? `Fechada agora, abrimos ${next}.` : "Fechada agora (sem horário de abertura cadastrado).";
 }
 
-export function describeStoreRules(settings: StoreSettingsRow, minOrderCents: number, flagship = true): string {
+export function describeStoreRules(settings: StoreSettingsRow, minOrderCents: number, flagship = false): string {
   const rules = settings.deliveryRules;
+  const pickup = settings.hasPhysicalAddress !== false;
   const fees = rules.bands.map((b) => b.feeCents);
   const feeText = fees.length > 0 ? `frete por distância (de ${formatCents(Math.min(...fees))} a ${formatCents(Math.max(...fees))})` : "frete por distância";
   return [
     "Atendemos só pedidos para agora (não há pedidos agendados).",
     `Tempo médio: cerca de ${settings.estimatedDeliveryMinutes} min (entrega e retirada).`,
-    `Entrega só em ${rules.city.replace(/\s*-\s*PR$/i, "")}, até ${rules.maxRadiusKm} km, ${feeText}; também há retirada na loja.`,
-    `Pedido mínimo para entrega: ${formatCents(minOrderCents)} (retirada sem mínimo).`,
+    rules.city.trim()
+      ? `Entrega só em ${rules.city.replace(/\s*-\s*[A-Z]{2}$/i, "")}, até ${rules.maxRadiusKm} km, ${feeText}${pickup ? "; também há retirada na loja" : ""}.`
+      : "Área de entrega ainda não cadastrada: não prometa entrega, confirme com a equipe.",
+    pickup ? "" : "Não há retirada no balcão: só entrega.",
+    `Pedido mínimo para entrega: ${formatCents(minOrderCents)}${pickup ? " (retirada sem mínimo)" : ""}.`,
     flagship
-      ? "Pagamento online: Pix e cartão de crédito. Na entrega/retirada: Pix, dinheiro e cartões Visa, Mastercard, Elo e Hipercard."
+      ? PASSPORT_BOT.paymentRules
       : "Formas de pagamento: só cite as que estiverem na base de conhecimento ou no cardápio digital; na dúvida, confirme com a equipe.",
-  ].join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Regras REAIS do programa de milhas, para a atendente responder sem inventar. */
@@ -163,7 +170,7 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
       .limit(1),
   ]);
   if (!settings) return null;
-  const flagship = tenant?.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
+  const flagship = isPassportBrand(tenant?.slug);
   const brand = buildBotBrand({
     name: tenant?.name,
     flagship,

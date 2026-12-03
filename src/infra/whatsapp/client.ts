@@ -2,6 +2,7 @@
 import { buildAuthTemplatePayload } from "./otp-template";
 
 import { getWhatsAppChannelScope, runWithWhatsAppChannel } from "./channel-scope";
+import { buttonsPayload, ctaPayload, textPayload, truncate, WHATSAPP_LIMITS, type ReplyButton } from "@/core/whatsapp/payloads";
 
 function env(name: "WHATSAPP_PHONE_NUMBER_ID" | "WHATSAPP_ACCESS_TOKEN"): string {
   const v = process.env[name];
@@ -159,14 +160,8 @@ async function graphPost(body: Record<string, unknown>): Promise<unknown> {
   }
 }
 
-/** Corta por pontos de código (não parte emoji ao meio); com `ellipsis`, o "…" cabe dentro do limite. */
-export function truncate(text: string, max: number, ellipsis = false): string {
-  const chars = Array.from(text);
-  if (chars.length <= max) return text;
-  return ellipsis ? `${chars.slice(0, max - 1).join("").trimEnd()}…` : chars.slice(0, max).join("");
-}
-
-const LIMITS = { text: 4096, body: 1024, buttonTitle: 20, buttonId: 256 } as const;
+export { truncate };
+const LIMITS = WHATSAPP_LIMITS;
 
 /** Erro de formato (400) que o texto simples contorna; recipiente/janela não tem como contornar. */
 function canFallbackToText(error: unknown): boolean {
@@ -177,14 +172,10 @@ function canFallbackToText(error: unknown): boolean {
   );
 }
 
-export type ReplyButton = { id: string; title: string };
+export type { ReplyButton };
 
 export function sendTextMessage(to: string, text: string) {
-  return graphPost({
-    to,
-    type: "text",
-    text: { body: truncate(text, LIMITS.text), preview_url: false },
-  });
+  return graphPost(textPayload(to, text));
 }
 
 /** Máximo 3 botões (limite da Meta). Se a Meta recusar o formato (400), cai para texto com as opções. */
@@ -192,22 +183,8 @@ export async function sendInteractiveButtons(to: string, bodyText: string, butto
   if (buttons.length < 1 || buttons.length > 3) {
     throw new Error("sendInteractiveButtons aceita de 1 a 3 botões.");
   }
-  const clean = buttons.map((b) => ({
-    id: truncate(b.id, LIMITS.buttonId),
-    title: truncate(b.title.trim(), LIMITS.buttonTitle),
-  }));
   try {
-    return await graphPost({
-      to,
-      type: "interactive",
-      interactive: {
-        type: "button",
-        body: { text: truncate(bodyText, LIMITS.body, true) },
-        action: {
-          buttons: clean.map((b) => ({ type: "reply", reply: { id: b.id, title: b.title } })),
-        },
-      },
-    });
+    return await graphPost(buttonsPayload(to, bodyText, buttons));
   } catch (error) {
     if (!canFallbackToText(error)) throw error;
     const options = buttons.map((b) => `• ${b.title.trim()}`).join("\n");
@@ -251,20 +228,7 @@ export async function sendInteractiveList(to: string, bodyText: string, buttonTe
  */
 export async function sendCtaUrlButton(to: string, bodyText: string, buttonText: string, url: string, imageUrl?: string | null) {
   try {
-    return await graphPost({
-      to,
-      type: "interactive",
-      interactive: {
-        type: "cta_url",
-        // Foto no topo (JPEG/PNG em https): abre o apetite e continua sendo UMA mensagem só.
-        ...(imageUrl ? { header: { type: "image", image: { link: imageUrl } } } : {}),
-        body: { text: truncate(bodyText, LIMITS.body, true) },
-        action: {
-          name: "cta_url",
-          parameters: { display_text: truncate(buttonText.trim(), LIMITS.buttonTitle), url },
-        },
-      },
-    });
+    return await graphPost(ctaPayload(to, bodyText, buttonText, url, imageUrl));
   } catch (error) {
     if (!canFallbackToText(error)) throw error;
     // Foto recusada (URL inacessível/formato): repete sem a foto antes de cair para texto.

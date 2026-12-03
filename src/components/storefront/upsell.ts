@@ -1,6 +1,6 @@
 import type { CatalogCategory, CatalogProduct } from "@/core/schemas/product";
 
-/** Categorias que recebem a prateleira "Complete seu embarque" e a dica de bebida. */
+/** Categorias que recebem a prateleira de complementos e a dica de bebida. */
 export const MAIN_CATEGORY = /hamb|kids/i;
 export const DRINK_CATEGORY = /bebida/i;
 

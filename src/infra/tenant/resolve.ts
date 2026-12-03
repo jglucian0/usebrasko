@@ -6,6 +6,7 @@ import { classifyHost, parseHostConfig, type HostTarget } from "@/core/tenant/ho
 import { db } from "@/infra/db";
 import { isUndefinedTable } from "@/infra/db/errors";
 import { tenantDomains, tenants } from "@/infra/db/schema";
+import { defaultTenantSlug } from "@/core/tenant/default-tenant";
 
 export type TenantRef = {
   id: string;
@@ -55,7 +56,7 @@ export async function getTenantRef(): Promise<TenantRef | null> {
   /* Sem loja por definição: nem lê o índice. */
   if (target.kind === "PANEL" || target.kind === "UNKNOWN" || target.kind === "PLATFORM_ROOT") return null;
 
-  const defaultSlug = h.get("x-tenant-slug") ?? process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
+  const defaultSlug = h.get("x-tenant-slug") ?? defaultTenantSlug();
   const strict = process.env.TENANT_HOST_STRICT === "1";
   return findTenantInIndex(await getCachedDomainIndex(), target, defaultSlug, strict);
 }

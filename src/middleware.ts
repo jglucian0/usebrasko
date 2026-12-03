@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { classifyHost, normalizeHost, parseHostConfig } from "@/core/tenant/host";
+import { isPrivatePath } from "@/core/seo/private-paths";
 import { resolveEdgeRoute } from "@/core/tenant/route";
 import { ADMIN_COOKIE, verifyAdminToken } from "@/infra/auth/session";
 import { SUPER_ADMIN_COOKIE, verifySuperAdminToken } from "@/infra/auth/super-admin-session";
+import { defaultTenantSlug } from "@/core/tenant/default-tenant";
 
 const ADMIN_LOGIN_PATH = "/admin/login";
 /** Recuperação de senha: pública (quem esqueceu a senha não tem sessão). */
@@ -98,7 +100,7 @@ export async function middleware(request: NextRequest) {
   headers.set("x-tenant-host", host);
   /* O not-found do Next não recebe o caminho: este cabeçalho interno deixa a página de erro saber se é painel ou cardápio. */
   headers.set("x-pathname", pathname);
-  headers.set("x-tenant-slug", process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
+  headers.set("x-tenant-slug", defaultTenantSlug());
   /* Headers internos nunca vêm do cliente: só este middleware os define, abaixo, a partir da sessão verificada. */
   for (const name of ["x-tenant-id", "x-admin-user-id", "x-admin-role"]) headers.delete(name);
 
@@ -136,7 +138,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const response = NextResponse.next({ request: { headers } });
-  if (shouldNoIndex(host) || isSuperAdminPage(pathname) || isSuperAdminApi(pathname)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (shouldNoIndex(host) || isPrivatePath(pathname)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
   return response;
 }
 

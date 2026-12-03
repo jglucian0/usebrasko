@@ -131,15 +131,16 @@ export function Hero({
   const content = heroContentFor(tenant.slug, { name: tenant.name, niche: tenant.niche, categories, flagship: tenant.brand?.flagship });
   const cards = content.cards
     ? buildCustomCards(content, categories)
-    : buildCards(categories);
+    : buildCards(categories).map((card) => ({ ...card, brand: content.cardBrand }));
+  const pickupAvailable = tenant.hasPhysicalAddress !== false;
   const headline = parseHeadline(content.headline);
   /* Fundo claro cadastrado pela loja: textos escuros e cartões claros. A loja de marca própria nunca muda. */
   const surface = tenant.brand?.flagship ? null : lightSurface(tenant.surfaceColor, tenant.primaryColor);
   const light = surface !== null;
-  const features = content.features.map((feature, i) => ({
-    ...feature,
-    icon: feature.icon ? FEATURE_ICON_BY_NAME[feature.icon] : FEATURE_ICONS[i],
-  }));
+  const features = content.features
+    .map((feature, i) => ({ ...feature, icon: feature.icon ? FEATURE_ICON_BY_NAME[feature.icon] : FEATURE_ICONS[i] }))
+    /* Loja sem balcão não promete retirada (o segundo diferencial de todo hero é o de retirada). */
+    .filter((_, i) => pickupAvailable || i !== 1);
 
   return (
     <section
@@ -254,6 +255,7 @@ export function Hero({
                 cards={cards}
                 storeOpen={store.isOpen}
                 route={content.route}
+                pickupAvailable={pickupAvailable}
                 light={light}
               />
             </div>

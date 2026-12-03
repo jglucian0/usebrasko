@@ -31,9 +31,9 @@ describe("heroContentFor", () => {
     expect(heroContentFor("divinoburguer", store)).not.toBe(PASSPORT_HERO_CONTENT);
     expect(heroContentFor("divinoburguer", store).quickOrder).toBe(true);
     expect(heroContentFor("divinoburguer", store).planeTrails).toBe(false);
-    // Sem dados da loja (chamada antiga): o original, como antes.
-    expect(heroContentFor("loja-qualquer")).toBe(PASSPORT_HERO_CONTENT);
-    expect(heroContentFor(null)).toBe(PASSPORT_HERO_CONTENT);
+    // Sem dados da loja: o hero neutro, nunca o de uma loja específica.
+    expect(heroContentFor("loja-qualquer")).not.toBe(PASSPORT_HERO_CONTENT);
+    expect(JSON.stringify(heroContentFor(null))).not.toMatch(/passaporte|MGA|Voo/i);
   });
 
   it("o conteúdo da Passaporte é o hero original, sem alteração", () => {

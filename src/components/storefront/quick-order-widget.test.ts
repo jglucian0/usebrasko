@@ -163,7 +163,7 @@ describe("Pedido Rápido no cartão do hero", () => {
   });
 
   it("sem quickOrder (Passaporte) o bilhete de rota segue igual", () => {
-    render(wrapPass({}));
+    render(wrapPass({ route: { originCode: "MGA", originLabel: "Cozinha" } }));
     expect(screen.getByText("MGA")).toBeTruthy();
     expect(screen.queryByTestId("quick-order")).toBeNull();
     expect(screen.queryByPlaceholderText(/Buscar café, lanche, kombucha/)).toBeNull();

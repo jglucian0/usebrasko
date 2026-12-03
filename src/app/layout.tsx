@@ -5,16 +5,19 @@ import type { ReactNode } from "react";
 import { headers } from "next/headers";
 
 import { PLATFORM_BRAND } from "@/core/brand/store-brand";
-import { BRASKO_STAFF_THEME, buildThemeCss, isBraskoStaffPath, isStorefrontPath } from "@/core/brand/store-theme";
+import { BRASKO_STAFF_THEME, buildThemeCss, isBraskoStaffPath, isStorefrontPath, resolveSiteTheme } from "@/core/brand/store-theme";
 import { getRequestBrand } from "@/infra/brand/get-brand";
 import { getSiteIcons } from "@/infra/brand/icons";
+import { buildPlatformMetadata } from "@/core/seo/platform";
+import { buildStoreBaseMetadata } from "@/core/seo/tenant-seo";
+import { getRequestSite } from "@/infra/seo/request-seo";
 import { getHostTarget } from "@/infra/tenant/resolve";
-import { OG_IMAGE, SITE_URL } from "@/lib/site";
 
 import { AdPixels } from "@/components/analytics/ad-pixels";
 import { AttributionCapture } from "@/components/analytics/attribution-capture";
 
 import "./globals.css";
+import { PASSPORT_TEXT } from "@/core/themes/passport-travel/identity";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -36,68 +39,49 @@ const poppins = Poppins({
   display: "swap",
 });
 
-/** Metadados da loja que atende o endereço; o painel único usa a marca da plataforma. */
+/**
+ * Base do endereço acessado: raiz = Brasko (software), loja = só o cadastro dela, painel/sem loja = fora dos
+ * buscadores. A URL canônica é declarada por cada página pública, nunca aqui (senão toda página herdaria "/").
+ */
 export async function generateMetadata(): Promise<Metadata> {
-  const target = await getHostTarget().catch(() => null);
-  const found = target?.kind === "PANEL" ? null : await getRequestBrand();
+  const site = await getRequestSite();
+  if (site.kind === "PLATFORM") return buildPlatformMetadata(site.origin, await getSiteIcons(true));
 
-  const icons = await getSiteIcons(!found);
-
-  if (!found) {
-    const title = `${PLATFORM_BRAND.name} | ${PLATFORM_BRAND.slogan}`;
+  if (site.kind === "STORE") {
+    const { seo, canonical, found } = site.store;
     return {
-      metadataBase: new URL(SITE_URL),
-      title: { default: title, template: `%s | ${PLATFORM_BRAND.name}` },
-      applicationName: PLATFORM_BRAND.name,
-      icons,
-      robots: { index: false, follow: false },
+      ...buildStoreBaseMetadata(seo, canonical, await getSiteIcons(false)),
+      // Verificação de domínio da Meta (Business Manager): só da loja de marca própria.
+      ...(found.brand.flagship ? { other: { "facebook-domain-verification": PASSPORT_TEXT.facebookDomainVerification } } : {}),
     };
   }
 
-  const { brand, origin, logoUrl } = found;
-  const image = brand.flagship ? OG_IMAGE : logoUrl ? { url: logoUrl, alt: brand.ogAlt } : null;
+  /* painel.<domínio da loja> usa os ícones da loja; o painel único e o endereço sem loja, os da plataforma. */
+  const target = await getHostTarget().catch(() => null);
+  const title = `${PLATFORM_BRAND.name} | ${PLATFORM_BRAND.slogan}`;
   return {
-    metadataBase: new URL(origin),
-    title: { default: brand.title, template: `%s | ${brand.name}` },
-    description: brand.description,
-    keywords: brand.keywords,
-    applicationName: brand.name,
-    icons,
-    alternates: { canonical: "/" },
-    robots: { index: true, follow: true },
-    openGraph: {
-      type: "website",
-      locale: "pt_BR",
-      url: "/",
-      siteName: brand.name,
-      title: brand.title,
-      description: brand.description,
-      ...(image ? { images: [image] } : {}),
-    },
-    twitter: {
-      card: image ? "summary_large_image" : "summary",
-      title: brand.title,
-      description: brand.description,
-      ...(image ? { images: [image.url] } : {}),
-    },
-    // Verificação de domínio da Meta (Business Manager): só da loja de marca própria.
-    ...(brand.flagship ? { other: { "facebook-domain-verification": "0x1wg78yct78x4mc2qqaeqkqnfnfrf" } } : {}),
+    metadataBase: new URL(site.origin),
+    title: { default: title, template: `%s | ${PLATFORM_BRAND.name}` },
+    applicationName: PLATFORM_BRAND.name,
+    icons: await getSiteIcons(target?.kind !== "PANEL_OF_DOMAIN"),
+    robots: { index: false, follow: false },
   };
 }
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  themeColor: "#03257a",
-};
+/** Cor da barra do navegador: a de marca própria mantém a dela; cada loja usa a cor escura do próprio tema. */
+export async function generateViewport(): Promise<Viewport> {
+  const theme = await storefrontTheme();
+  return { width: "device-width", initialScale: 1, themeColor: theme?.dark ?? (await getRequestBrand().then((f) => (f?.brand.flagship ? "#03257a" : "#121417"))) };
+}
 
-/** Tema do site do cliente: só em loja com tema cadastrado e só nas páginas do cliente (nunca painel/equipe). */
+/** Tema do site do cliente (cadastrado, ou derivado da cor da loja) e só nas páginas do cliente (nunca painel/equipe). */
 async function storefrontTheme() {
   try {
     const pathname = (await headers()).get("x-pathname");
     if (isBraskoStaffPath(pathname)) return BRASKO_STAFF_THEME;
     if (!isStorefrontPath(pathname)) return null;
-    return (await getRequestBrand())?.theme ?? null;
+    const found = await getRequestBrand();
+    return found ? resolveSiteTheme(found) : null;
   } catch {
     return null;
   }

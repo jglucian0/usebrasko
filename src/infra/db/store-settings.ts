@@ -8,9 +8,13 @@ import { resolveDeliveryRules } from "@/core/store/delivery-rules";
 import { resolvePrintSettings, type PrintSettings } from "@/core/store/print-settings";
 
 import { storeSettings, tenants, type DeliveryRules, type OpeningHours } from "./schema";
+import { isPassportBrand } from "@/core/themes/passport-travel/identity";
 
 export type StoreSettingsRow = {
+  /** Endereço único da loja (rodapé, /links, retirada e origem do frete). */
   address: string | null;
+  /** false = só delivery: o endereço fica interno e não há retirada no balcão. */
+  hasPhysicalAddress: boolean;
   deliveryRules: DeliveryRules;
   isOpenOverride: boolean | null;
   autoAcceptOrders: boolean;
@@ -34,6 +38,7 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
         estimatedDeliveryMinutes: storeSettings.estimatedDeliveryMinutes,
         openingHours: storeSettings.openingHours,
         address: storeSettings.address,
+        hasPhysicalAddress: storeSettings.hasPhysicalAddress,
         deliveryRules: storeSettings.deliveryRules,
         botMessages: storeSettings.botMessages,
         botKnowledge: storeSettings.botKnowledge,
@@ -45,14 +50,26 @@ export async function loadStoreSettings(tenantId: string): Promise<StoreSettings
       .where(eq(storeSettings.tenantId, tenantId))
       .limit(1);
 
-  const normalize = (row: Awaited<ReturnType<typeof select>>[number]): StoreSettingsRow => ({
+  /* Só quando a loja ainda não salvou regras é preciso saber de quem é o padrão. */
+  async function rulesFor(stored: DeliveryRules | null): Promise<DeliveryRules> {
+    if (stored) return stored;
+    const [tenant] = await db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+    return resolveDeliveryRules(null, isPassportBrand(tenant?.slug));
+  }
+
+  const normalize = async (row: Awaited<ReturnType<typeof select>>[number]): Promise<StoreSettingsRow> => {
+    const rules = await rulesFor(row.deliveryRules);
+    return {
     ...row,
-    deliveryRules: resolveDeliveryRules(row.deliveryRules),
+    hasPhysicalAddress: row.hasPhysicalAddress !== false,
+    /* O endereço base do frete É o endereço da loja (fonte única); o das regras antigas só vale se não houver outro. */
+    deliveryRules: { ...rules, baseAddress: row.address?.trim() || rules.baseAddress },
     botMessages: resolveBotMessages(row.botMessages),
     botKnowledge: resolveKnowledge(row.botKnowledge),
     botPersona: resolvePersona(row.botPersona),
     printSettings: resolvePrintSettings(row.printSettings),
-  });
+    };
+  };
 
   const [existing] = await select();
   if (existing) return normalize(existing);

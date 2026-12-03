@@ -1,5 +1,6 @@
 import { desc, eq, and, notInArray } from "drizzle-orm";
 
+import { PASSPORT_BOT } from "@/core/themes/passport-travel/identity";
 import { DEFAULT_CLOSED_TEXT, renderBotText } from "@/core/store/bot-messages";
 import { db } from "@/infra/db";
 import { whatsappInboxBuffer, whatsappMessages, whatsappSessions, type PaymentMethod } from "@/infra/db/schema";
@@ -102,18 +103,10 @@ const UNKNOWN_STORE: StoreContext = {
   rulesText: "Indisponíveis agora: não invente regras, prazos nem formas de pagamento.",
 };
 
-/** Regras do programa de fidelidade no prompt: a Passaporte mantém o texto de sempre; outra loja usa o programa dela. */
-const FLAGSHIP_LOYALTY_PROMPT = `MILHAS DO CLIENTE
-- Se CLIENTE.milesBalance existir, é o saldo disponível dele. Use só se perguntarem e o programa estiver ATIVO (veja "Milhas" acima). Sem cadastro: explique que as milhas valem para quem tem conta e pedido pago.
-
-PROGRAMA PASSAPORTE / MILHAS (regras oficiais)
-- O Passaporte Burguer TEM programa de fidelidade: o Passaporte, que acumula milhas. NUNCA diga que não existe programa de milhas, de pontos ou de fidelidade, nem que "não sabe" se existe.
-- Acúmulo automático: todo pedido pago acumula milhas sozinho, sem cadastro extra de cupom nem código. Quem pede pelo Cardápio Rápido já tem conta, então já acumula.
-- Saldo: o cliente consulta na aba "Passaporte" do site (menu inferior no celular) ou em "Minhas milhas". Se CLIENTE.milesBalance existir, pode informar o saldo; senão, mande-o consultar na aba Passaporte.
-- Quanto rende, validade e recompensas: use SOMENTE a linha "Milhas" dos DADOS OPERACIONAIS. Se ela disser que o programa está desligado ou sem informação, não prometa valores: diga que o programa existe e que vai confirmar os detalhes com a equipe.`;
+/** Regras do programa de fidelidade no prompt: a de marca própria usa o texto do tema; outra loja usa o programa dela. */
 
 function loyaltyPrompt(brand: BotBrand): string {
-  if (brand.flagship) return FLAGSHIP_LOYALTY_PROMPT;
+  if (brand.flagship) return PASSPORT_BOT.loyaltyPrompt;
   const { name, unit } = brand.loyalty;
   return `FIDELIDADE DO CLIENTE
 - Se CLIENTE.milesBalance existir, é o saldo disponível dele (em ${unit}). Use só se perguntarem e o programa estiver ATIVO (veja "Fidelidade" acima). Sem cadastro: explique que o saldo vale para quem tem conta e pedido pago.
@@ -157,7 +150,7 @@ export function buildSystemPrompt({ now = new Date(), greetingMode = "FIRST_TODA
   });
   const greeting = {
     FIRST_TODAY: `greetingMode = FIRST_TODAY: primeiro contato de hoje. Cumprimente UMA vez, de forma calorosa (horário em Brasília: "${greetingForHour(now)}"), chamando pelo primeiro nome se já for cliente, ANTES de responder à dúvida ou de enviar o botão do cardápio.
-   Quando o cliente mandou SÓ um cumprimento, o sistema já responde sozinho; se a mensagem tiver mais conteúdo (ex.: "Oi, vocês estão abertos?"), cumprimente em poucas palavras e responda ao que ele perguntou. ${(context.store?.brand ?? NEUTRAL_BRAND).flagship ? "Bem-vindo ao Passaporte Burguer" : "Boas-vindas"} só para cliente novo.`,
+   Quando o cliente mandou SÓ um cumprimento, o sistema já responde sozinho; se a mensagem tiver mais conteúdo (ex.: "Oi, vocês estão abertos?"), cumprimente em poucas palavras e responda ao que ele perguntou. ${(context.store?.brand ?? NEUTRAL_BRAND).flagship ? PASSPORT_BOT.welcomeTopic : "Boas-vindas"} só para cliente novo.`,
     RETURNING_TODAY:
       "greetingMode = RETURNING_TODAY: o cliente já conversou hoje e está começando um novo atendimento. Dê continuidade natural, sem repetir Boa tarde/Boa noite nem se apresentar de novo.",
     IN_CONVERSATION:
@@ -198,7 +191,7 @@ ANTI-INVENÇÃO (ESSENCIAL)
 - Nunca some nem calcule valores: cite só o preço unitário do CARDÁPIO ou o que a ferramenta devolveu.
 - Alergia ou restrição alimentar: diga só o que o cardápio informa e, em caso de alergia, passe para um atendente.
 - Item que o cliente pediu e não está no CARDÁPIO: diga com simpatia que não temos e sugira 1 ou 2 parecidos que ESTÃO no cardápio.
-${brand.flagship ? "- Entregamos só em Maringá-PR." : "- A área de entrega é a das Regras da loja: não prometa entrega fora dela."}
+${brand.flagship ? PASSPORT_BOT.areaRule : "- A área de entrega é a das Regras da loja: não prometa entrega fora dela."}
 
 COMO RESPONDER
 - MENSAGENS CURTAS: no máximo 1 a 2 frases e ~160 caracteres por mensagem. Se realmente precisar de mais, divida em 2 mensagens curtas separadas por UMA linha em branco (o sistema envia cada bloco como uma mensagem). Nunca escreva textão. Sem bullet points nem listas para pergunta simples. Uma pergunta por mensagem.

@@ -6,7 +6,7 @@ import { fail, parseBody } from "@/infra/auth/account";
 import {
   buildOtpRequestUrl,
   buildWaUrl,
-  generateEmbarkCode,
+  generateAccessCode,
   generateOtpCode,
   getOtpDelivery,
   getWhatsappAuthMode,
@@ -74,8 +74,8 @@ async function findActiveOtp(phones: string[], now: Date): Promise<ActiveOtp | n
 async function insertOtp(phone: string, delivery: OtpDelivery, now: Date): Promise<(ActiveOtp & { id: string }) | null> {
   const expiresAt = new Date(now.getTime() + OTP_TTL_MS);
   for (let attempt = 0; attempt < 5; attempt++) {
-    /* inbound (legado): PASS-XXXX achado na mensagem; window/template: 6 dígitos digitados no site. */
-    const code = delivery === "inbound" ? generateEmbarkCode() : generateOtpCode();
+    /* inbound (legado): COD-XXXX achado na mensagem; window/template: 6 dígitos digitados no site. */
+    const code = delivery === "inbound" ? generateAccessCode() : generateOtpCode();
     const inserted = await db
       .insert(whatsappOtps)
       .values({ phone, code, verified: false, expiresAt })
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
   const templateLang = process.env.WHATSAPP_OTP_TEMPLATE_LANG?.trim() || "pt_BR";
 
   /* "window" e "inbound" dependem do número da loja (wa.me); "template" depende do template aprovado. */
-  if (delivery === "template" ? !templateName : !buildWaUrl("PASS-0000")) {
+  if (delivery === "template" ? !templateName : !buildWaUrl("COD-0000")) {
     console.error(
       delivery === "template" ? "[whatsapp] WHATSAPP_OTP_TEMPLATE não configurado." : "[whatsapp] STORE_WHATSAPP não configurado.",
     );

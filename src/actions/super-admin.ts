@@ -19,6 +19,7 @@ import { connectTenantChannel } from "@/infra/whatsapp/channel";
 import { CACHE_TAGS, revalidateStoreCache } from "@/lib/cache/cache-tags";
 
 import { failure, fromZod, success, type ActionFailure, type ActionResult } from "./result";
+import { defaultTenantSlug } from "@/core/tenant/default-tenant";
 
 /* Área do operador da plataforma. Toda ação confere a sessão de operador ANTES de qualquer outra coisa. */
 
@@ -89,7 +90,7 @@ export async function deleteTenantAction(input: unknown): Promise<ActionResult> 
   const parsed = deleteSchema.safeParse(input);
   if (!parsed.success) return fromZod(parsed.error);
 
-  const result = await deleteTenantAsOperator({ ...parsed.data, defaultSlug: process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer" });
+  const result = await deleteTenantAsOperator({ ...parsed.data, defaultSlug: defaultTenantSlug() });
   if (!result.ok) return failure(result.error, result.field ? { [result.field]: [result.error] } : undefined);
   invalidateTenantCaches();
   return success(null);

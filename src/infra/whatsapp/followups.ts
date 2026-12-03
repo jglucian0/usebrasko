@@ -22,6 +22,7 @@ import { errorSummary, sendErrorReason } from "./log";
 import { getBrazilianPhoneVariants } from "./phone";
 import { appUrl, customerPhoneVariants, getTenantId } from "./shared";
 import { generateQuickMenuLink, getCustomerContext } from "./tools";
+import { isPassportBrand } from "@/core/themes/passport-travel/identity";
 
 /** Janela de atendimento da Meta: texto livre só até 24 h depois da última mensagem do cliente. */
 export const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -370,7 +371,7 @@ export async function dispatchDueFollowups(now: Date = new Date(), send: SendDep
   const niche = tenantRow?.niche;
   const storeName = tenantRow?.name?.trim() || DEFAULT_STORE_LABEL;
   /* Como o modelo de WhatsApp cita a loja ("do Passaporte Burguer", "de Divino Burguer"). */
-  const storePhrase = resolveStorePhrase({ custom: bm.storePhrase, name: tenantRow?.name, flagship: tenantRow?.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer") });
+  const storePhrase = resolveStorePhrase({ custom: bm.storePhrase, name: tenantRow?.name, flagship: isPassportBrand(tenantRow?.slug) });
   const earlyOpenThreshold = new Date(now.getTime() + bm.reopenDelayMaxMin * 60_000 + 60_000);
 
   const due = await db

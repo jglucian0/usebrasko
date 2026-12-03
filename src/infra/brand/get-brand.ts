@@ -6,7 +6,8 @@ import { buildStoreBrand, originFromHost, PLATFORM_BRAND, type StoreBrand } from
 import { resolveStoreTheme, type StoreTheme } from "@/core/brand/store-theme";
 import { getTenantRef } from "@/infra/tenant/resolve";
 import { getCachedStoreConfig } from "@/lib/cache/store-cache";
-import { SITE_URL } from "@/lib/site";
+import { platformOrigin } from "@/core/seo/platform";
+import { isPassportBrand } from "@/core/themes/passport-travel/identity";
 
 export type RequestBrand = {
   brand: StoreBrand;
@@ -18,7 +19,7 @@ export type RequestBrand = {
   primaryColor: string;
   /** Plano "marca própria": painel, login, erro e apps da equipe com o nome da loja. */
   whiteLabel: boolean;
-  /** Tema do site do cliente; nulo = visual padrão (Passaporte e lojas sem tema). */
+  /** Tema cadastrado do site do cliente; nulo = sem cadastro (ver `resolveSiteTheme`). */
   theme?: StoreTheme | null;
   /** Página de links crua (use resolveLinksPage). */
   linksPage?: unknown;
@@ -37,17 +38,17 @@ export const getRequestBrand = cache(async (): Promise<RequestBrand | null> => {
     const config = await getCachedStoreConfig(ref.id);
     if (!config) return null;
     const h = await headers();
-    const defaultSlug = process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
     const brand = buildStoreBrand({
       name: config.tenant.name,
       slug: config.tenant.slug,
       address: config.settings.address,
       instagramHandle: config.tenant.instagramHandle,
-      flagship: config.tenant.slug === defaultSlug,
+      flagship: isPassportBrand(config.tenant.slug),
+      hasPhysicalAddress: config.settings.hasPhysicalAddress,
     });
     return {
       brand,
-      origin: originFromHost(h.get("x-tenant-host")) ?? SITE_URL,
+      origin: originFromHost(h.get("x-tenant-host")) ?? platformOrigin(process.env.PLATFORM_BASE_DOMAIN),
       logoUrl: config.tenant.logoUrl,
       panelLogoUrl: config.tenant.panelLogoUrl,
       primaryColor: config.tenant.primaryColor,
@@ -64,16 +65,16 @@ export const getRequestBrand = cache(async (): Promise<RequestBrand | null> => {
   }
 });
 
-/** Marca da loja da requisição ou, sem loja, a marca de marca própria padrão (comportamento de sempre). */
+/** Marca da loja da requisição ou, sem loja, a NEUTRA da plataforma (nunca a marca de uma loja qualquer). */
 export async function getBrandOrDefault(): Promise<RequestBrand> {
   const found = await getRequestBrand();
   if (found) return found;
   return {
-    brand: buildStoreBrand({ name: "Passaporte Burguer", slug: process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer", address: null, flagship: true }),
-    origin: SITE_URL,
+    brand: buildStoreBrand({ name: PLATFORM_BRAND.name, slug: "brasko", address: null, flagship: false }),
+    origin: platformOrigin(process.env.PLATFORM_BASE_DOMAIN),
     logoUrl: null,
-    primaryColor: "#f5a623",
-    whiteLabel: true,
+    primaryColor: "#FF5A1F",
+    whiteLabel: false,
   };
 }
 

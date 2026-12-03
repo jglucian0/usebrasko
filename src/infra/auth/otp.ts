@@ -117,12 +117,13 @@ export function samePhone(a: string, b: string): boolean {
 /* Sem 0/O/1/I para evitar confusão na leitura. */
 const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
-export const CODE_REGEX = /PASS-[A-Z0-9]{4}/i;
+/* COD- é o formato atual; PASS- segue aceito para códigos já emitidos. */
+export const CODE_REGEX = /(?:COD|PASS)-[A-Z0-9]{4}/i;
 
-export function generateEmbarkCode(): string {
+export function generateAccessCode(): string {
   let suffix = "";
   for (let i = 0; i < 4; i++) suffix += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
-  return `PASS-${suffix}`;
+  return `COD-${suffix}`;
 }
 
 /** Código numérico de 6 dígitos (modos "window"/"template"): o formato que o template de autenticação da Meta aceita. */
@@ -133,12 +134,12 @@ export function generateOtpCode(): string {
 export function normalizeCode(input: unknown): string | null {
   if (typeof input !== "string") return null;
   const code = input.trim().toUpperCase();
-  return /^PASS-[A-Z0-9]{4}$/.test(code) ? code : null;
+  return /^(?:COD|PASS)-[A-Z0-9]{4}$/.test(code) ? code : null;
 }
 
 export function buildWaUrl(code: string): string | null {
   const store = process.env.STORE_WHATSAPP?.replace(/\D/g, "");
   if (!store) return null;
-  const text = `Olá Brasko! Meu código de embarque é: ${code}`;
+  const text = `Olá Brasko! Meu código de acesso é: ${code}`;
   return `https://wa.me/${store}?text=${encodeURIComponent(text)}`;
 }

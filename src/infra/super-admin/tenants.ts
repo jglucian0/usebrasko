@@ -7,11 +7,13 @@ import { resolveCustomerPortal, type CustomerPortalConfig } from "@/core/custome
 import { resolveLoyalty, type LoyaltyProgram } from "@/core/loyalty/program";
 import { resolveDineInSettings } from "@/core/store/dine-in-settings";
 import { resolveNiche, type Niche } from "@/core/store/niche";
+import { resolveTenantSeo, type TenantSeo } from "@/core/seo/tenant-seo";
 import { resolveModules, type StoreModules } from "@/core/store/modules";
 import { getStoreStatus } from "@/core/store/opening-hours";
 import {
   buildTenantCreationPlan,
   customerPortalFromInput,
+  seoFromInput,
   storedModulesFromInput,
   type CreateTenantInput,
   type UpdateTenantInput, themeWithBackground } from "@/core/super-admin/tenant-plan";
@@ -19,6 +21,7 @@ import { db } from "@/infra/db";
 import { isUniqueViolation } from "@/infra/db/errors";
 import { resolveBackgroundColor } from "@/lib/color-utils";
 import { adminUsers, orders, storeSettings, tenantDomains, tenants } from "@/infra/db/schema";
+import { defaultTenantSlug, isDefaultTenantSlug } from "@/core/tenant/default-tenant";
 
 /** Gravação do operador: devolve a mensagem em português, sem lançar para erros previstos (duplicidade etc.). */
 export type OperatorResult<T = null> = { ok: true; data: T } | { ok: false; error: string; field?: string };
@@ -38,6 +41,7 @@ export type TenantOverview = {
   loyalty: LoyaltyProgram;
   customerPortal: CustomerPortalConfig;
   niche: Niche;
+  seo: TenantSeo;
   ownerEmail: string | null;
   /** Pedidos da loja (a exclusão pede confirmação extra quando há). */
   orderCount: number;
@@ -55,6 +59,7 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
         slug: tenants.slug,
         primaryColor: tenants.primaryColor,
         theme: tenants.theme,
+        seo: tenants.seo,
         createdAt: tenants.createdAt,
         loyaltyProgramName: tenants.loyaltyProgramName,
         loyaltyUnitLabel: tenants.loyaltyUnitLabel,
@@ -84,7 +89,6 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
     db.select({ tenantId: orders.tenantId, total: sql<number>`count(*)::int` }).from(orders).groupBy(orders.tenantId),
   ]);
   const countOf = new Map(orderCounts.map((o) => [o.tenantId, o.total]));
-  const defaultSlug = process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
   const hostOf = new Map(domains.map((d) => [d.tenantId, d.host]));
   const ownerOf = new Map<string, string>();
   for (const o of owners) if (!ownerOf.has(o.tenantId)) ownerOf.set(o.tenantId, o.email);
@@ -102,9 +106,10 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
     loyalty: resolveLoyalty({ name: r.loyaltyProgramName, unitLabel: r.loyaltyUnitLabel, mode: r.loyaltyMode, icon: r.loyaltyIcon }),
     customerPortal: resolveCustomerPortal({ theme: r.customerPortalTheme, enableStampsCollection: r.enableStampsCollection }),
     niche: resolveNiche(r.niche),
+    seo: resolveTenantSeo(r.seo),
     ownerEmail: ownerOf.get(r.id) ?? null,
     orderCount: countOf.get(r.id) ?? 0,
-    isPlatformDefault: r.slug === defaultSlug,
+    isPlatformDefault: isDefaultTenantSlug(r.slug),
   }));
 }
 
@@ -153,6 +158,7 @@ export async function updateTenantAsOperator(input: UpdateTenantInput): Promise<
   const [tenant] = await db.select({ id: tenants.id, slug: tenants.slug, theme: tenants.theme }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1);
   if (!tenant) return { ok: false, error: "Loja não encontrada." };
   const theme = themeWithBackground(tenant.theme, input.backgroundColor);
+  const seo = seoFromInput(input);
 
   if (input.host) {
     const [hostTaken] = await db.select({ tenantId: tenantDomains.tenantId }).from(tenantDomains).where(eq(tenantDomains.host, input.host)).limit(1);
@@ -182,6 +188,7 @@ export async function updateTenantAsOperator(input: UpdateTenantInput): Promise<
         name: input.name,
         primaryColor: input.primaryColor,
         ...(theme !== undefined ? { theme } : {}),
+        ...(seo !== undefined ? { seo } : {}),
         niche: input.niche,
         loyaltyProgramName: input.loyaltyProgramName.trim(),
         loyaltyUnitLabel: input.loyaltyUnitLabel.trim(),

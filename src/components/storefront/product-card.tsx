@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Minus, Plus, Stamp } from "lucide-react";
+import { Check, ImageOff, Minus, Plus, Stamp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { getProductDisplayPrice } from "@/core/menu/pricing";
@@ -12,6 +12,7 @@ import { useCart } from "./cart-provider";
 import { MAX_LINE_QUANTITY } from "./cart-storage";
 import type { Destination } from "./destinations";
 import { isOneTap } from "./upsell";
+import { useStoreIdentity } from "./store-identity";
 
 export function ProductCard({
   product,
@@ -31,6 +32,8 @@ export function ProductCard({
   onSelect: (product: CatalogProduct) => void;
 }) {
   const unavailable = !product.isAvailable;
+  const { passport } = useStoreIdentity();
+  const Placeholder = passport ? Stamp : ImageOff;
   const price = getProductDisplayPrice(product);
   const { lines, setQuantity, addLine, hydrated } = useCart();
 
@@ -131,7 +134,7 @@ export function ProductCard({
             />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-[#94A3B8]">
-              <Stamp className="h-8 w-8" strokeWidth={1.25} />
+              <Placeholder className="h-8 w-8" strokeWidth={1.25} />
             </div>
           )}
         </div>

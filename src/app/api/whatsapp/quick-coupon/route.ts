@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { previewQuickCoupon } from "@/infra/whatsapp/quick-coupon";
+import { runForLinkToken } from "@/infra/whatsapp/web-scope";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,6 +14,6 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ ok: false, error: "Corpo inválido." }, { status: 400 });
   }
-  const { status, body: payload } = await previewQuickCoupon(body);
+  const { status, body: payload } = await runForLinkToken((body as { token?: unknown } | null)?.token, () => previewQuickCoupon(body));
   return NextResponse.json(payload, { status, headers: { "Cache-Control": "no-store" } });
 }

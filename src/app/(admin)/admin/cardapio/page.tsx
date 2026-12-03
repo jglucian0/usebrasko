@@ -8,6 +8,7 @@ import { AvailabilityBoard } from "@/components/admin/availability-board";
 import { requireOperator } from "@/infra/auth/admin-guard";
 import { resolveLoyalty } from "@/core/loyalty/program";
 import { getCachedStoreConfig, getModulesOrAll } from "@/lib/cache/store-cache";
+import { isPassportBrand } from "@/core/themes/passport-travel/identity";
 
 export const metadata: Metadata = { title: "Cardápio | Admin", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export default async function AdminMenuPage({ searchParams }: { searchParams: Pr
   const store = {
     name: config?.tenant.name ?? "",
     logoUrl: config?.tenant.logoUrl ?? null,
-    flagship: config?.tenant.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer"),
+    flagship: isPassportBrand(config?.tenant.slug),
     marketing: modules.marketing,
     theme: resolveStoreTheme(config?.tenant.theme),
     loyalty: resolveLoyalty(

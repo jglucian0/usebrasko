@@ -45,7 +45,7 @@ export function Footer({ tenant }: { tenant: PublicTenant }) {
 
         {/* Coluna 2 — Horário & Retirada */}
         <div>
-          <h2 className={columnTitle}>Horário &amp; Retirada</h2>
+          <h2 className={columnTitle}>{tenant.hasPhysicalAddress === false ? "Horário" : "Horário & Retirada"}</h2>
           <ul className="space-y-1.5 text-sm">
             {hoursLines.map((line, i) =>
               i === 0 ? (
@@ -124,7 +124,7 @@ export function Footer({ tenant }: { tenant: PublicTenant }) {
             Painel Admin
           </Link>
         </p>
-        {brand.flagship ? <p className="font-mono text-[11px] text-slate-500">OPERAÇÃO MGA • MARINGÁ - PR</p> : null}
+        {brand.footerSeal ? <p className="font-mono text-[11px] text-slate-500">{brand.footerSeal}</p> : null}
       </div>
     </footer>
   );

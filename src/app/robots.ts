@@ -1,24 +1,18 @@
 import type { MetadataRoute } from "next";
 
-import { getHostTarget } from "@/infra/tenant/resolve";
-import { getBrandOrDefault, getRequestBrand } from "@/infra/brand/get-brand";
+import { robotsDisallow } from "@/core/seo/private-paths";
+import { getRequestSite } from "@/infra/seo/request-seo";
+
+/* Muda conforme o endereço: nunca pré-renderizado nem compartilhado entre domínios. */
+export const dynamic = "force-dynamic";
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
-  const target = await getHostTarget().catch(() => null);
-  /* Painel único e endereço sem loja: nada para indexar. */
-  if (target?.kind === "PANEL" || !(await getRequestBrand())) {
-    return { rules: [{ userAgent: "*", disallow: "/" }] };
-  }
-  const { origin } = await getBrandOrDefault();
+  const site = await getRequestSite();
+  /* Painel e endereço sem loja: nada para indexar. */
+  if (site.kind === "PRIVATE") return { rules: [{ userAgent: "*", disallow: "/" }] };
   return {
-    rules: [
-      {
-        userAgent: "*",
-        allow: "/",
-        disallow: ["/api/", "/admin/", "/checkout/", "/carrinho/", "/entregador/", "/garcom/", "/mesa/", "/milhas/", "/pedidos/", "/meus-pedidos/", "/meu-passaporte/"],
-      },
-    ],
-    sitemap: `${origin}/sitemap.xml`,
-    host: origin,
+    rules: [{ userAgent: "*", allow: "/", disallow: robotsDisallow() }],
+    sitemap: `${site.currentOrigin}/sitemap.xml`,
+    host: site.currentOrigin,
   };
 }

@@ -15,7 +15,7 @@ import {
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
-import { DEFAULT_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
+import { UNCONFIGURED_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
 import { createOrder, registerCartIntent, syncCartSnapshot, validateCoupon } from "@/actions/storefront";
 import { COUPON_COOKIE, sanitizeCouponCode } from "@/lib/campaign-link";
 import { trackInitiateCheckout } from "@/lib/track";
@@ -110,16 +110,19 @@ export function CheckoutForm({
   prefill,
   storeAddress,
   storeMapsQuery,
-  flagship = true,
-  area = DEFAULT_DELIVERY_AREA,
+  flagship = false,
+  pickupAvailable = true,
+  area = UNCONFIGURED_DELIVERY_AREA,
   etaMinutes = 40,
 }: {
   /** Tempo médio de entrega da loja (min), usado na zona virtual de loja sem bairros cadastrados. */
   etaMinutes?: number;
   /** Área de entrega da loja. */
   area?: DeliveryArea;
-  /** Loja de marca própria: mantém o vocabulário de "passaporte" no login. */
+  /** Loja de marca própria: mantém o vocabulário dela no login. */
   flagship?: boolean;
+  /** false = loja só de delivery: sem retirada e sem consumo no local. */
+  pickupAvailable?: boolean;
   /** Endereço da loja para retirada/salão (nulo = não mostra) e a consulta do Google Maps. */
   storeAddress: string | null;
   storeMapsQuery: string;
@@ -151,8 +154,8 @@ export function CheckoutForm({
   /* Escolha Entrega/Retirada feita no hero da vitrine: vale como ponto de partida. */
   useEffect(() => {
     const preferred = readReceiveMode(tenantId);
-    if (preferred) setReceive(preferred);
-  }, [tenantId]);
+    if (preferred && (pickupAvailable || preferred === "DELIVERY")) setReceive(preferred);
+  }, [tenantId, pickupAvailable]);
   const [address, setAddress] = useState<ConfirmedAddress | null>(null);
   const [payChoice, setPayChoice] = useState<PayChoice>("PIX");
   const [changeFor, setChangeFor] = useState("");
@@ -536,7 +539,7 @@ export function CheckoutForm({
     { id: "DELIVERY", label: "Entrega", icon: <Bike className="h-6 w-6" strokeWidth={1.75} /> },
     { id: "DINE_IN", label: "Consumir no local", icon: <UtensilsCrossed className="h-6 w-6" strokeWidth={1.75} /> },
     { id: "PICKUP", label: "Retirada", icon: <Store className="h-6 w-6" strokeWidth={1.75} /> },
-  ];
+  ].filter((o) => pickupAvailable || o.id === "DELIVERY") as { id: Receive; label: string; icon: React.ReactNode }[];
 
   const payOption = (choice: PayChoice, icon: React.ReactNode, hint?: string) => (
     <button

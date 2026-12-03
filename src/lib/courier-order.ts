@@ -58,7 +58,7 @@ export function routeUrls(
     };
   }
   if (!address) return { mapsUrl: null, wazeUrl: null };
-  const text = [address.street, address.number, address.neighborhood, address.city ?? "Maringá", "PR"].filter(Boolean).join(", ");
+  const text = [address.street, address.number, address.neighborhood, address.city].filter(Boolean).join(", ");
   return {
     mapsUrl: `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(text)}&travelmode=driving`,
     wazeUrl: `https://waze.com/ul?q=${encodeURIComponent(text)}&navigate=yes`,
@@ -110,7 +110,7 @@ export function toCourierOrder(order: AdminOrderView, courierId: string): Courie
     wazeUrl,
     lat: order.latitude,
     lon: order.longitude,
-    addressText: a ? [a.street, a.number, ticketNeighborhood(a), a.city ?? "Maringá", "PR"].filter(Boolean).join(", ") : null,
+    addressText: a ? [a.street, a.number, ticketNeighborhood(a), a.city].filter(Boolean).join(", ") : null,
     feeCents: order.deliveryFeeCents,
     issue: order.deliveryIssue,
   };

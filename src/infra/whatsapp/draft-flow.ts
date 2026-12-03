@@ -2,12 +2,13 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { calculateCart, type CalculateCartResult } from "@/core/cart/calculate-cart";
-import { calculateDeliveryQuote, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
+import { calculateDeliveryQuote, fallbackZoneFor, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
 import { cartItemInputSchema } from "@/core/schemas/cart";
 import { remoteDeliveryTypeSchema } from "@/core/schemas/common";
 import { OTHER_ZONE_NAME } from "@/core/store/maringa-zones";
 import { documentError, onlyDigits } from "@/core/validation/document";
 import { db } from "@/infra/db";
+import { loadStoreSettings } from "@/infra/db/store-settings";
 import { loadCatalog, loadDeliveryZones } from "@/infra/db/queries";
 import {
   customers,
@@ -24,6 +25,7 @@ import { checkoutBodyText, ensureCustomer, finalizeOrderAndCheckout, priceCart, 
 import { isCheckoutReady, nextStep } from "./session-rules";
 import { getTenantId, type ToolContext } from "./shared";
 import { getCustomerContext } from "./customer-context";
+import { loadTenantDelivery } from "@/infra/tenant/tenant-delivery";
 
 /* ------------------------------------------------------------------ */
 /* Sessão                                                              */
@@ -158,6 +160,7 @@ export async function buildSnapshot(
   /** Ponto já confirmado pelo cliente (busca/GPS/mapa): dispensa geocodificar de novo. A área e a taxa são recalculadas aqui. */
   pin?: { lat: number; lon: number; city: string; neighborhood?: string | null; postalCode?: string | null } | null,
 ): Promise<{ ok: true; snapshot: AddressSnapshot; coords: Coords } | { ok: false; error: string }> {
+  const { area, estimatedMinutes } = await loadTenantDelivery(tenantId);
   const geo = pin
     ? {
         lat: pin.lat,
@@ -166,13 +169,13 @@ export async function buildSnapshot(
         neighborhood: pin.neighborhood || null,
         postalCode: pin.postalCode || null,
       }
-    : await geocodeAddress(address.street, address.number);
+    : await geocodeAddress(address.street, address.number, area);
   if (!geo) return { ok: false, error: "Não consegui localizar esse endereço. Confirme rua e número." };
-  const quote = calculateDeliveryQuote(geo.lat, geo.lon, geo.city);
+  const quote = calculateDeliveryQuote(geo.lat, geo.lon, geo.city, area);
   if (!quote.deliverable) return { ok: false, error: quote.message };
   const zones = await loadDeliveryZones(tenantId, { includeInactive: true });
   const neighborhood = geo.neighborhood ?? address.neighborhood ?? null;
-  const base = resolveDeliveryZone(zones, neighborhood, OTHER_ZONE_NAME);
+  const base = resolveDeliveryZone(zones, neighborhood, OTHER_ZONE_NAME) ?? fallbackZoneFor(area, neighborhood, estimatedMinutes);
   if (!base) return { ok: false, error: "Não foi possível atender este endereço no momento." };
   const zone = withQuotedFee(base, quote.feeCents);
   return {
@@ -184,7 +187,7 @@ export async function buildSnapshot(
       number: address.number,
       complement: address.complement ?? null,
       reference: address.reference ?? null,
-      deliveryZoneId: zone.id,
+      deliveryZoneId: zone.id || null,
       latitude: geo.lat,
       longitude: geo.lon,
       city: geo.city,
@@ -239,6 +242,7 @@ export async function setDeliveryAndPaymentTool(ctx: ToolContext, input: unknown
   let addressConfirmed = data.addressConfirmed;
 
   if (data.deliveryType === "PICKUP") {
+    if ((await loadStoreSettings(tenantId))?.hasPhysicalAddress === false) return { ok: false, error: "Esta loja atende apenas por entrega." };
     addressConfirmed = true;
   } else {
     let toGeocode: AddressInput | null = data.address ?? null;

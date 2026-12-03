@@ -1,7 +1,7 @@
 /**
  * Marca de uma loja nas telas públicas (SEO, rodapé, links, termos, apps). Regra PURA, sem banco.
  *
- * A loja "de marca própria" (a Passaporte Burguer, `DEFAULT_TENANT_SLUG`) mantém os textos escritos à mão. Toda outra
+ * A loja "de marca própria" usa os textos do tema PASSPORT_TRAVEL (`core/themes/passport-travel`). Toda outra
  * loja recebe textos gerados a partir do que ela mesma cadastrou (nome, endereço), sem citar outra marca.
  */
 
@@ -13,6 +13,8 @@ export type StoreBrandInput = {
   instagramHandle?: string | null;
   /** true = loja de marca própria (textos editoriais fixos). */
   flagship: boolean;
+  /** false = loja só de delivery: o endereço nunca aparece em público. Ausente = true. */
+  hasPhysicalAddress?: boolean;
 };
 
 export type StoreBrand = {
@@ -40,30 +42,11 @@ export type StoreBrand = {
   cnpj: string | null;
   /** Nome do app instalado do entregador/garçom. */
   appShortName: string;
+  /** Selo extra do rodapé; nulo = não mostra. */
+  footerSeal: string | null;
 };
 
-export const FLAGSHIP_TEXT = {
-  title: "Passaporte Burguer | Hamburgueria Artesanal e Smash Delivery em Maringá - PR",
-  description:
-    "Hamburgueria artesanal em Maringá-PR (Zona 07): smash burgers com ingredientes típicos de cada país. Peça delivery ou retire no balcão sem fila no Passaporte Burguer.",
-  keywords: [
-    "hamburgueria Maringá",
-    "smash burger Maringá",
-    "hambúrguer artesanal Maringá",
-    "delivery de hambúrguer Maringá",
-    "hamburgueria Zona 07",
-    "hamburgueria delivery Maringá PR",
-    "Passaporte Burguer",
-    "smash burger artesanal",
-    "retirada hamburgueria Maringá",
-  ],
-  ogAlt: "Passaporte Burguer — hamburgueria artesanal e smash delivery em Maringá-PR",
-  slogan: "Não precisa de visto, só de vontade de saborear!",
-  about: "Hambúrgueres artesanais inspirados na gastronomia mundial, preparados na hora com ingredientes selecionados.",
-  instagramUrl: "https://www.instagram.com/passaporteburguer",
-  address: "Av. São Paulo, 123 - Zona 07, Maringá - PR",
-  cnpj: "48.678.564/0001-04",
-} as const;
+export const FLAGSHIP_TEXT = PASSPORT_TEXT;
 
 function cleanAddress(address: string | null): string | null {
   const text = address?.replace(/\s+/g, " ").trim();
@@ -71,10 +54,12 @@ function cleanAddress(address: string | null): string | null {
 }
 
 import { instagramUrl } from "@/core/storefront/hero";
+import { PASSPORT_TEXT } from "../themes/passport-travel/identity";
 
 export function buildStoreBrand(input: StoreBrandInput): StoreBrand {
   const name = input.name.trim() || "Loja";
-  const address = cleanAddress(input.address);
+  const showAddress = input.hasPhysicalAddress !== false;
+  const address = showAddress ? cleanAddress(input.address) : null;
 
   if (input.flagship) {
     return {
@@ -88,11 +73,12 @@ export function buildStoreBrand(input: StoreBrandInput): StoreBrand {
       slogan: FLAGSHIP_TEXT.slogan,
       about: FLAGSHIP_TEXT.about,
       instagramUrl: FLAGSHIP_TEXT.instagramUrl,
-      address: address ?? FLAGSHIP_TEXT.address,
-      mapsQuery: `${name} ${address ?? FLAGSHIP_TEXT.address}`,
+      address: showAddress ? (address ?? FLAGSHIP_TEXT.address) : null,
+      mapsQuery: showAddress ? `${name} ${address ?? FLAGSHIP_TEXT.address}` : name,
       legalCompany: name,
       cnpj: FLAGSHIP_TEXT.cnpj,
-      appShortName: "Passaporte Entregas",
+      appShortName: FLAGSHIP_TEXT.appShortName,
+      footerSeal: showAddress ? FLAGSHIP_TEXT.footerSeal : null,
     };
   }
 
@@ -113,6 +99,7 @@ export function buildStoreBrand(input: StoreBrandInput): StoreBrand {
     legalCompany: name,
     cnpj: null,
     appShortName: name.length > 18 ? `${name.slice(0, 17).trimEnd()}…` : name,
+    footerSeal: null,
   };
 }
 
@@ -133,7 +120,7 @@ export function originFromHost(host: string | null | undefined): string | null {
   return `${local ? "http" : "https"}://${clean}`;
 }
 
-/** "Rua A, 10 - Centro, Maringá - PR" -> "Maringá - PR"; sem UF no fim, não adivinha (nulo). */
+/** "Rua A, 10 - Centro, Cidade - UF" -> "Cidade - UF"; sem UF no fim, não adivinha (nulo). */
 export function cityFromAddress(address: string | null | undefined): string | null {
   const text = (address ?? "").replace(/\s+/g, " ").trim();
   const match = /([^,\-–]+?)\s*[-–/,]\s*([A-Za-z]{2})\s*$/.exec(text);

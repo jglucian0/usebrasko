@@ -1,19 +1,10 @@
 /** Dados canônicos do site para SEO (metadata, JSON-LD, sitemap e robots). */
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://passaporteburguer.com.br").replace(/\/+$/, "");
+import { PASSPORT_BUSINESS, PASSPORT_OG_IMAGE, PASSPORT_SITE_URL } from "@/core/themes/passport-travel/identity";
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || PASSPORT_SITE_URL).replace(/\/+$/, "");
 
-export const OG_IMAGE = { url: "/og-image.jpg", width: 1200, height: 630, alt: "Passaporte Burguer — hamburgueria artesanal e smash delivery em Maringá-PR" };
-
-/** Endereço estruturado da loja de marca própria (JSON-LD); as demais lojas usam o endereço cadastrado. */
-export const BUSINESS = {
-  address: {
-    streetAddress: "Av. São Paulo, 123",
-    addressLocality: "Maringá",
-    addressRegion: "PR",
-    postalCode: "87030-010",
-    addressCountry: "BR",
-  },
-  geo: { latitude: -23.4139, longitude: -51.9378 },
-} as const;
+/** Imagem de compartilhamento e endereço estruturado: SÓ da loja de marca própria (as demais usam o próprio cadastro). */
+export const OG_IMAGE = PASSPORT_OG_IMAGE;
+export const BUSINESS = PASSPORT_BUSINESS;
 
 /** Torna absoluta uma URL de imagem relativa (ex.: "/lanches/x.webp"). */
 export function absoluteUrl(path: string): string {

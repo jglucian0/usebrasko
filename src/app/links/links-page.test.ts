@@ -11,7 +11,9 @@ const hours = { "0": { enabled: false, open: "", close: "" }, "1": day, "2": day
 const state = vi.hoisted(() => ({ found: null as unknown, data: null as unknown }));
 
 vi.mock("@/actions/storefront", () => ({ getStorefrontData: async () => state.data }));
-vi.mock("@/infra/brand/get-brand", () => ({ getBrandOrDefault: async () => state.found }));
+vi.mock("@/infra/brand/get-brand", () => ({ getRequestBrand: async () => state.found }));
+vi.mock("@/infra/seo/request-seo", () => ({ getRequestSite: async () => ({ kind: "PRIVATE" }) }));
+vi.mock("@/infra/seo/page-metadata", () => ({ publicPageViewport: async () => ({}) }));
 vi.mock("next/image", async () => {
   const { createElement } = await import("react");
   return {
@@ -95,17 +97,34 @@ describe("/links do Armazém Dona Luiza", () => {
 });
 
 describe("/links da Passaporte Burguer", () => {
-  it("segue intacta: título fixo, fundo azul, sem brilho da loja comum e avaliação da viagem", async () => {
+  it("usa o mesmo motor, partindo do conteúdo que já estava no ar", async () => {
     setStore("passaporteburguer");
     const { container } = render(await LinksPage());
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Passaporte Burguer | Maringá");
     const main = container.querySelector("main") as HTMLElement;
-    expect(main.className).toContain("bg-[#0B132B]");
-    expect(main.getAttribute("style")).toBeNull();
-    expect(screen.queryByTestId("links-glow")).toBeNull();
-    expect(container.querySelector(".store-glow")).not.toBeNull();
+    expect(main.getAttribute("style")).toContain("--primary: #F59E0B");
     const review = screen.getByRole("link", { name: /Avalie no Google/ });
     expect(review.getAttribute("href")).toContain("writereview?placeid=");
     expect(review.textContent).toContain("Conte como foi sua viagem");
+    expect(screen.getByRole("link", { name: /Cardápio Online/ }).getAttribute("href")).toContain("anota.ai");
+  });
+
+  it("o que o dono salva vale também para ela", async () => {
+    setStore("passaporteburguer");
+    state.found = { ...(state.found as object), linksPage: { ...armazemLinks, title: "Novo título da casa" } };
+    render(await LinksPage());
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Novo título da casa");
+    expect(screen.queryByText("Conte como foi sua viagem")).toBeNull();
+  });
+});
+
+describe("/links de loja sem endereço físico", () => {
+  it("não mostra localização nem Como Chegar, mesmo com link salvo", async () => {
+    setStore("armazem-dona-luiza");
+    state.data = { tenant: { phoneWhatsapp: null, openingHours: hours, hasPhysicalAddress: false } };
+    render(await LinksPage());
+    expect(screen.queryByRole("link", { name: /Como Chegar/ })).toBeNull();
+    expect(screen.queryByText(/Rua 7 de Setembro/)).toBeNull();
+    expect(screen.getByRole("link", { name: /Cardápio Online/ })).toBeTruthy();
   });
 });

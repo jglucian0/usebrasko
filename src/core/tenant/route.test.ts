@@ -10,8 +10,8 @@ const NEXT = { action: "next" };
 const to = (url: string) => ({ action: "redirect", to: url });
 
 describe("domínio raiz da plataforma (usebrasko.com.br e www)", () => {
-  it.each(["usebrasko.com.br", "www.usebrasko.com.br"])("%s: a página inicial leva ao login do painel", (host) => {
-    expect(route(host, "/")).toEqual(to("https://app.usebrasko.com.br/admin/login"));
+  it.each(["usebrasko.com.br", "www.usebrasko.com.br"])("%s: a página inicial é o site institucional, sem redirecionar", (host) => {
+    expect(route(host, "/")).toEqual(NEXT);
   });
   it("áreas internas vão para o endereço do painel, mantendo caminho e parâmetros", () => {
     expect(route("usebrasko.com.br", "/admin/pedidos", false, "?x=1")).toEqual(to("https://app.usebrasko.com.br/admin/pedidos?x=1"));

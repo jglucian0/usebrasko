@@ -1,11 +1,12 @@
 import type { DeliveryRules } from "../store/delivery-rules";
 
 import { normalizeCity } from "./quote-text";
+import { PASSPORT_DELIVERY_RULES, PASSPORT_STORE_ORIGIN } from "../themes/passport-travel/identity";
 
 /**
  * Área de entrega de UMA loja: de onde se mede, até onde se entrega, em que cidade e quanto custa cada faixa.
- * Regra PURA, serializável (vai do servidor para o navegador). A loja de marca própria (Passaporte) mantém as constantes
- * históricas do sistema; as demais usam o que o dono configurou em Áreas e Frete.
+ * Regra PURA, serializável (vai do servidor para o navegador). A loja de marca própria mantém as constantes
+ * históricas dela; as demais usam o que o dono configurou em Áreas e Frete.
  */
 export type DeliveryArea = {
   /** Nome normalizado da cidade (sem acento, minúsculo), para comparar com a cidade do endereço. */
@@ -22,20 +23,28 @@ export type DeliveryArea = {
   zoneTable: boolean;
 };
 
-/** Constantes históricas da Passaporte (Maringá-PR). Mudar aqui muda o frete dela. */
-export const DEFAULT_DELIVERY_AREA: DeliveryArea = {
-  cityKey: "maringa",
-  cityName: "Maringá",
-  uf: "PR",
-  restrictToCity: true,
-  origin: { lat: -23.4139, lon: -51.9378 },
-  maxKm: 11,
-  tiers: [
-    { maxKm: 6.0, feeCents: 699 },
-    { maxKm: 8.5, feeCents: 999 },
-    { maxKm: 11, feeCents: 1299 },
-  ],
+/** Área histórica da loja de marca própria (constantes no tema PASSPORT_TRAVEL). Mudar lá muda o frete dela. */
+export const PASSPORT_DELIVERY_AREA: DeliveryArea = {
+  cityKey: normalizeCity(PASSPORT_DELIVERY_RULES.city.split(" - ")[0]),
+  cityName: PASSPORT_DELIVERY_RULES.city.split(" - ")[0],
+  uf: PASSPORT_DELIVERY_RULES.city.split(" - ")[1],
+  restrictToCity: PASSPORT_DELIVERY_RULES.restrictToCity,
+  origin: { lat: PASSPORT_STORE_ORIGIN.lat, lon: PASSPORT_STORE_ORIGIN.lon },
+  maxKm: PASSPORT_DELIVERY_RULES.maxRadiusKm,
+  tiers: PASSPORT_DELIVERY_RULES.bands.map((b) => ({ ...b })),
   zoneTable: true,
+};
+
+/** Loja sem área conhecida: nada é entregável. É o único valor implícito (nunca a cidade de outra loja). */
+export const UNCONFIGURED_DELIVERY_AREA: DeliveryArea = {
+  cityKey: "",
+  cityName: "",
+  uf: "",
+  restrictToCity: false,
+  origin: null,
+  maxKm: 0,
+  tiers: [],
+  zoneTable: false,
 };
 
 /** "Manoel Ribas - PR", "Manoel Ribas Pr" ou só "Manoel Ribas" -> nome e UF (a UF pode faltar). */
@@ -64,10 +73,10 @@ export function deliveryAreaFromRules(rules: DeliveryRules): DeliveryArea {
 
 /** A de marca própria fica com as constantes de sempre; as outras usam as regras da loja. */
 export function deliveryAreaFor(flagship: boolean, rules: DeliveryRules): DeliveryArea {
-  return flagship ? DEFAULT_DELIVERY_AREA : deliveryAreaFromRules(rules);
+  return flagship ? PASSPORT_DELIVERY_AREA : deliveryAreaFromRules(rules);
 }
 
-/** Frase "Maringá-PR" / "Manoel Ribas-PR" (sem UF quando não informada). */
+/** Frase "Maringá-PR" / "Cidade-UF" (sem UF quando não informada). */
 export function areaCityLabel(area: DeliveryArea): string {
   return area.uf ? `${area.cityName}-${area.uf}` : area.cityName;
 }

@@ -29,13 +29,14 @@ export function LinksPageForm({ state }: { state: LinksPageState }) {
   const [toast, setToast] = useState<ToastState>(null);
   const dismiss = useCallback(() => setToast(null), []);
 
+  const start = state.saved ?? state.defaults;
   const initial = {
-    avatarUrl: state.saved?.avatarUrl ?? null,
-    title: state.saved?.title ?? "",
-    tagline: state.saved?.tagline ?? "",
-    locationLine: state.saved?.locationLine ?? "",
-    infoLine: state.saved?.infoLine ?? "",
-    links: state.saved?.links ?? state.defaults,
+    avatarUrl: start.avatarUrl,
+    title: start.title ?? "",
+    tagline: start.tagline ?? "",
+    locationLine: start.locationLine ?? "",
+    infoLine: start.infoLine ?? "",
+    links: start.links,
   };
   const [saved, setSaved] = useState(initial);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(initial.avatarUrl);
@@ -45,15 +46,6 @@ export function LinksPageForm({ state }: { state: LinksPageState }) {
   const [infoLine, setInfoLine] = useState(initial.infoLine);
   const [links, setLinks] = useState<LinkItem[]>(initial.links);
   const dirty = isFormDirty({ avatarUrl, title, tagline, locationLine, infoLine, links }, saved);
-
-  if (state.flagship) {
-    return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-base font-extrabold text-slate-900">Página de links</h2>
-        <p className="mt-1 text-sm text-slate-500">A página de links desta loja é fixa e não é editada por aqui.</p>
-      </section>
-    );
-  }
 
   function patch(id: string, change: Partial<LinkItem>) {
     setLinks((list) => list.map((l) => (l.id === id ? { ...l, ...change } : l)));
@@ -108,16 +100,16 @@ export function LinksPageForm({ state }: { state: LinksPageState }) {
 
       <div className="grid items-start gap-3 sm:grid-cols-2">
         <FormField label="Título da página" hint="Vazio = o nome da loja.">
-          <Input className={inputCls} value={title} maxLength={80} placeholder="Armazém e Café Dona Luiza" onChange={(e) => setTitle(e.target.value)} />
+          <Input className={inputCls} value={title} maxLength={80} placeholder="Nome da sua loja" onChange={(e) => setTitle(e.target.value)} />
         </FormField>
         <FormField label="Frase em destaque" hint="Aparece na cor da loja, sob o título.">
-          <Input className={inputCls} value={tagline} maxLength={90} placeholder="Cafés especiais, lanches artesanais ☕" onChange={(e) => setTagline(e.target.value)} />
+          <Input className={inputCls} value={tagline} maxLength={90} placeholder="Sua frase de destaque" onChange={(e) => setTagline(e.target.value)} />
         </FormField>
         <FormField label="Linha de localização" hint="Vazio = o endereço cadastrado.">
-          <Input className={inputCls} value={locationLine} maxLength={120} placeholder="Rua 7 de Setembro, 951 - Centro • Manoel Ribas - PR" onChange={(e) => setLocationLine(e.target.value)} />
+          <Input className={inputCls} value={locationLine} maxLength={120} placeholder="Rua, número - Bairro • Cidade - UF" onChange={(e) => setLocationLine(e.target.value)} />
         </FormField>
         <FormField label="Linha de modalidade e horário" hint="Vazio = os horários da loja, dia a dia.">
-          <Input className={inputCls} value={infoLine} maxLength={120} placeholder="Presencial, Retirada & Delivery • Seg a Sex 9h–18h" onChange={(e) => setInfoLine(e.target.value)} />
+          <Input className={inputCls} value={infoLine} maxLength={120} placeholder="Presencial, Retirada & Delivery" onChange={(e) => setInfoLine(e.target.value)} />
         </FormField>
       </div>
 
@@ -128,13 +120,13 @@ export function LinksPageForm({ state }: { state: LinksPageState }) {
           <div key={link.id} className="space-y-3 rounded-xl border border-slate-200 p-3">
             <div className="grid items-start gap-3 sm:grid-cols-2">
               <FormField label="Título">
-                <Input className={inputCls} value={link.label} maxLength={40} placeholder="Grupo loja Manoel Ribas 💚" onChange={(e) => patch(link.id, { label: e.target.value })} />
+                <Input className={inputCls} value={link.label} maxLength={40} placeholder="Grupo da loja" onChange={(e) => patch(link.id, { label: e.target.value })} />
               </FormField>
               <FormField label="Subtítulo (opcional)">
                 <Input className={inputCls} value={link.hint} maxLength={60} placeholder="Entre no grupo" onChange={(e) => patch(link.id, { hint: e.target.value })} />
               </FormField>
             </div>
-            <FormField label="Endereço do link" hint="Cole o link completo, ex.: https://chat.whatsapp.com/…">
+            <FormField label="Endereço do link" hint="Link completo (https://…). Use loja:whatsapp ou loja:mapa para seguir o telefone e o endereço de Configurações.">
               <Input className={inputCls} value={link.url} maxLength={500} inputMode="url" placeholder="https://" onChange={(e) => patch(link.id, { url: e.target.value })} />
             </FormField>
             <div className="flex flex-wrap items-center justify-between gap-3">

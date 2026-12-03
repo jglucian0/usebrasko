@@ -64,7 +64,7 @@ async function main() {
   if (!row) throw new Error("Configurações da loja não encontradas.");
 
   const current = resolveLinksPage(row.linksPage);
-  const links: LinkItem[] = [...(current?.links ?? defaultLinks({ phone: null, address: null, mapsQuery: "", instagramUrl: null }))];
+  const links: LinkItem[] = [...(current?.links ?? defaultLinks({ phone: null, address: null, instagramUrl: null }))];
 
   const review: LinkItem = { id: "review", label: "Avalie no Google", hint: "Conte como foi sua experiência", url: REVIEW_URL, icon: "star", highlight: false };
   const existing = links.findIndex((l) => l.id === "review" || /avalie no google/i.test(l.label));

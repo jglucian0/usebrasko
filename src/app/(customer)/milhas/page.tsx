@@ -15,7 +15,7 @@ import { eq } from "drizzle-orm";
 
 export async function generateMetadata(): Promise<Metadata> {
   const tenant = (await getStorefrontData())?.tenant;
-  const { mine, unit } = unitWording(tenant?.loyaltyUnitLabel, tenant?.brand.flagship ?? true);
+  const { mine, unit } = unitWording(tenant?.loyaltyUnitLabel, tenant?.brand.flagship ?? false);
   return { title: `${mine} ${unit}`, robots: { index: false, follow: false } };
 }
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export default async function MilesPage() {
   const [storefront, session] = await Promise.all([getStorefrontData(), getAuthSession()]);
   /* Endereço sem loja: 404 contextual (identidade Brasko), não uma frase solta. */
   if (!storefront) notFound();
-  // Sem login: a tela de entrada do Meu Passaporte (depois o cliente volta pelo menu).
+  // Sem login: a tela de entrada da área do cliente (depois o cliente volta pelo menu).
   if (!session) redirect("/meus-pedidos");
 
   const [customer] = await db

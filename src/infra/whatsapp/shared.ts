@@ -5,7 +5,10 @@ import { db } from "@/infra/db";
 import { tenants } from "@/infra/db/schema";
 
 import { getWhatsAppChannelScope } from "./channel-scope";
+import { getTenantScope } from "./tenant-scope";
 import { signWhatsAppToken } from "./session-token";
+import { defaultTenantSlug, isDefaultTenantSlug } from "@/core/tenant/default-tenant";
+import { isPassportBrand, PASSPORT_CANONICAL_URL, PASSPORT_REVIEW_URL } from "@/core/themes/passport-travel/identity";
 
 /** Contexto de uma execução do agente. O telefone vem da conversa, nunca do modelo. */
 export type ToolContext = {
@@ -31,18 +34,16 @@ export type CtaButton = {
   appendUrlToBody?: boolean;
 };
 
-const CANONICAL_URL = "https://www.passaporteburguer.com.br";
-
 /** URL pública sempre absoluta, com https:// e sem barra final (nunca relativa nem "undefined"). */
 export function appUrl(): string {
-  let base = (getWhatsAppChannelScope()?.baseUrl || process.env.NEXT_PUBLIC_APP_URL || CANONICAL_URL).trim().replace(/\/+$/, "");
+  let base = (getWhatsAppChannelScope()?.baseUrl || getTenantScope()?.baseUrl || process.env.NEXT_PUBLIC_APP_URL || PASSPORT_CANONICAL_URL).trim().replace(/\/+$/, "");
   if (!/^https?:\/\//i.test(base)) base = `https://${base}`;
   return base;
 }
 
 /** Avaliação da loja no Google (enviada pelo sistema depois de um elogio; a IA nunca escreve este link). */
 export const GOOGLE_REVIEW_URL =
-  process.env.GOOGLE_REVIEW_URL?.trim() || "https://search.google.com/local/writereview?placeid=ChIJXdJk2CbR7JQRPkk5dxkCbH8";
+  process.env.GOOGLE_REVIEW_URL?.trim() || PASSPORT_REVIEW_URL;
 
 /** Validade do link de pagamento enviado pelo WhatsApp. */
 export const ORDER_PAYMENT_TOKEN_MINUTES = 120;
@@ -57,23 +58,23 @@ export function checkoutUrl(orderId: string, phone: string): string {
 }
 
 /**
- * Loja da operação: a do número de WhatsApp que recebeu a mensagem (escopo aberto pelo webhook) ou, sem escopo, a loja
+ * Loja da operação: a do número de WhatsApp que recebeu a mensagem (escopo aberto pelo webhook), a do link assinado nas
+ * páginas web (`tenant-scope.ts`) ou, sem escopo, a loja
  * padrão (o webhook/cron não têm host de requisição).
  */
 export async function getTenantId(): Promise<string | null> {
-  const scoped = getWhatsAppChannelScope()?.tenantId;
+  const scoped = getWhatsAppChannelScope()?.tenantId ?? getTenantScope()?.tenantId;
   if (scoped) return scoped;
-  const slug = process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer";
-  const [row] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, slug)).limit(1);
+  const [row] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.slug, defaultTenantSlug())).limit(1);
   return row?.id ?? null;
 }
 
-/** A loja desta operação é a de marca própria (a Passaporte)? Só ela tem o link de avaliação e os textos fixos de sempre. */
+/** A loja desta operação é a de marca própria? Só ela tem o link de avaliação e os textos fixos de sempre. */
 export async function isFlagshipTenant(): Promise<boolean> {
   const id = await getTenantId();
   if (!id) return false;
   const [row] = await db.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, id)).limit(1);
-  return row?.slug === (process.env.DEFAULT_TENANT_SLUG ?? "passaporteburguer");
+  return isPassportBrand(row?.slug);
 }
 
 /** Formatos possíveis de `customers.phone` (DDD+número, com e sem o 9º dígito) para um telefone E-164. */

@@ -7,7 +7,7 @@ import { LegalPage, type LegalSection } from "@/components/legal/legal-page";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { brand } = await getBrandOrDefault();
-  return { title: "Política de Privacidade", description: `Como o ${brand.name} coleta, usa e protege seus dados pessoais.` };
+  return { alternates: { canonical: "/privacidade" }, title: "Política de Privacidade", description: `Como o ${brand.name} coleta, usa e protege seus dados pessoais.` };
 }
 
 async function loadContact(): Promise<LegalContact> {
@@ -44,7 +44,7 @@ const buildSections = (C: LegalContact): LegalSection[] => [
           <strong>Pedidos:</strong> itens, valores, forma de pagamento e histórico.
         </li>
         <li>
-          <strong>Validação de acesso:</strong> o código de embarque (ex.: PASS-XXXX) que você envia pelo WhatsApp e o
+          <strong>Validação de acesso:</strong> o código de acesso (ex.: COD-XXXX) que você envia pelo WhatsApp e o
           número de onde ele foi enviado.
         </li>
         <li>
@@ -85,7 +85,7 @@ const buildSections = (C: LegalContact): LegalSection[] => [
       <p>
         A validação do seu número acontece quando você envia uma mensagem ao WhatsApp da loja. Essas mensagens são
         recebidas pela WhatsApp Business Platform (Cloud API), operada pela Meta Platforms, Inc., que possui sua
-        própria política de privacidade. Lemos da mensagem apenas o <strong>código de embarque</strong> e o{" "}
+        própria política de privacidade. Lemos da mensagem apenas o <strong>código de acesso</strong> e o{" "}
         <strong>número do remetente</strong>, para confirmar seu acesso.
       </p>
     ),
@@ -121,7 +121,7 @@ const buildSections = (C: LegalContact): LegalSection[] => [
     title: "Por quanto tempo guardamos?",
     body: (
       <p>
-        Os códigos de embarque expiram em 10 minutos e são apagados após o uso. Dados de cadastro e pedidos são
+        Os códigos de acesso expiram em 10 minutos e são apagados após o uso. Dados de cadastro e pedidos são
         mantidos enquanto necessários para o atendimento e para cumprir obrigações legais e fiscais, sendo depois
         excluídos ou anonimizados.
       </p>

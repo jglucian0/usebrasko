@@ -115,6 +115,7 @@ export async function OrderPaymentScreen({ orderId, token }: { orderId: string; 
   const knownDocument = order.documentNumber ?? customer?.documentNumber ?? null;
 
   const { tenant, categories, store } = storefront;
+  const whatsappNumber = anonymous ? await businessWhatsAppNumber(tenant.id) : null;
   const delivery = order.deliveryType === "DELIVERY";
 
   return (
@@ -136,7 +137,7 @@ export async function OrderPaymentScreen({ orderId, token }: { orderId: string; 
             askMethod={false}
             totalCents={order.totalCents}
             // Link do WhatsApp: depois de pago, o cliente volta para a conversa por este botão.
-            whatsappUrl={anonymous && businessWhatsAppNumber() ? `https://wa.me/${businessWhatsAppNumber()}` : null}
+            whatsappUrl={whatsappNumber ? `https://wa.me/${whatsappNumber}` : null}
             documentKnown={!!knownDocument}
             // Cobrança "igual à entrega": só uma flag vai ao HTML; CEP/número são resolvidos no servidor.
             billingFromOrder={

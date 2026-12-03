@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { submitQuickCart } from "@/infra/whatsapp/quick-cart";
+import { runForLinkToken } from "@/infra/whatsapp/web-scope";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,6 +14,6 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ ok: false, error: "Corpo inválido." }, { status: 400 });
   }
-  const { status, body: payload } = await submitQuickCart(body);
+  const { status, body: payload } = await runForLinkToken((body as { token?: unknown } | null)?.token, () => submitQuickCart(body));
   return NextResponse.json(payload, { status, headers: { "Cache-Control": "no-store" } });
 }

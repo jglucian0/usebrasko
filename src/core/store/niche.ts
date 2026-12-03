@@ -58,20 +58,6 @@ export function nicheVocab(niche: Niche | string | null | undefined): NicheVocab
   return VOCAB[resolveNiche(niche)];
 }
 
-/** Exemplos (placeholders) dos campos do topo da vitrine em Config → Loja, conforme o nicho. */
-export function heroPlaceholders(niche: Niche | string | null | undefined): { badge: string; title: string; subtitle: string } {
-  switch (resolveNiche(niche)) {
-    case "PIZZARIA":
-      return { badge: "Pizzaria • Forno a lenha • Entrega rápida", title: "Pizza quentinha, do forno à sua mesa", subtitle: "Massa de fermentação lenta, ingredientes frescos e muito queijo." };
-    case "RESTAURANTE":
-      return { badge: "Restaurante • Comida caseira • Marmitas", title: "Comida de verdade, feita no capricho", subtitle: "Pratos do dia, porções e marmitas preparados na hora." };
-    case "CAFETERIA":
-      return { badge: "Cafeteria • Empório • Produtos Naturais", title: "Sabor artesanal em cada pausa", subtitle: "Cafés especiais, salgados assados na hora…" };
-    default:
-      return { badge: "Hamburgueria • Artesanal • Delivery", title: "Hambúrguer artesanal, do jeito que você gosta", subtitle: "Blends suculentos, pão macio e acompanhamentos na chapa." };
-  }
-}
-
 /** Como chamar o item quando o cliente não tem um favorito ("bateu saudade do seu burger?"). */
 export function favoriteFallback(niche: Niche | string | null | undefined): string {
   switch (resolveNiche(niche)) {

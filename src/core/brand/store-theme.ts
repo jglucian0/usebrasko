@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readableOn, safePrimaryColor } from "../customer/portal";
 
 /**
  * Tema visual do SITE DO CLIENTE de uma loja (cardápio, checkout, meus pedidos). Regra PURA.
@@ -17,6 +18,8 @@ export const storeThemeSchema = z.object({
   dark: hex,
   ink: hex.optional(),
   accentDeep: hex.optional(),
+  /** Texto sobre o destaque (só nos temas derivados da cor da loja). */
+  onAccent: hex.optional(),
 });
 export type StoreTheme = z.infer<typeof storeThemeSchema>;
 
@@ -24,6 +27,24 @@ export type StoreTheme = z.infer<typeof storeThemeSchema>;
 export function resolveStoreTheme(raw: unknown): StoreTheme | null {
   const parsed = storeThemeSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
+}
+
+function mixHex(color: string, other: string, amount: number): string {
+  const channel = (value: string, i: number) => parseInt(value.slice(1 + i * 2, 3 + i * 2), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(channel(color, i) * (1 - amount) + channel(other, i) * amount).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Tema de uma loja que não cadastrou um: tudo sai da cor primária dela (nunca as cores de outra marca). */
+export function deriveStoreTheme(primaryColor: string | null | undefined): StoreTheme {
+  const accent = safePrimaryColor(primaryColor);
+  const dark = mixHex(accent, "#000000", 0.86);
+  return { accent, dark, ink: mixHex(accent, "#0b0b0c", 0.9), accentDeep: mixHex(accent, "#000000", 0.5), onAccent: readableOn(accent) };
+}
+
+/** Tema que o site do cliente aplica: o cadastrado; senão o derivado. A loja de marca própria sem tema fica no desenho original. */
+export function resolveSiteTheme(store: { theme?: StoreTheme | null; primaryColor: string; brand: { flagship: boolean } }): StoreTheme | null {
+  if (store.theme) return store.theme;
+  return store.brand.flagship ? null : deriveStoreTheme(store.primaryColor);
 }
 
 /** Onde o tema vale: o site do cliente. Painel, apps de equipe e APIs nunca recebem o tema da loja. */
@@ -211,6 +232,15 @@ export function buildThemeCss(theme: StoreTheme, scope: string = THEME_SCOPE): s
   const rules = THEMED_TOKENS.map((token) => tokenToRule(token, scope)).filter((rule): rule is string => rule !== null);
   // O carimbo do "passaporte" no lugar da foto é identidade da Passaporte: em loja com tema fica só o fundo neutro.
   rules.push(`${scope} .lucide-stamp{display:none}`);
+  // Texto sobre botões na cor da loja: preto ou branco conforme o contraste (a cor pode ser escura).
+  if (theme.onAccent) {
+    for (const accentClass of ["bg-[#F59E0B]", "bg-amber-400", "bg-amber-500"]) {
+      rules.push(`${scope} .${escapeClass(accentClass)}{color:${theme.onAccent}}`);
+      for (const ink of ["text-[#0A2540]", "text-[#071329]", "text-[#0A162B]", "text-[#0B132B]", "text-amber-950"]) {
+        rules.push(`${scope} .${escapeClass(accentClass)}.${escapeClass(ink)}{color:${theme.onAccent}}`);
+      }
+    }
+  }
   // O logo da loja com tema (cores próprias) vai direto no cabeçalho, sem a placa branca que serve aos logos sem tema.
   // Brilho âmbar atrás do conteúdo (página de links): é da Passaporte, loja com tema não tem.
   rules.push(`${scope} .store-glow{display:none}`);

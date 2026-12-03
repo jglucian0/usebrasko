@@ -43,6 +43,8 @@ export type CachedTenant = {
   enableStampsCollection: boolean;
   /** Tema do site do cliente (cru do banco; use resolveStoreTheme). */
   theme: unknown;
+  /** SEO opcional do operador (cru do banco; use resolveTenantSeo). */
+  seo?: unknown;
   minOrderCents: number;
 };
 
@@ -55,6 +57,7 @@ export type CachedStoreConfig = {
     address: string | null;
     /** Página de links crua (use resolveLinksPage). */
     linksPage: unknown;
+    hasPhysicalAddress: boolean;
     /** Regras de entrega da loja (cidade, ponto, raio e faixas). */
     deliveryRules: DeliveryRules;
   };
@@ -95,6 +98,7 @@ export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfi
           customerPortalTheme: tenants.customerPortalTheme,
           enableStampsCollection: tenants.enableStampsCollection,
           theme: tenants.theme,
+          seo: tenants.seo,
           minOrderCents: tenants.minOrderCents,
         })
         .from(tenants)
@@ -112,6 +116,7 @@ export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfi
           isOpenOverride: settings.isOpenOverride,
           estimatedDeliveryMinutes: settings.estimatedDeliveryMinutes,
           address: settings.address,
+          hasPhysicalAddress: settings.hasPhysicalAddress,
           linksPage: settings.linksPage,
           deliveryRules: settings.deliveryRules,
         },

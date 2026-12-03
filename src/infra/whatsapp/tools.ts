@@ -14,6 +14,7 @@ import { stripUrlsAndMarkdownLinks } from "./sanitizer";
 import { signWhatsAppToken } from "./session-token";
 import { appUrl, getTenantId, GOOGLE_REVIEW_URL, isFlagshipTenant, type ToolContext } from "./shared";
 import { errorSummary } from "./log";
+import { PASSPORT_BOT } from "@/core/themes/passport-travel/identity";
 
 export { getCustomerContext, type CustomerContext } from "./customer-context";
 export { HANDOFF_MINUTES, requestHumanHandoff } from "./handoff";
@@ -211,14 +212,14 @@ export function sendQuickMenuTool(
 }
 
 /** Corpo limpo (sem URL): o link vai no botão nativo "Avaliar no Google". */
-const REVIEW_MESSAGE = "Se puder, deixa sua avaliação pra gente? Leva só um minutinho e ajuda muito o Passaporte Burguer ✈️";
+const REVIEW_MESSAGE = PASSPORT_BOT.reviewMessage;
 
 /**
  * Elogio do cliente: depois da resposta da IA, sai UMA segunda mensagem (texto do sistema) com o link de avaliação.
  * No máximo uma vez por cliente a cada 30 dias.
  */
 export async function sendReviewRequestTool(ctx: ToolContext): Promise<{ queued: boolean; note: string }> {
-  // O link de avaliação do Google é o da Passaporte: outra loja não pede avaliação (ainda não há o link dela no cadastro).
+  // O link de avaliação do Google é o da loja de marca própria: outra loja não pede avaliação (ainda não há o link dela no cadastro).
   if (!(await isFlagshipTenant())) return { queued: false, note: "Esta loja não tem link de avaliação cadastrado. Apenas agradeça o elogio com carinho." };
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const [already] = await db

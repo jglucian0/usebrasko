@@ -10,11 +10,15 @@ import type { ConfirmedAddress } from "@/components/storefront/address-book";
 import { calculateDeliveryQuote } from "@/core/delivery/quote";
 import { documentError, formatDocument, onlyDigits } from "@/core/validation/document";
 import { cn, formatCents } from "@/lib/utils";
+import { areaCityLabel, UNCONFIGURED_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
 
 /** Resposta da prévia de cupom (/api/whatsapp/quick-coupon). */
 type AppliedCoupon = { code: string; discountCents: number; freeShipping: boolean; giftName: string | null; personal: boolean };
 
 export type CheckoutPrefill = {
+  /** Área de entrega e balcão da loja do link. */
+  area?: DeliveryArea;
+  pickupAvailable?: boolean;
   /** Já existe conta neste telefone: os cupons pessoais entram sozinhos. */
   hasAccount?: boolean;
   /** Cupom que veio no link (?cupom=): vem digitado; quem já tem conta tem ele aplicado sozinho. */
@@ -127,9 +131,12 @@ export function QuickCheckoutForm({
   const [couponLoading, setCouponLoading] = useState(false);
 
   const delivery = receive === "DELIVERY";
+  /* Área e balcão da loja do link (vêm do servidor). */
+  const area = prefill.area ?? UNCONFIGURED_DELIVERY_AREA;
+  const pickupAvailable = prefill.pickupAvailable !== false;
   const quote = useMemo(
-    () => (address ? calculateDeliveryQuote(address.lat, address.lon, address.city) : null),
-    [address],
+    () => (address ? calculateDeliveryQuote(address.lat, address.lon, address.city, area) : null),
+    [address, area],
   );
   const knownFee = delivery && quote?.deliverable ? quote.feeCents : null;
   /* Dados pessoais só no fim: CPF na etapa de pagamento (é online), nome na revisão. */
@@ -361,7 +368,7 @@ export function QuickCheckoutForm({
     { id: "DELIVERY", label: "Entrega", icon: <Bike className="h-6 w-6" strokeWidth={1.75} /> },
     { id: "DINE_IN", label: "Consumir no local", icon: <UtensilsCrossed className="h-6 w-6" strokeWidth={1.75} /> },
     { id: "PICKUP", label: "Retirada", icon: <Store className="h-6 w-6" strokeWidth={1.75} /> },
-  ];
+  ].filter((o) => pickupAvailable || o.id === "DELIVERY") as { id: Receive; label: string; icon: React.ReactNode }[];
 
   const payOption = (choice: PayChoice, icon: React.ReactNode, hint?: string) => (
     <button
@@ -451,8 +458,8 @@ export function QuickCheckoutForm({
               {delivery ? (
                 <section className={cardClass}>
                   <h2 className="font-bold">Endereço de entrega</h2>
-                  <AddressPicker value={address} onChange={setAddress} defaultAddress={prefill.defaultAddress ?? null} />
-                  <p className="text-xs text-slate-500">Entregamos só em Maringá-PR.</p>
+                  <AddressPicker value={address} onChange={setAddress} defaultAddress={prefill.defaultAddress ?? null} area={area} />
+                  {area.restrictToCity && area.cityName ? <p className="text-xs text-slate-500">Entregamos só em {areaCityLabel(area)}.</p> : null}
                 </section>
               ) : null}
 

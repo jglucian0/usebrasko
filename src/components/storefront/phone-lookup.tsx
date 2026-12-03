@@ -101,7 +101,7 @@ async function postJson<T>(url: string, body: unknown): Promise<{ ok: boolean; s
 }
 
 /**
- * Entrada no Meu Passaporte, sem senha: número novo informa nome + CPF e valida o WhatsApp por código;
+ * Entrada na área do cliente, sem senha: número novo informa nome + CPF e valida o WhatsApp por código;
  * cliente conhecido só valida o número a cada acesso. `startAtRegister`: cliente já validado (cookie)
  * que ainda não tem nome/CPF cadastrados.
  */
@@ -111,7 +111,7 @@ export function PhoneLookup({
   autoStart,
   onAuthenticated,
   embedded = false,
-  flagship = true,
+  flagship = false,
 }: {
   startAtRegister?: boolean;
   initialPhone?: string;
@@ -121,7 +121,7 @@ export function PhoneLookup({
   onAuthenticated?: () => void;
   /** Sem o cartão/borda próprios (já está dentro de um modal). */
   embedded?: boolean;
-  /** Loja de marca própria (Passaporte) mantém o vocabulário de "passaporte"; as demais usam textos neutros. */
+  /** Loja de marca própria usa o vocabulário dela; as demais, textos neutros. */
   flagship?: boolean;
 }) {
   const router = useRouter();
@@ -582,7 +582,7 @@ export function PhoneLookup({
           <div className="relative space-y-4">
             <div className="rounded-xl border-2 border-dashed border-[#F59E0B] bg-amber-50 py-4 text-center">
               <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-                Seu código de embarque
+                Seu código de acesso
               </p>
               <p className="mt-1 select-all text-3xl font-extrabold tracking-widest text-[#0A2540]">
                 {code}

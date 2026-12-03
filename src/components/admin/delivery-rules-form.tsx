@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { parseKmInput, simulateFreight } from "@/core/delivery/freight-simulator";
-import { STORE_ORIGIN } from "@/core/delivery/quote";
 import type { DeliveryRules } from "@/core/store/delivery-rules";
 import { formatCents } from "@/lib/utils";
 
@@ -26,6 +25,8 @@ const AddressMap = dynamic(() => import("@/components/storefront/address-map"), 
 });
 
 const inputCls = "border-slate-300 bg-white text-slate-900";
+/** Abertura do mapa quando a busca da cidade falha: centro do país (nunca o ponto de outra loja). */
+const NEUTRAL_POINT = { lat: -15.7801, lon: -47.9292 };
 
 type BandDraft = { maxKm: string; fee: string };
 
@@ -55,7 +56,7 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
   const [restrictToCity, setRestrictToCity] = useState(saved.restrictToCity);
   const [city, setCity] = useState(saved.city);
   const [radius, setRadius] = useState(saved.radius);
-  const [baseAddress, setBaseAddress] = useState(saved.baseAddress);
+  const baseAddress = saved.baseAddress;
   const [basePoint, setBasePoint] = useState<{ lat: number; lon: number } | null>(saved.baseLat !== null && saved.baseLon !== null ? { lat: saved.baseLat, lon: saved.baseLon } : null);
   const [picking, setPicking] = useState(false);
   /* Onde o mapa abre quando a loja ainda não tem ponto: o endereço digitado, dentro da cidade (ou o centro da cidade). */
@@ -113,7 +114,6 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
     setRestrictToCity(saved.restrictToCity);
     setCity(saved.city);
     setRadius(saved.radius);
-    setBaseAddress(saved.baseAddress);
     setBands(saved.bands);
   }
 
@@ -187,9 +187,13 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
                 placeholder="11,0"
               />
             </FormField>
-            <FormField label="Endereço base da loja" hint="Origem usada para medir o raio e calcular o frete.">
-              <Input className={inputCls} value={baseAddress} onChange={(e) => setBaseAddress(e.target.value)} maxLength={200} />
-            </FormField>
+            <div className="rounded-xl bg-slate-50 p-3 text-sm">
+              <p className="font-semibold text-slate-900">Endereço da loja</p>
+              <p className="text-slate-600">{baseAddress || "Ainda não cadastrado."}</p>
+              <a href="/admin/config?aba=loja" className="text-xs font-semibold text-slate-700 underline">
+                Alterar em Configurações → Loja & horários
+              </a>
+            </div>
             <div className="space-y-2 rounded-xl bg-slate-50 p-3">
               <p className="text-sm font-semibold text-slate-900">Ponto exato da loja no mapa</p>
               <p className="text-xs text-slate-500">
@@ -198,8 +202,8 @@ export function DeliveryRulesForm({ rules }: { rules: DeliveryRules }) {
               {picking ? (
                 <AddressMap
                   storeMode
-                  lat={mapStart?.lat ?? basePoint?.lat ?? STORE_ORIGIN.lat}
-                  lon={mapStart?.lon ?? basePoint?.lon ?? STORE_ORIGIN.lon}
+                  lat={mapStart?.lat ?? basePoint?.lat ?? NEUTRAL_POINT.lat}
+                  lon={mapStart?.lon ?? basePoint?.lon ?? NEUTRAL_POINT.lon}
                   city={city}
                   onConfirm={(lat, lon) => {
                     setBasePoint({ lat, lon });

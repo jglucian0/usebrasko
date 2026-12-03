@@ -1,5 +1,5 @@
 import { buildLabel, type AddressSuggestion } from "@/core/delivery/address";
-import { DEFAULT_DELIVERY_AREA, type DeliveryArea } from "@/core/delivery/area";
+import type { DeliveryArea } from "@/core/delivery/area";
 import { ufOf } from "@/core/delivery/city";
 
 export const UA = "delivery-storefront-address/1.0";
@@ -61,8 +61,8 @@ export function mapPhotonFeature(f: PhotonFeature, uf = "PR"): AddressSuggestion
   };
 }
 
-/** Consulta o Photon (Komoot), com viés de localização para a cidade da loja (Maringá se não for informada). */
-export async function photonSearch(query: string, limit: number, area: DeliveryArea = DEFAULT_DELIVERY_AREA): Promise<AddressSuggestion[]> {
+/** Consulta o Photon (Komoot), com viés de localização para a cidade da loja. */
+export async function photonSearch(query: string, limit: number, area: DeliveryArea): Promise<AddressSuggestion[]> {
   const url = new URL("https://photon.komoot.io/api/");
   url.searchParams.set("q", query);
   url.searchParams.set("limit", String(limit));

@@ -96,6 +96,7 @@ import {
 import { recordTimelineEvent } from "@/infra/db/timeline";
 
 import { failure, fromZod, success, type ActionResult } from "./result";
+import { ownerPhoneTakenByOtherTenant } from "@/infra/receipts/platform-intake";
 
 /* ------------------------------------------------------------------ */
 /* Infra interna                                                       */
@@ -137,11 +138,11 @@ export type AdminStoreSettings = {
   slug: string;
   phoneWhatsapp: string | null;
   address: string | null;
+  hasPhysicalAddress: boolean;
+  /** Interno (só o proprietário recebe este campo). */
+  ownerPhone: string | null;
   logoUrl: string | null;
   instagramHandle: string | null;
-  heroBadgeText: string | null;
-  heroTitle: string | null;
-  heroSubtitle: string | null;
   primaryColor: string;
   minOrderCents: number;
   autoAcceptOrders: boolean;
@@ -186,9 +187,6 @@ export async function getAdminStoreSettings(): Promise<AdminStoreSettings | null
       phoneWhatsapp: tenants.phoneWhatsapp,
       logoUrl: tenants.logoUrl,
       instagramHandle: tenants.instagramHandle,
-      heroBadgeText: tenants.heroBadgeText,
-      heroTitle: tenants.heroTitle,
-      heroSubtitle: tenants.heroSubtitle,
       primaryColor: tenants.primaryColor,
       minOrderCents: tenants.minOrderCents,
     })
@@ -201,10 +199,17 @@ export async function getAdminStoreSettings(): Promise<AdminStoreSettings | null
   return {
     ...tenant,
     address: settings.address,
+    hasPhysicalAddress: settings.hasPhysicalAddress,
+    ownerPhone: session.role === "OWNER" ? await loadOwnerPhone(session.tenantId) : null,
     autoAcceptOrders: settings.autoAcceptOrders,
     estimatedDeliveryMinutes: settings.estimatedDeliveryMinutes,
     openingHours: settings.openingHours,
   };
+}
+
+async function loadOwnerPhone(tenantId: string): Promise<string | null> {
+  const [row] = await db.select({ phone: storeSettings.ownerPhone }).from(storeSettings).where(eq(storeSettings.tenantId, tenantId)).limit(1);
+  return row?.phone ?? null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -898,6 +903,11 @@ export async function saveStoreSettings(input: unknown): Promise<ActionResult> {
     const instagram = data.instagramHandle ? normalizeInstagramHandle(data.instagramHandle) : null;
     if (data.instagramHandle && !instagram) return failure("Instagram inválido. Use só o @ da loja (ex.: @minhaloja).");
 
+    const ownerPhone = data.ownerPhone === undefined ? undefined : (data.ownerPhone ?? "").replace(/\D/g, "") || null;
+    if (ownerPhone && (await ownerPhoneTakenByOtherTenant(ownerPhone, session.tenantId))) {
+      return failure("O telefone do proprietário já é o de outra loja. Use o seu próprio número.");
+    }
+
     await db.batch([
       db
         .update(tenants)
@@ -905,11 +915,8 @@ export async function saveStoreSettings(input: unknown): Promise<ActionResult> {
           name: data.name,
           phoneWhatsapp: data.phoneWhatsapp ? `55${data.phoneWhatsapp}` : null,
           logoUrl: data.logoUrl ?? null,
-          /* Campos da vitrine: ausente = mantém; nulo/vazio = limpa. */
+          /* Ausente = mantém; nulo/vazio = limpa. */
           ...(data.instagramHandle !== undefined ? { instagramHandle: instagram } : {}),
-          ...(data.heroBadgeText !== undefined ? { heroBadgeText: data.heroBadgeText?.trim() || null } : {}),
-          ...(data.heroTitle !== undefined ? { heroTitle: data.heroTitle?.trim() || null } : {}),
-          ...(data.heroSubtitle !== undefined ? { heroSubtitle: data.heroSubtitle?.trim() || null } : {}),
           primaryColor: data.primaryColor,
           minOrderCents: data.minOrderCents,
         })
@@ -921,6 +928,8 @@ export async function saveStoreSettings(input: unknown): Promise<ActionResult> {
           estimatedDeliveryMinutes: data.estimatedDeliveryMinutes,
           openingHours: data.openingHours,
           address: data.address || null,
+          ...(data.hasPhysicalAddress !== undefined ? { hasPhysicalAddress: data.hasPhysicalAddress } : {}),
+          ...(ownerPhone !== undefined ? { ownerPhone } : {}),
         })
         .where(eq(storeSettings.tenantId, session.tenantId)),
     ]);
@@ -962,10 +971,10 @@ export async function saveDeliveryRules(input: unknown): Promise<ActionResult> {
     const parsed = deliveryRulesSchema.safeParse(input);
     if (!parsed.success) return fromZod(parsed.error);
 
-    await loadStoreSettings(session.tenantId); // garante o registro único
+    const current = await loadStoreSettings(session.tenantId); // garante o registro único
     await db
       .update(storeSettings)
-      .set({ deliveryRules: parsed.data })
+      .set({ deliveryRules: { ...parsed.data, baseAddress: current?.address?.trim() || parsed.data.baseAddress } })
       .where(eq(storeSettings.tenantId, session.tenantId));
 
     revalidateStoreCache(CACHE_TAGS.deliveryRules);

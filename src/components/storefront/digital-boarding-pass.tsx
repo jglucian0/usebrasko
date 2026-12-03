@@ -28,14 +28,17 @@ const MODES: { id: Mode; label: string }[] = [
 export function DigitalBoardingPass({
   cards,
   storeOpen,
-  route = { originCode: "MGA", originLabel: "Cozinha" },
+  route = { originCode: "LOJA", originLabel: "Cozinha" },
   quickOrder,
   light = false,
+  pickupAvailable = true,
 }: {
   cards: CarouselCard[];
   storeOpen: boolean;
   /** Origem exibida no bilhete (código grande + rótulo). */
   route?: { originCode: string; originLabel: string };
+  /** false = loja sem balcão: o seletor Entrega/Retirada some. */
+  pickupAvailable?: boolean;
   /** Com valor, o cartão vira o Pedido Rápido (produto sugerido + quantidade + Adicionar) em vez da rota ✈. */
   quickOrder?: { item: QuickOrderItem | null; candidates?: QuickOrderItem[] };
   /** Fundo claro: cartão branco com textos escuros (variáveis --surface-* do hero). Só no pedido rápido. */
@@ -91,7 +94,7 @@ export function DigitalBoardingPass({
       {/* Parte inferior: modalidade + ações */}
       <div className="relative space-y-4 px-6 py-5 max-md:flex max-md:items-center max-md:justify-between max-md:gap-2 max-md:space-y-0 max-md:p-3 max-md:pt-2">
         <div role="radiogroup" aria-label="Modalidade do pedido" className="flex gap-6 max-md:shrink-0 max-md:gap-4">
-          {MODES.map(({ id, label }) => (
+          {MODES.filter((m) => pickupAvailable || m.id === "DELIVERY").map(({ id, label }) => (
             <button
               key={id}
               type="button"

@@ -125,7 +125,7 @@ beforeEach(() => {
   catalogLoads.n = 0;
   wa.text.mockReset().mockResolvedValue({});
   pix.fn.mockReset();
-  h.rows.set(tenants, [{ id: "t1", minOrderCents: 0 }]);
+  h.rows.set(tenants, [{ id: "t1", slug: "passaporteburguer", minOrderCents: 0 }]);
   catalog.value = [
     {
       id: "c1",

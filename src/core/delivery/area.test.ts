@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { areaCityLabel, DEFAULT_DELIVERY_AREA, deliveryAreaFor, deliveryAreaFromRules, parseServiceCity } from "./area";
+import { areaCityLabel, PASSPORT_DELIVERY_AREA, deliveryAreaFor, deliveryAreaFromRules, parseServiceCity } from "./area";
 import { calculateDeliveryQuote } from "./quote";
 
 const ARMAZEM_RULES = {
@@ -32,7 +32,7 @@ describe("deliveryAreaFromRules", () => {
     expect(area.tiers).toEqual([{ maxKm: 3, feeCents: 0 }, { maxKm: 5, feeCents: 399 }]);
   });
   it("a marca própria fica com as constantes de sempre, ignorando as regras", () => {
-    expect(deliveryAreaFor(true, ARMAZEM_RULES)).toBe(DEFAULT_DELIVERY_AREA);
+    expect(deliveryAreaFor(true, ARMAZEM_RULES)).toBe(PASSPORT_DELIVERY_AREA);
     expect(deliveryAreaFor(false, ARMAZEM_RULES).cityKey).toBe("manoel ribas");
   });
 });
@@ -59,9 +59,9 @@ describe("calculateDeliveryQuote com a área da loja", () => {
     const noPin = deliveryAreaFromRules({ ...ARMAZEM_RULES, baseLatitude: undefined, baseLongitude: undefined });
     expect(calculateDeliveryQuote(-24.52, -51.67, "Manoel Ribas", noPin)).toMatchObject({ deliverable: false });
   });
-  it("sem área informada, Maringá como sempre", () => {
-    expect(calculateDeliveryQuote(-23.4139, -51.9378, "Maringá")).toMatchObject({ deliverable: true, feeCents: 699 });
-    expect(calculateDeliveryQuote(-23.4139, -51.9378, "Londrina")).toMatchObject({ deliverable: false, message: "Entregamos apenas em Maringá-PR." });
-    expect(areaCityLabel(DEFAULT_DELIVERY_AREA)).toBe("Maringá-PR");
+  it("a área da marca própria continua a histórica", () => {
+    expect(calculateDeliveryQuote(-23.4139, -51.9378, "Maringá", PASSPORT_DELIVERY_AREA)).toMatchObject({ deliverable: true, feeCents: 699 });
+    expect(calculateDeliveryQuote(-23.4139, -51.9378, "Londrina", PASSPORT_DELIVERY_AREA)).toMatchObject({ deliverable: false, message: "Entregamos apenas em Maringá-PR." });
+    expect(areaCityLabel(PASSPORT_DELIVERY_AREA)).toBe("Maringá-PR");
   });
 });

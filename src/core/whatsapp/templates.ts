@@ -2,7 +2,7 @@
  * Catálogo dos modelos (templates) de WhatsApp que o sistema envia FORA da janela de 24 h. Regra PURA, uma só fonte:
  * o texto que o operador cadastra na Meta, a ordem das variáveis ({{1}}, {{2}}…) e os exemplos que a Meta exige.
  *
- * O NOME DA LOJA É VARIÁVEL ("do Passaporte Burguer", "de Divino Burguer"): o mesmo modelo serve a todas as lojas e o
+ * O NOME DA LOJA É VARIÁVEL ("da Padaria Sol", "de Divino Burguer"): o mesmo modelo serve a todas as lojas e o
  * "do/da/de" vem escrito na própria frase da loja (ver `resolveStorePhrase`). Cada loja tem a SUA conta WhatsApp Business
  * (cobrança separada), então os mesmos modelos precisam ser criados em cada conta, com os mesmos nomes.
  *
@@ -40,7 +40,7 @@ const OPT_OUT_FOOTER = "Para não receber mais mensagens, responda PARAR.";
 
 const nome: TemplateVar = { key: "nome", label: "Primeiro nome do cliente", example: "João" };
 const atendente: TemplateVar = { key: "atendente", label: "Nome da atendente", example: "Malu" };
-const loja: TemplateVar = { key: "loja", label: 'A loja com o "do/da/de" (frase da loja)', example: "do Passaporte Burguer" };
+const loja: TemplateVar = { key: "loja", label: 'A loja com o "do/da/de" (frase da loja)', example: "da Padaria Sol" };
 
 export const TEMPLATE_SPECS: readonly TemplateSpec[] = [
   {
