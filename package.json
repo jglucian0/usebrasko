@@ -22,6 +22,7 @@
     "db:sync-descriptions": "tsx --env-file=.env.local src/infra/db/sync-descriptions.ts",
     "db:migrate-bot-messages": "tsx --env-file=.env.local src/infra/db/migrate-bot-messages.ts",
     "db:migrate-bot-knowledge": "tsx --env-file=.env.local src/infra/db/migrate-bot-knowledge.ts",
+    "db:migrate-seo": "tsx --env-file=.env.local src/infra/db/migrate-seo.ts",
     "db:migrate-bot-persona": "tsx --env-file=.env.local src/infra/db/migrate-bot-persona.ts",
     "db:migrate-marketing-ruler": "tsx --env-file=.env.local src/infra/db/migrate-marketing-ruler.ts",
     "db:migrate-order-ratings": "tsx --env-file=.env.local src/infra/db/migrate-order-ratings.ts",

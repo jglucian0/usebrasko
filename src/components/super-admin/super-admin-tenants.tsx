@@ -36,6 +36,10 @@ type Draft = {
   moduleDineIn: boolean;
   moduleMarketing: boolean;
   moduleErpFinance: boolean;
+  seoTitle: string;
+  seoDescription: string;
+  seoImageUrl: string;
+  seoHidden: boolean;
   ownerName: string;
   ownerEmail: string;
   ownerPassword: string;
@@ -58,6 +62,10 @@ const NEW_DRAFT: Draft = {
   moduleDineIn: false,
   moduleMarketing: false,
   moduleErpFinance: false,
+  seoTitle: "",
+  seoDescription: "",
+  seoImageUrl: "",
+  seoHidden: false,
   ownerName: "",
   ownerEmail: "",
   ownerPassword: "",
@@ -81,6 +89,10 @@ function draftFrom(t: TenantOverview): Draft {
     moduleDineIn: t.modules.dineIn,
     moduleMarketing: t.modules.marketing,
     moduleErpFinance: t.modules.erpFinance,
+    seoTitle: t.seo.title ?? "",
+    seoDescription: t.seo.description ?? "",
+    seoImageUrl: t.seo.ogImageUrl ?? "",
+    seoHidden: t.seo.hidden,
   };
 }
 
@@ -229,6 +241,10 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
             backgroundColor: draft.backgroundColor,
             niche: draft.niche,
             newOwnerPassword: draft.ownerPassword,
+            seoTitle: draft.seoTitle,
+            seoDescription: draft.seoDescription,
+            seoImageUrl: draft.seoImageUrl,
+            seoHidden: draft.seoHidden,
             ...loyalty,
           })
         : await createTenantAction({
@@ -405,6 +421,22 @@ function TenantDrawer({ editing, onClose, platform }: { editing: TenantOverview 
             <Check checked={draft.moduleMarketing} onChange={(v) => set("moduleMarketing", v)} label="Marketing e fidelidade" hint="Régua de disparos, programa de fidelidade e cupons." />
             <Check checked={draft.moduleErpFinance} onChange={(v) => set("moduleErpFinance", v)} label="Gestão avançada" hint="Estoque, fichas técnicas, DRE e conciliação." />
           </section>
+
+          {editing ? (
+            <section className="space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Busca e compartilhamento (opcional)</h3>
+              <Field label="Título no Google" error={err("seoTitle")} hint="Vazio = gerado a partir do nome da loja.">
+                <input className={field} maxLength={70} value={draft.seoTitle} onChange={(e) => set("seoTitle", e.target.value)} />
+              </Field>
+              <Field label="Descrição" error={err("seoDescription")} hint="Vazio = gerada com a cidade, o tipo de negócio e as categorias.">
+                <textarea className={`${field} h-20 py-2`} maxLength={200} value={draft.seoDescription} onChange={(e) => set("seoDescription", e.target.value)} />
+              </Field>
+              <Field label="Imagem de compartilhamento (link https)" error={err("seoImageUrl")} hint="Ideal 1200×630. Vazio = logo da loja.">
+                <input className={field} placeholder="https://cdn.usebrasko.com.br/..." value={draft.seoImageUrl} onChange={(e) => set("seoImageUrl", e.target.value)} />
+              </Field>
+              <Check checked={draft.seoHidden} onChange={(v) => set("seoHidden", v)} label="Loja em rascunho ou inativa" hint="Continua no ar, mas fica fora do Google e sem sitemap." />
+            </section>
+          ) : null}
 
           <section className="space-y-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">{editing ? "Proprietário" : "Proprietário inicial"}</h3>

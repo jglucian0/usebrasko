@@ -71,6 +71,7 @@ const MIGRATIONS = [
   "customer-portal",
   "single-source",
   "cash-register",
+  "seo",
 ];
 
 console.log(`Migrando com ${envFile}\n`);

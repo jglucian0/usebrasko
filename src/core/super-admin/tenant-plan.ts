@@ -3,6 +3,7 @@ import { z } from "zod";
 import { customerPortalThemeSchema } from "@/core/customer/portal";
 import { loyaltyProgramSchema, resolveLoyalty } from "@/core/loyalty/program";
 import { DEFAULT_ASSISTANT_NAME } from "@/core/onboarding/assistant";
+import { SEO_DESCRIPTION_MAX, SEO_TITLE_MAX, toStoredTenantSeo } from "@/core/seo/tenant-seo";
 import { DEFAULT_BOT_MESSAGES } from "@/core/store/bot-messages";
 import { DEFAULT_DINE_IN_SETTINGS } from "@/core/store/dine-in-settings";
 import { DEFAULT_NICHE, nicheSchema } from "@/core/store/niche";
@@ -108,6 +109,16 @@ export const updateTenantSchema = z
     ...loyaltyFields,
     ...portalFields,
     ...modulesInputSchema.shape,
+    /** SEO opcional: vazio = gerado do cadastro; os quatro ausentes = não mexe. */
+    seoTitle: z.string().trim().max(SEO_TITLE_MAX, `Até ${SEO_TITLE_MAX} caracteres.`).optional(),
+    seoDescription: z.string().trim().max(SEO_DESCRIPTION_MAX, `Até ${SEO_DESCRIPTION_MAX} caracteres.`).optional(),
+    seoImageUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((v) => v === "" || /^https:\/\/[^\s"'<>]+$/i.test(v), "Use um link https:// de imagem (ou deixe vazio).")
+      .optional(),
+    seoHidden: z.boolean().optional(),
     /** Vazio = não mexe na senha do proprietário. */
     newOwnerPassword: z
       .string()
@@ -121,6 +132,13 @@ export const updateTenantSchema = z
     if (!loyalty.success) ctx.addIssue({ code: "custom", message: loyalty.error.issues[0].message, path: ["loyaltyIcon"] });
   });
 export type UpdateTenantInput = z.infer<typeof updateTenantSchema>;
+
+/** O que gravar em `tenants.seo`; `undefined` = o formulário não mandou nada, não mexe. */
+export function seoFromInput(input: Pick<UpdateTenantInput, "seoTitle" | "seoDescription" | "seoImageUrl" | "seoHidden">) {
+  const { seoTitle, seoDescription, seoImageUrl, seoHidden } = input;
+  if (seoTitle === undefined && seoDescription === undefined && seoImageUrl === undefined && seoHidden === undefined) return undefined;
+  return toStoredTenantSeo({ title: seoTitle ?? "", description: seoDescription ?? "", ogImageUrl: seoImageUrl ?? "", hidden: seoHidden ?? false });
+}
 
 /** Carimbos só existem no tema de viagem: fora dele a coleção fica sempre desligada. */
 export function customerPortalFromInput(input: { customerPortalTheme: "STANDARD" | "PASSPORT_TRAVEL"; enableStampsCollection: boolean }) {

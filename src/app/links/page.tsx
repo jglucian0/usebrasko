@@ -9,8 +9,9 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 
 import { getStorefrontData } from "@/actions/storefront";
 import { readableOn, safePrimaryColor } from "@/core/customer/portal";
@@ -18,45 +19,36 @@ import { summarizeOpeningHours } from "@/core/store/hours-summary";
 import { isInternalLink, resolveStoreLinks, storeLinksPage, type LinkIcon } from "@/core/store/links-page";
 import { showcasePalette } from "@/core/storefront/hero";
 import { PASSPORT_LINKS_STYLE } from "@/core/themes/passport-travel/identity";
-import { getBrandOrDefault } from "@/infra/brand/get-brand";
-import { OG_IMAGE } from "@/lib/site";
+import { buildStorePageMetadata } from "@/core/seo/tenant-seo";
+import { getRequestBrand, type RequestBrand } from "@/infra/brand/get-brand";
+import { publicPageViewport } from "@/infra/seo/page-metadata";
+import { getRequestSite } from "@/infra/seo/request-seo";
 
 /* Depende do endereço (loja) de cada visita: nunca pode ser servida do cache de outra loja. */
 export const dynamic = "force-dynamic";
 
 /** A página desta loja: o que o dono salvou ou, sem nada salvo, o ponto de partida dela (o mesmo que o editor mostra). */
-function pageOf(found: Awaited<ReturnType<typeof getBrandOrDefault>>, phone: string | null | undefined) {
+function pageOf(found: RequestBrand, phone: string | null | undefined) {
   const { brand } = found;
   return storeLinksPage(found.linksPage, { flagship: brand.flagship, phone, address: brand.address, instagramUrl: brand.instagramUrl });
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  const found = await getBrandOrDefault();
-  const { brand, logoUrl } = found;
+  const site = await getRequestSite();
+  if (site.kind !== "STORE") return { title: "Links", robots: { index: false, follow: false } };
+  const { found, seo, canonical } = site.store;
   const page = pageOf(found, found.phoneWhatsapp);
-  const title = page.title ?? brand.name;
-  const slogan = page.tagline ?? brand.slogan ?? "";
-  const image = brand.flagship ? OG_IMAGE : logoUrl ? { url: logoUrl, alt: brand.ogAlt } : null;
-  return {
+  const slogan = page.tagline ?? found.brand.slogan ?? "";
+  return buildStorePageMetadata(seo, canonical, {
+    path: "/links",
     title: "Links",
-    description: `${slogan ? `${slogan} ` : ""}Peça pelo site, fale no WhatsApp e acompanhe o ${brand.name}.`,
-    alternates: { canonical: "/links" },
-    openGraph: {
-      type: "website",
-      locale: "pt_BR",
-      url: "/links",
-      siteName: brand.name,
-      title,
-      description: slogan || brand.description,
-      ...(image ? { images: [image] } : {}),
-    },
-    twitter: {
-      card: image ? "summary_large_image" : "summary",
-      title,
-      description: slogan || brand.description,
-      ...(image ? { images: [image.url] } : {}),
-    },
-  };
+    shareTitle: page.title ?? found.brand.name,
+    description: `${slogan ? `${slogan} ` : ""}Peça pelo site, fale no WhatsApp e acompanhe o ${found.brand.name}.`,
+  });
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  return publicPageViewport();
 }
 
 const ICONS: Record<LinkIcon, LucideIcon> = {
@@ -74,7 +66,9 @@ const base =
   "group grid w-full grid-cols-[1.5rem_1fr_1.5rem] items-center gap-3 rounded-xl border px-4 py-4 text-center font-semibold transition duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]";
 
 export default async function LinksPage() {
-  const [data, found] = await Promise.all([getStorefrontData().catch(() => null), getBrandOrDefault()]);
+  const [data, found] = await Promise.all([getStorefrontData().catch(() => null), getRequestBrand()]);
+  /* Raiz da plataforma, painel e endereço sem loja não têm página de links. */
+  if (!found) notFound();
   const { brand, logoUrl } = found;
   /* Um motor só para todas as lojas: muda apenas a paleta (a cor da loja; a de marca própria tem a dela no tema). */
   const accent = brand.flagship ? PASSPORT_LINKS_STYLE.accent : safePrimaryColor(found.primaryColor);

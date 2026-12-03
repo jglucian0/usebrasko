@@ -1,19 +1,32 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 
 import { getStorefrontData } from "@/actions/storefront";
+import { PlatformHome } from "@/components/platform/platform-home";
 import { HeroSwitch } from "@/components/storefront/hero-switch";
 import { Menu } from "@/components/storefront/menu";
 import { RestaurantJsonLd } from "@/components/storefront/restaurant-json-ld";
 import { StorefrontShell } from "@/components/storefront/storefront-shell";
 import { resolveHeroTheme } from "@/core/storefront/hero";
+import { publicPageViewport, storefrontPageMetadata } from "@/infra/seo/page-metadata";
+import { getRequestSite } from "@/infra/seo/request-seo";
 
-export const metadata: Metadata = {
-  alternates: { canonical: "/" },
-  robots: { index: true, follow: true },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return storefrontPageMetadata("/");
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  return publicPageViewport();
+}
 
 export default async function StorefrontPage() {
+  const site = await getRequestSite();
+  /* Raiz da plataforma (usebrasko.com.br): página institucional, nunca uma loja. */
+  if (site.kind === "PLATFORM") {
+    const panel = process.env.PLATFORM_PANEL_HOST;
+    return <PlatformHome origin={site.origin} loginUrl={panel ? `https://${panel}/admin/login` : "/admin/login"} />;
+  }
+
   const data = await getStorefrontData();
 
   /* Endereço sem loja (subdomínio inexistente, domínio não cadastrado): 404 de verdade, resolvido pelo índice em cache. */

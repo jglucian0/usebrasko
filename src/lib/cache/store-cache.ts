@@ -43,6 +43,8 @@ export type CachedTenant = {
   enableStampsCollection: boolean;
   /** Tema do site do cliente (cru do banco; use resolveStoreTheme). */
   theme: unknown;
+  /** SEO opcional do operador (cru do banco; use resolveTenantSeo). */
+  seo?: unknown;
   minOrderCents: number;
 };
 
@@ -96,6 +98,7 @@ export function getCachedStoreConfig(tenantId: string): Promise<CachedStoreConfi
           customerPortalTheme: tenants.customerPortalTheme,
           enableStampsCollection: tenants.enableStampsCollection,
           theme: tenants.theme,
+          seo: tenants.seo,
           minOrderCents: tenants.minOrderCents,
         })
         .from(tenants)

@@ -7,7 +7,7 @@ import { LegalPage, type LegalSection } from "@/components/legal/legal-page";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { brand } = await getBrandOrDefault();
-  return { title: "Política de Privacidade", description: `Como o ${brand.name} coleta, usa e protege seus dados pessoais.` };
+  return { alternates: { canonical: "/privacidade" }, title: "Política de Privacidade", description: `Como o ${brand.name} coleta, usa e protege seus dados pessoais.` };
 }
 
 async function loadContact(): Promise<LegalContact> {

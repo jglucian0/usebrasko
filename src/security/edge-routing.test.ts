@@ -17,12 +17,21 @@ const call = async (url: string, init: { method?: string; cookie?: string } = {}
 };
 
 describe("roteamento de borda no middleware", () => {
-  it("usebrasko.com.br e www levam ao login do painel (redirecionamento temporário)", async () => {
+  it("usebrasko.com.br e www: / é o site institucional, indexável; o painel vai para o app.", async () => {
     for (const host of ["usebrasko.com.br", "www.usebrasko.com.br"]) {
       const res = await call(`https://${host}/`);
-      expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toBe("https://app.usebrasko.com.br/admin/login");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("X-Robots-Tag")).toBeNull();
+      const admin = await call(`https://${host}/admin/pedidos`);
+      expect(admin.headers.get("location")).toBe("https://app.usebrasko.com.br/admin/pedidos");
     }
+  });
+
+  it("rotas internas saem com noindex em qualquer domínio; o cardápio não", async () => {
+    for (const path of ["/checkout", "/garcom", "/api/orders/live", "/pedido/1/pagamento"]) {
+      expect((await call(`https://divinoburguer.usebrasko.com.br${path}`)).headers.get("X-Robots-Tag")).toContain("noindex");
+    }
+    expect((await call("https://divinoburguer.usebrasko.com.br/cardapio")).headers.get("X-Robots-Tag")).toBeNull();
   });
 
   it("app.usebrasko.com.br: / vai ao login sem sessão e aos pedidos com sessão de operador", async () => {

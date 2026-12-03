@@ -31,3 +31,22 @@ export function getStorefrontOrigin(tenantId: string): Promise<string> {
     { tags: ["tenant"], revalidate: 3600 },
   )().catch(() => SITE_URL);
 }
+
+/** Domínio próprio de cardápio da loja (o primário vence), para a URL canônica; nulo = só o endereço da plataforma. */
+export function getCachedPrimaryHost(tenantId: string): Promise<string | null> {
+  return unstable_cache(
+    async () => {
+      const [domain] = await db
+        .select({ host: tenantDomains.host })
+        .from(tenantDomains)
+        .where(and(eq(tenantDomains.tenantId, tenantId), eq(tenantDomains.kind, "STOREFRONT")))
+        .orderBy(desc(tenantDomains.isPrimary), asc(tenantDomains.createdAt))
+        .limit(1);
+      if (domain) return domain.host;
+      const [tenant] = await db.select({ host: tenants.customDomain }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+      return tenant?.host ?? null;
+    },
+    ["primary-host", tenantId],
+    { tags: ["tenant"], revalidate: 3600 },
+  )();
+}

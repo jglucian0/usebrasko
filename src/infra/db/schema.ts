@@ -1,3 +1,4 @@
+import type { StoredTenantSeo } from "../../core/seo/tenant-seo";
 import { relations, sql } from "drizzle-orm";
 import {
   bigint,
@@ -155,7 +156,10 @@ export const tenants = pgTable(
     minOrderCents: integer("min_order_cents").notNull().default(0),
     isManuallyClosed: boolean("is_manually_closed").notNull().default(false),
     openingHours: jsonb("opening_hours").$type<OpeningHours>().notNull(),
+    /** SEO opcional definido pelo operador (core/seo/tenant-seo.ts); nulo = gerado do cadastro e indexável. */
+    seo: jsonb("seo").$type<StoredTenantSeo>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
   (t) => [
     uniqueIndex("tenants_slug_uq").on(t.slug),
@@ -286,6 +290,7 @@ export const categories = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
   (t) => [index("categories_tenant_idx").on(t.tenantId, t.sortOrder)],
 );
@@ -313,6 +318,7 @@ export const products = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
     /** Código PDV do produto no Saipos (opcional). */
     saiposCode: text("saipos_code"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
   },
   (t) => [
     index("products_tenant_idx").on(t.tenantId),

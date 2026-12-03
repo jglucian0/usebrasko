@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { classifyHost, normalizeHost, parseHostConfig } from "@/core/tenant/host";
+import { isPrivatePath } from "@/core/seo/private-paths";
 import { resolveEdgeRoute } from "@/core/tenant/route";
 import { ADMIN_COOKIE, verifyAdminToken } from "@/infra/auth/session";
 import { SUPER_ADMIN_COOKIE, verifySuperAdminToken } from "@/infra/auth/super-admin-session";
@@ -137,7 +138,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const response = NextResponse.next({ request: { headers } });
-  if (shouldNoIndex(host) || isSuperAdminPage(pathname) || isSuperAdminApi(pathname)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (shouldNoIndex(host) || isPrivatePath(pathname)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
   return response;
 }
 

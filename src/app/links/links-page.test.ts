@@ -11,7 +11,9 @@ const hours = { "0": { enabled: false, open: "", close: "" }, "1": day, "2": day
 const state = vi.hoisted(() => ({ found: null as unknown, data: null as unknown }));
 
 vi.mock("@/actions/storefront", () => ({ getStorefrontData: async () => state.data }));
-vi.mock("@/infra/brand/get-brand", () => ({ getBrandOrDefault: async () => state.found }));
+vi.mock("@/infra/brand/get-brand", () => ({ getRequestBrand: async () => state.found }));
+vi.mock("@/infra/seo/request-seo", () => ({ getRequestSite: async () => ({ kind: "PRIVATE" }) }));
+vi.mock("@/infra/seo/page-metadata", () => ({ publicPageViewport: async () => ({}) }));
 vi.mock("next/image", async () => {
   const { createElement } = await import("react");
   return {

@@ -15,7 +15,7 @@ Matriz de roteamento (regra em `src/core/tenant/route.ts`, executada no middlewa
 
 | Endereço | O que abre |
 | --- | --- |
-| `usebrasko.com.br`, `www.usebrasko.com.br` | `/` redireciona (307) para `https://app.usebrasko.com.br/admin/login`; `/admin`, `/super-admin`, `/garcom`, `/entregador` vão para o `app.` |
+| `usebrasko.com.br`, `www.usebrasko.com.br` | `/` é o site institucional da Brasko (indexável, canônico sem `www`); `/admin`, `/super-admin`, `/garcom`, `/entregador` vão para o `app.` |
 | `app.usebrasko.com.br` | Painel único: `/` vai ao login (ou aos pedidos com sessão); `/admin/*`, `/garcom`, `/entregador`, `/super-admin` |
 | `<slug>.usebrasko.com.br` | Cardápio da loja (`/`, `/cardapio`), `/admin` (login Brasko da loja), `/garcom`, `/entregador`, `/mesa/[token]`. Slug inexistente = 404 |
 | `<dominio-do-cliente>` e `www.` | Cardápio e áreas da loja, identificada pelo domínio (tabela `tenant_domains`) |

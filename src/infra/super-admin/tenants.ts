@@ -7,11 +7,13 @@ import { resolveCustomerPortal, type CustomerPortalConfig } from "@/core/custome
 import { resolveLoyalty, type LoyaltyProgram } from "@/core/loyalty/program";
 import { resolveDineInSettings } from "@/core/store/dine-in-settings";
 import { resolveNiche, type Niche } from "@/core/store/niche";
+import { resolveTenantSeo, type TenantSeo } from "@/core/seo/tenant-seo";
 import { resolveModules, type StoreModules } from "@/core/store/modules";
 import { getStoreStatus } from "@/core/store/opening-hours";
 import {
   buildTenantCreationPlan,
   customerPortalFromInput,
+  seoFromInput,
   storedModulesFromInput,
   type CreateTenantInput,
   type UpdateTenantInput, themeWithBackground } from "@/core/super-admin/tenant-plan";
@@ -39,6 +41,7 @@ export type TenantOverview = {
   loyalty: LoyaltyProgram;
   customerPortal: CustomerPortalConfig;
   niche: Niche;
+  seo: TenantSeo;
   ownerEmail: string | null;
   /** Pedidos da loja (a exclusão pede confirmação extra quando há). */
   orderCount: number;
@@ -56,6 +59,7 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
         slug: tenants.slug,
         primaryColor: tenants.primaryColor,
         theme: tenants.theme,
+        seo: tenants.seo,
         createdAt: tenants.createdAt,
         loyaltyProgramName: tenants.loyaltyProgramName,
         loyaltyUnitLabel: tenants.loyaltyUnitLabel,
@@ -102,6 +106,7 @@ export async function listTenantsOverview(now: Date = new Date()): Promise<Tenan
     loyalty: resolveLoyalty({ name: r.loyaltyProgramName, unitLabel: r.loyaltyUnitLabel, mode: r.loyaltyMode, icon: r.loyaltyIcon }),
     customerPortal: resolveCustomerPortal({ theme: r.customerPortalTheme, enableStampsCollection: r.enableStampsCollection }),
     niche: resolveNiche(r.niche),
+    seo: resolveTenantSeo(r.seo),
     ownerEmail: ownerOf.get(r.id) ?? null,
     orderCount: countOf.get(r.id) ?? 0,
     isPlatformDefault: isDefaultTenantSlug(r.slug),
@@ -153,6 +158,7 @@ export async function updateTenantAsOperator(input: UpdateTenantInput): Promise<
   const [tenant] = await db.select({ id: tenants.id, slug: tenants.slug, theme: tenants.theme }).from(tenants).where(eq(tenants.id, input.tenantId)).limit(1);
   if (!tenant) return { ok: false, error: "Loja não encontrada." };
   const theme = themeWithBackground(tenant.theme, input.backgroundColor);
+  const seo = seoFromInput(input);
 
   if (input.host) {
     const [hostTaken] = await db.select({ tenantId: tenantDomains.tenantId }).from(tenantDomains).where(eq(tenantDomains.host, input.host)).limit(1);
@@ -182,6 +188,7 @@ export async function updateTenantAsOperator(input: UpdateTenantInput): Promise<
         name: input.name,
         primaryColor: input.primaryColor,
         ...(theme !== undefined ? { theme } : {}),
+        ...(seo !== undefined ? { seo } : {}),
         niche: input.niche,
         loyaltyProgramName: input.loyaltyProgramName.trim(),
         loyaltyUnitLabel: input.loyaltyUnitLabel.trim(),

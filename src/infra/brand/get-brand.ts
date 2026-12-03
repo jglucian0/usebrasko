@@ -6,7 +6,7 @@ import { buildStoreBrand, originFromHost, PLATFORM_BRAND, type StoreBrand } from
 import { resolveStoreTheme, type StoreTheme } from "@/core/brand/store-theme";
 import { getTenantRef } from "@/infra/tenant/resolve";
 import { getCachedStoreConfig } from "@/lib/cache/store-cache";
-import { SITE_URL } from "@/lib/site";
+import { platformOrigin } from "@/core/seo/platform";
 import { isPassportBrand } from "@/core/themes/passport-travel/identity";
 
 export type RequestBrand = {
@@ -48,7 +48,7 @@ export const getRequestBrand = cache(async (): Promise<RequestBrand | null> => {
     });
     return {
       brand,
-      origin: originFromHost(h.get("x-tenant-host")) ?? SITE_URL,
+      origin: originFromHost(h.get("x-tenant-host")) ?? platformOrigin(process.env.PLATFORM_BASE_DOMAIN),
       logoUrl: config.tenant.logoUrl,
       panelLogoUrl: config.tenant.panelLogoUrl,
       primaryColor: config.tenant.primaryColor,
@@ -71,7 +71,7 @@ export async function getBrandOrDefault(): Promise<RequestBrand> {
   if (found) return found;
   return {
     brand: buildStoreBrand({ name: PLATFORM_BRAND.name, slug: "brasko", address: null, flagship: false }),
-    origin: SITE_URL,
+    origin: platformOrigin(process.env.PLATFORM_BASE_DOMAIN),
     logoUrl: null,
     primaryColor: "#FF5A1F",
     whiteLabel: false,

@@ -8,7 +8,7 @@ import { LegalPage, type LegalSection } from "@/components/legal/legal-page";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { brand } = await getBrandOrDefault();
-  return { title: "Termos de Uso", description: `Condições de uso do site e dos pedidos do ${brand.name}.` };
+  return { alternates: { canonical: "/termos" }, title: "Termos de Uso", description: `Condições de uso do site e dos pedidos do ${brand.name}.` };
 }
 
 async function loadContact(): Promise<LegalContact> {

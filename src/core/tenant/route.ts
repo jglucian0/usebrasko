@@ -3,7 +3,7 @@ import { classifyHost, type HostConfig } from "./host";
 /**
  * Roteamento de borda por endereço (matriz oficial). Regra PURA: o middleware só pergunta o que fazer e executa.
  *
- *  - usebrasko.com.br / www:  `/` leva ao painel; as áreas internas vão para o endereço do painel.
+ *  - usebrasko.com.br / www:  `/` é o site institucional (indexável); as áreas internas vão para o endereço do painel.
  *  - app.usebrasko.com.br:    `/` leva ao login (ou aos pedidos, com sessão).
  *  - <slug>.usebrasko.com.br e domínio próprio: o cardápio e as áreas da loja abrem no próprio endereço.
  *  - painel.<domínio da loja>: `/` leva ao login/pedidos; as páginas do cardápio voltam ao domínio da loja.
@@ -48,7 +48,6 @@ export function resolveEdgeRoute(input: {
     case "PLATFORM_ROOT": {
       if (!config.panelHost) return { action: "next" };
       const panel = `${protocol}://${config.panelHost}`;
-      if (pathname === "/") return { action: "redirect", to: `${panel}${LOGIN}` };
       if (INTERNAL_PREFIXES.some((p) => startsWithSegment(pathname, p))) return { action: "redirect", to: `${panel}${pathname}${search}` };
       return { action: "next" };
     }
