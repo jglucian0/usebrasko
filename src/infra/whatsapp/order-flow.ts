@@ -6,6 +6,8 @@ import { calculateCart, pickBestCoupon, type CalculateCartResult, type CartCoupo
 import { calculateDeliveryQuote, fallbackZoneFor, resolveDeliveryZone, withQuotedFee } from "@/core/delivery/quote";
 import type { CatalogDeliveryZone } from "@/core/schemas/product";
 import { effectiveMinOrderCents } from "@/core/store/min-order";
+import { isOnlinePaymentMethod, ONLINE_UNAVAILABLE_MESSAGE } from "@/core/payments/checkout-options";
+import { isOnlinePaymentAvailable } from "@/infra/payments/tenant-account";
 import { OTHER_ZONE_NAME } from "@/core/store/maringa-zones";
 import { getStoreStatus } from "@/core/store/opening-hours";
 import { documentError, onlyDigits } from "@/core/validation/document";
@@ -221,7 +223,9 @@ export async function finalizeOrderAndCheckout(ctx: ToolContext, input: unknown)
       : requested === "CREDIT_CARD"
         ? "CREDIT_CARD"
         : "PIX";
-  const online = paymentMethod === "PIX" || paymentMethod === "CREDIT_CARD";
+  const online = isOnlinePaymentMethod(paymentMethod);
+  /* Sem conta de cobrança o pedido ficaria preso em "aguardando pagamento": nem é criado. */
+  if (online && !(await isOnlinePaymentAvailable(tenantId))) return { ok: false, error: ONLINE_UNAVAILABLE_MESSAGE };
   const changeForCents = paymentMethod === "CASH" ? (parsed.data.changeForCents ?? null) : null;
   const draft = session?.draftCart;
   if (!session || !draft || draft.length === 0 || !session.customerId) {

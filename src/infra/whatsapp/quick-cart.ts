@@ -9,6 +9,9 @@ import { tenants, tenantWhatsappChannels, whatsappMessages, whatsappSessions, ty
 import { checkRateLimit } from "@/infra/security/rate-limit";
 import { formatCents } from "@/lib/utils";
 
+import { isOnlinePaymentMethod, ONLINE_UNAVAILABLE_MESSAGE } from "@/core/payments/checkout-options";
+import { isOnlinePaymentAvailable } from "@/infra/payments/tenant-account";
+
 import { finalizeOrderAndCheckout, priceCart } from "./order-flow";
 import { checkoutInputSchema, prepareCheckout, saveCheckoutSession } from "./quick-checkout";
 import { verifyWhatsAppToken } from "./session-token";
@@ -61,9 +64,24 @@ export function quickMenuClaimKey(token: string): string {
   return `qm:${createHash("sha256").update(token).digest("hex")}`;
 }
 
+/** Número do canal ativo da loja (só dígitos); nulo sem canal ou se a leitura falhar. */
+async function connectedNumber(tenantId: string): Promise<string | null> {
+  try {
+    const [channel] = await db
+      .select({ displayPhone: tenantWhatsappChannels.displayPhone })
+      .from(tenantWhatsappChannels)
+      .where(and(eq(tenantWhatsappChannels.tenantId, tenantId), eq(tenantWhatsappChannels.status, "ACTIVE")))
+      .limit(1);
+    return (channel?.displayPhone ?? "").replace(/\D/g, "") || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Número do WhatsApp (só dígitos) para o wa.me, SEMPRE o da loja da operação: o número conectado dela ou o telefone
- * público do cadastro. O número do ambiente vale só para a loja padrão (é o dela).
+ * Número do WhatsApp (só dígitos) para o wa.me, SEMPRE o da conversa com a loja da operação: o número CONECTADO dela
+ * (é onde a assistente atende). Sem número conectado: na loja padrão, o do ambiente; nas demais, o telefone público.
+ * O número do ambiente nunca passa na frente de um conectado: ele pode ser o número da verificação (plataforma).
  */
 export async function businessWhatsAppNumber(tenantId?: string | null): Promise<string | null> {
   const digits = (value: string | null | undefined) => (value ?? "").replace(/\D/g, "") || null;
@@ -72,16 +90,12 @@ export async function businessWhatsAppNumber(tenantId?: string | null): Promise<
     if (!id) return null;
     const [tenant] = await db.select({ slug: tenants.slug, phone: tenants.phoneWhatsapp }).from(tenants).where(eq(tenants.id, id)).limit(1);
     if (!tenant) return null;
+    const connected = await connectedNumber(id);
+    if (connected) return connected;
     if (isDefaultTenantSlug(tenant.slug)) {
       return digits(process.env.WHATSAPP_BUSINESS_NUMBER || process.env.STORE_WHATSAPP) ?? digits(tenant.phone);
     }
-    const [channel] = await db
-      .select({ displayPhone: tenantWhatsappChannels.displayPhone })
-      .from(tenantWhatsappChannels)
-      .where(eq(tenantWhatsappChannels.tenantId, id))
-      .limit(1)
-      .catch(() => []);
-    return digits(channel?.displayPhone) ?? digits(tenant.phone);
+    return digits(tenant.phone);
   } catch {
     return null;
   }
@@ -126,6 +140,11 @@ export async function submitQuickCart(raw: unknown): Promise<QuickCartResult> {
 
   const tenantId = await getTenantId();
   if (!tenantId) return { status: 500, body: { ok: false, error: "Loja não encontrada." } };
+
+  /* Loja sem conta de cobrança: recusa antes de validar cadastro ou gravar qualquer coisa. */
+  if (isOnlinePaymentMethod(checkout.paymentMethod ?? "PIX") && !(await isOnlinePaymentAvailable(tenantId))) {
+    return { status: 422, body: { ok: false, error: ONLINE_UNAVAILABLE_MESSAGE } };
+  }
 
   /* Preço, adicionais e disponibilidade vêm 100% do banco; o cliente só diz "o quê" e "quantos". */
   const resolved = await resolveQuickItems(claims.purpose, phone, rawItems);

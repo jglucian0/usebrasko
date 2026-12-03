@@ -42,6 +42,8 @@ vi.mock("@/infra/db", () => {
 });
 
 const catalog = vi.hoisted(() => ({ value: [] as unknown[] }));
+const online = vi.hoisted(() => ({ available: true }));
+vi.mock("@/infra/payments/tenant-account", () => ({ isOnlinePaymentAvailable: async () => online.available }));
 vi.mock("@/infra/db/queries", () => ({ loadCatalog: async () => catalog.value, loadDeliveryZones: async () => [] }));
 vi.mock("@/infra/db/store-settings", () => ({
   loadStoreSettings: async () => ({ isOpenOverride: true, autoAcceptOrders: false, openingHours: {}, deliveryRules: {} }),
@@ -133,6 +135,18 @@ describe("POST /api/whatsapp/cart-submit", () => {
     expect((await call({ token: signWhatsAppToken({ phone: PHONE, purpose: "COMPLETE_REGISTRATION" }), items, checkout: pickup })).status).toBe(401);
     expect((await call({ token: "lixo-lixo-lixo", items, checkout: pickup })).status).toBe(401);
     expect(h.writes).toHaveLength(0);
+  });
+
+  it("loja sem conta de cobrança recusa o pagamento online antes de qualquer gravação", async () => {
+    online.available = false;
+    try {
+      const res = await call({ token: menuToken(), items, checkout: pickup });
+      expect(res.status).toBe(422);
+      expect(h.writes).toHaveLength(0);
+      expect(fin.finalize).not.toHaveBeenCalled();
+    } finally {
+      online.available = true;
+    }
   });
 
   it("400 sem itens ou sem os dados de entrega", async () => {
