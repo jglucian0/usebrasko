@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cycleStartAt,
   HISTORY_LIMIT,
   isCheckoutReady,
   isClosingMessage,
   nextStep,
+  selectCycleMessages,
   selectSessionMessages,
+  SESSION_IDLE_RESET_MS,
 } from "./session-rules";
 
 const at = (iso: string) => new Date(iso);
@@ -27,16 +30,16 @@ describe("selectSessionMessages (isolamento por sessionStartedAt)", () => {
     expect(selectSessionMessages(rows, at("2026-01-01T21:00:00Z"))).toHaveLength(1);
   });
 
-  it("limita às últimas 12 mensagens, mantendo a ordem", () => {
+  it("limita às últimas 10 mensagens, mantendo a ordem", () => {
     const many = Array.from({ length: 30 }, (_, i) => ({
       role: "user",
       content: `m${i}`,
       createdAt: new Date(Date.UTC(2026, 0, 1, 12, i)),
     }));
     const out = selectSessionMessages(many, new Date(0));
-    expect(HISTORY_LIMIT).toBe(12);
-    expect(out).toHaveLength(12);
-    expect(out[0].content).toBe("m18");
+    expect(HISTORY_LIMIT).toBe(10);
+    expect(out).toHaveLength(10);
+    expect(out[0].content).toBe("m20");
     expect(out.at(-1)?.content).toBe("m29");
   });
 
@@ -72,4 +75,29 @@ describe("isClosingMessage (cliente encerrou o papo)", () => {
     "não encerra: %s",
     (t) => expect(isClosingMessage(t)).toBe(false),
   );
+});
+
+describe("ciclo de atendimento", () => {
+  const now = at("2026-01-02T20:00:00Z");
+  const ago = (min: number) => new Date(now.getTime() - min * 60_000);
+  const row = (content: string, min: number, role = "user") => ({ role, content, createdAt: ago(min) });
+
+  it("TTL de 2 horas: conversa antiga (inclusive do mesmo dia) fica fora", () => {
+    expect(SESSION_IDLE_RESET_MS).toBe(2 * 60 * 60 * 1000);
+    const rows = [row("nota 5", 8 * 60), row("Obrigado pela nota", 8 * 60 - 1, "assistant"), row("oi", 3)];
+    expect(selectCycleMessages(rows, { sessionStartedAt: null, now }).map((r) => r.content)).toEqual(["oi"]);
+  });
+
+  it("pedido entregue há 30 min ou mais: nada de antes da entrega entra", () => {
+    const rows = [row("cadê meu pedido?", 50), row("valeu", 10)];
+    const input = { sessionStartedAt: null, lastDeliveredAt: ago(40), now };
+    expect(selectCycleMessages(rows, input).map((r) => r.content)).toEqual(["valeu"]);
+    expect(selectCycleMessages(rows, { ...input, lastDeliveredAt: ago(20) })).toHaveLength(2);
+  });
+
+  it("o início da sessão gravado continua valendo, e marcas do sistema não vão para o modelo", () => {
+    const rows = [row("antigo", 60), row("HANDOFF: x", 5, "system"), row("novo", 4)];
+    expect(selectCycleMessages(rows, { sessionStartedAt: ago(30), now }).map((r) => r.content)).toEqual(["novo"]);
+    expect(cycleStartAt({ sessionStartedAt: ago(30), now })).toEqual(ago(30));
+  });
 });

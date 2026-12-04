@@ -284,6 +284,16 @@ export function markMessageAsRead(wamid: string) {
   return graphPost({ status: "read", message_id: wamid });
 }
 
+/** Marca como lida e mostra "digitando..." (some sozinho quando a resposta chega). Recusado o indicador, só marca como lida. */
+export async function markReadAndTyping(wamid: string) {
+  try {
+    return await graphPost({ status: "read", message_id: wamid, typing_indicator: { type: "text" } });
+  } catch (error) {
+    if (!canFallbackToText(error)) throw error;
+    return markMessageAsRead(wamid);
+  }
+}
+
 export type DownloadedMedia = { buffer: Buffer; mimeType: string };
 
 /** Resolve a URL temporária da mídia e baixa o binário (a URL também exige o Bearer). */

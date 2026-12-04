@@ -1,7 +1,11 @@
 /** Regras puras da sessão do WhatsApp (sem banco): estado do pedido, histórico isolado e saudação. */
 
-/** Quantas mensagens da sessão atual vão ao Gemini. */
-export const HISTORY_LIMIT = 12;
+/** Quantas mensagens do ciclo atual vão ao Gemini. */
+export const HISTORY_LIMIT = 10;
+/** Silêncio maior que isto encerra o ciclo: o próximo contato é um atendimento novo (o cadastro do cliente fica). */
+export const SESSION_IDLE_RESET_MS = 2 * 60 * 60 * 1000;
+/** Pedido entregue há mais que isto: o que se falou antes da entrega não vale mais como contexto. */
+export const DELIVERED_NEW_CYCLE_AFTER_MS = 30 * 60 * 1000;
 
 export type SessionProgress = {
   draftCart: unknown[] | null | undefined;
@@ -37,6 +41,29 @@ export function selectSessionMessages<T extends HistoryRow>(
     .filter((r) => new Date(r.createdAt).getTime() >= from)
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
     .slice(-limit);
+}
+
+export type CycleInput = {
+  /** Início do pedido/atendimento gravado na sessão. */
+  sessionStartedAt: Date | null | undefined;
+  /** Quando o último pedido do cliente foi entregue (nulo = não há). */
+  lastDeliveredAt?: Date | null;
+  now: Date;
+};
+
+/** Instante a partir do qual as mensagens fazem parte do atendimento atual. */
+export function cycleStartAt({ sessionStartedAt, lastDeliveredAt, now }: CycleInput): Date {
+  const delivered =
+    lastDeliveredAt && now.getTime() - lastDeliveredAt.getTime() >= DELIVERED_NEW_CYCLE_AFTER_MS ? lastDeliveredAt.getTime() : 0;
+  return new Date(Math.max(sessionStartedAt?.getTime() ?? 0, delivered, now.getTime() - SESSION_IDLE_RESET_MS));
+}
+
+/** Mensagens do ciclo atual (sem marcas internas do sistema), em ordem cronológica e no máximo `HISTORY_LIMIT`. */
+export function selectCycleMessages<T extends HistoryRow & { role: string }>(rows: T[], input: CycleInput): T[] {
+  return selectSessionMessages(
+    rows.filter((r) => r.role !== "system"),
+    cycleStartAt(input),
+  );
 }
 
 const CLOSING_WORDS = new Set([

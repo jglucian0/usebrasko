@@ -97,7 +97,8 @@ import type { GeminiContent, GeminiRequest } from "./gemini";
 import type { ToolContext } from "./shared";
 import { executeTool, getAvailableMenu, getCustomerContext, resetMenuCache, TOOL_DECLARATIONS } from "./tools";
 import { checkoutUrl } from "./shared";
-import { INSIST_HANDOFF_REPLY, MENU_BUTTON_BODY, MENU_REMINDER_REPLIES } from "./start-flow";
+import { INSIST_HANDOFF_REPLY, MENU_BUTTON_BODY, MENU_REMINDER_REPLIES, MENU_SENT_MARKER } from "./start-flow";
+import type { TurnTiming } from "./agent";
 import type { InboundMessage } from "./webhook";
 
 const PHONE = "5543999999999";
@@ -201,11 +202,11 @@ describe("tools: Cliente Novo vs Cadastrado", () => {
     expect(out.categories[0].products[0].priceCents).toBe(3500);
   });
 
-  it("menu em cache por 5 minutos (não relê o catálogo a cada mensagem)", async () => {
+  it("menu em cache por 1 minuto no isolate (não relê o catálogo a cada mensagem)", async () => {
     await getAvailableMenu();
     await getAvailableMenu();
     expect(catalogLoads.n).toBe(1);
-    await getAvailableMenu(Date.now() + 5 * 60_000 + 1000);
+    await getAvailableMenu(Date.now() + 60_000 + 1000);
     expect(catalogLoads.n).toBe(2);
   });
 
@@ -912,39 +913,34 @@ describe("runBotTurn (Gemini mockado)", () => {
     });
   });
 
-  it("botão (Cardápio Rápido): o corpo é sempre o texto padrão da casa; o texto da IA não vira mensagem", async () => {
-    const { d, sent, ctas } = deps([
-      modelCall("sendQuickMenu", { messageText: "Claro, João! Abre aqui pra escolher seus lanches e adicionais 👇" }),
-      modelText("Aqui está o cardápio! Escolha o que quiser."), // 2ª mensagem redundante: NÃO pode sair
+  it("botão (Cardápio Rápido): uma mensagem só, com o texto da IA no corpo e sem segunda volta ao modelo", async () => {
+    const body = "Claro, João! Abre aqui pra escolher seus lanches e adicionais 👇";
+    const { d, sent, ctas, requests } = deps([
+      modelCall("sendQuickMenu", { messageText: body }),
+      modelText("Aqui está o cardápio! Escolha o que quiser."), // 2ª mensagem redundante: nem é pedida
     ]);
-    expect(await runBotTurn(PHONE, [msg({ content: "manda o cardápio" })], d)).toBe(true);
+    expect(await runBotTurn(PHONE, [msg({ content: "me mostra o que tem de lanche" })], d)).toBe(true);
+    expect(requests).toHaveLength(1);
     expect(sent).toEqual([]);
     expect(ctas).toHaveLength(1);
-    expect(ctas[0].body).toBe(MENU_BUTTON_BODY);
+    expect(ctas[0].body).toBe(body);
     expect(ctas[0].button).toBe("Cardápio Rápido");
     expect(ctas[0].url).toMatch(/^https:\/\/app\.test\/cardapio-rapido\?token=/);
-    // O que o cliente recebeu é o que fica no histórico.
+    // O que o cliente recebeu é o que fica no histórico, com a marca de que o botão saiu.
     const saved = h.writes.find((w) => w.op === "insert" && w.table === whatsappMessages);
-    expect(saved?.values).toMatchObject({ role: "assistant", content: ctas[0].body });
+    expect(saved?.values).toMatchObject({ role: "assistant", content: `${body}\n${MENU_SENT_MARKER}` });
   });
 
-  it("botão: funciona mesmo se a IA não escrever nenhum texto depois do tool", async () => {
-    const { d, sent, ctas } = deps([
-      modelCall("sendQuickMenu", { messageText: "Te mando as opções aqui 👇" }),
-      { role: "model", parts: [{ text: "" }] },
-    ]);
-    expect(await runBotTurn(PHONE, [msg({ content: "quais lanches tem?" })], d)).toBe(true);
-    expect(sent).toEqual([]);
+  it("botão: texto da IA com valor inventado não sai; vai o texto reserva", async () => {
+    const { d, ctas } = deps([modelCall("sendQuickMenu", { messageText: "Combo por R$ 9,99 👇" })]);
+    expect(await runBotTurn(PHONE, [msg({ content: "tem combo barato?" })], d)).toBe(true);
     expect(ctas.map((c) => c.body)).toEqual([MENU_BUTTON_BODY]);
   });
 
   it("botão: messageText com link/Markdown nunca chega ao cliente", async () => {
-    const { d, ctas } = deps([
-      modelCall("sendQuickMenu", { messageText: "Abre o [cardápio](https://app.menu-rapido.com/abc) 👇" }),
-      modelText("ok"),
-    ]);
+    const { d, ctas } = deps([modelCall("sendQuickMenu", { messageText: "Abre o [cardápio](https://app.menu-rapido.com/abc) 👇" })]);
     await runBotTurn(PHONE, [msg({ content: "me vê as opções" })], d);
-    expect(ctas[0].body).toBe(MENU_BUTTON_BODY);
+    expect(ctas[0].body).toBe("Abre o cardápio 👇");
     expect(ctas[0].body).not.toMatch(/https?:|\]\(/);
   });
 
@@ -965,7 +961,7 @@ describe("runBotTurn (Gemini mockado)", () => {
       throw new Error("meta recusou");
     };
     expect(await runBotTurn(PHONE, [msg({ content: "quero escolher" })], d)).toBe(true);
-    expect(sent[0]).toContain(MENU_BUTTON_BODY);
+    expect(sent[0]).toContain("Escolhe aqui");
     expect(sent[0]).toMatch(/cardapio-rapido/);
   });
 
@@ -979,6 +975,61 @@ describe("runBotTurn (Gemini mockado)", () => {
       expect(sent).toHaveLength(1);
     },
   );
+
+  describe("atendimento com ciclo limpo", () => {
+    const openStore = () => {
+      h.persona = { style: "OBJECTIVE", tone: "HAPPY", emojis: "MODERATE", advanced: { enabled: false, traits: "", quirks: "", humor: "", principles: "" } };
+    };
+
+    it("pedido direto de cardápio: atalho sem IA, uma mensagem com o botão", async () => {
+      openStore();
+      const { d, sent, ctas, requests } = deps([]);
+      const timings: TurnTiming[] = [];
+      d.onTiming = (t) => timings.push(t);
+      expect(await runBotTurn(PHONE, [msg({ content: "Ta eu quero o cardápio" })], d)).toBe(true);
+      expect(requests).toHaveLength(0);
+      expect(sent).toEqual([]);
+      expect(ctas).toHaveLength(1);
+      expect(ctas[0].body).toContain("botão");
+      expect(timings).toMatchObject([{ fastPath: true, route: "fast_menu", llmCalls: 0 }]);
+    });
+
+    it("dúvida antes de pedir vai para a atendente e sai em uma única resposta, sem empurrar o link", async () => {
+      openStore();
+      const reply = "Temos o Nova York por R$ 35,00. Quantas pessoas vão comer?\n\nPosso sugerir os adicionais.";
+      const { d, sent, ctas, requests } = deps([modelText(reply)]);
+      expect(await runBotTurn(PHONE, [msg({ content: "Vocês tem combo pra 3 pessoas?" })], d)).toBe(true);
+      expect(requests).toHaveLength(1);
+      expect(sent).toHaveLength(1);
+      expect(ctas).toHaveLength(0);
+    });
+
+    it("conversa de horas atrás não vai ao modelo; a do ciclo vai, e entra na regra de não repetir", async () => {
+      h.rows.set(whatsappMessages, [
+        { role: "assistant", content: "Tem sim, é só falar.", createdAt: minutesAgo(5) },
+        { role: "user", content: "tem molho extra?", createdAt: minutesAgo(6) },
+        { role: "assistant", content: "Muito obrigado pelo carinho!", createdAt: minutesAgo(8 * 60) },
+        { role: "user", content: "5", createdAt: minutesAgo(8 * 60 + 1) },
+      ]);
+      const { d, requests } = deps([modelText("Estamos sim!")]);
+      await runBotTurn(PHONE, [msg({ wamid: "w9", content: "Opa já tão atendendo?" })], d);
+      expect(JSON.stringify(requests[0].contents)).not.toContain("carinho");
+      expect(requests[0].systemInstruction).not.toContain("carinho");
+      expect(requests[0].systemInstruction).toContain("Nunca repita saudações, agradecimentos ou frases que você já enviou nesta conversa.");
+      expect(requests[0].systemInstruction).toContain('- "Tem sim, é só falar."');
+      expect(requests[0].systemInstruction).toContain("Burgers: Nova York (");
+      expect(requests[0].systemInstruction).not.toContain('"priceCents"'); // cardápio compacto, sem o JSON inteiro
+    });
+
+    it("resposta repetida: tenta reescrever uma vez antes de desistir", async () => {
+      const frase = "Não consegui entender direitinho o que você quer, pode explicar de outro jeito?";
+      h.rows.set(whatsappMessages, [{ role: "assistant", content: frase, createdAt: minutesAgo(1) }]);
+      const { d, sent, requests } = deps([modelText(frase), modelText("Me conta com outras palavras o que você procura?")]);
+      await runBotTurn(PHONE, [msg({ content: "aaa" })], d);
+      expect(requests).toHaveLength(2);
+      expect(sent).toEqual(["Me conta com outras palavras o que você procura?"]);
+    });
+  });
 
   it("a resposta é persistida em whatsapp_messages antes de o turno terminar", async () => {
     const { d } = deps([modelText("Anotado.")]);

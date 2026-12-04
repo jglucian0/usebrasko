@@ -9,8 +9,10 @@ import { milesRewards, tenants } from "@/infra/db/schema";
 import { loadMilesConfig } from "@/infra/miles/config";
 import { formatCents } from "@/lib/utils";
 import { and, asc, eq } from "drizzle-orm";
+import { unstable_cache } from "next/cache";
 
 import { getTenantId } from "./shared";
+import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache/cache-tags";
 import { isPassportBrand, PASSPORT_BOT } from "@/core/themes/passport-travel/identity";
 
 /** Situação operacional da loja, já em texto, para o prompt do atendente. */
@@ -29,6 +31,8 @@ export type StoreContext = {
   persona?: BotPersona;
   /** Nome da atendente configurado no painel (ausente = "Malu"). */
   attendantName?: string;
+  /** Horário da grade para hoje ("das 18h às 23h30" | "hoje não abrimos"). */
+  todayHours?: string;
   /** Aviso de loja fechada configurado no painel (ausente = padrão da casa). */
   closedMessage?: { enabled: boolean; text: string; /** Frase com o horário normal de abertura ("Por enquanto abrimos hoje às 18h."), se houver. */ opens?: string };
 };
@@ -98,6 +102,12 @@ export function normalOpeningNote(openingHours: OpeningHours, now: Date = new Da
   return today?.enabled ? `Nosso horário normal de hoje é das ${formatClock(today.open)} às ${formatClock(today.close)}.` : null;
 }
 
+/** Janela de hoje na grade de horários. */
+export function describeTodayHours(openingHours: OpeningHours, now: Date = new Date()): string {
+  const today = openingHours[String(localClock(now).day) as keyof OpeningHours];
+  return today?.enabled ? `das ${formatClock(today.open)} às ${formatClock(today.close)}` : "hoje não abrimos";
+}
+
 export function describeStoreStatus(
   settings: Pick<StoreSettingsRow, "openingHours" | "isOpenOverride">,
   now: Date = new Date(),
@@ -150,10 +160,8 @@ async function describeMiles(tenantId: string, unit = "milhas"): Promise<string>
   return `Programa de ${unit} ATIVO: cada R$ 1 em itens de pedido pago rende ${config.milesPerReal} ${unit} (a taxa de entrega não conta). As ${unit} chegam depois do pagamento, valem ${config.validityMonths} meses e são trocadas por cupons de desconto na página "Minhas ${unit}" do site (entrando com a conta).${list}`;
 }
 
-/** Lê as configurações reais da loja (sem cache: o status muda com o relógio e com a pausa manual). */
-export async function loadStoreContext(now: Date = new Date()): Promise<StoreContext | null> {
-  const tenantId = await getTenantId();
-  if (!tenantId) return null;
+/** O que a atendente precisa da loja, sem nada que dependa do relógio (por isso pode ficar em cache). */
+async function readStoreData(tenantId: string) {
   const [settings, [tenant]] = await Promise.all([
     loadStoreSettings(tenantId),
     db
@@ -179,10 +187,39 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
     storePhrase: settings.botMessages.storePhrase,
     loyalty: { programName: tenant?.loyaltyProgramName, unitLabel: flagship ? "milhas" : tenant?.loyaltyUnitLabel },
   });
-  const milesText = await describeMiles(tenantId, brand.loyalty.unit).catch(() => undefined);
+  const milesText = (await describeMiles(tenantId, brand.loyalty.unit).catch(() => undefined)) ?? null;
+  const { openingHours, isOpenOverride, estimatedDeliveryMinutes, deliveryRules, hasPhysicalAddress, botMessages, botKnowledge, botPersona } = settings;
+  return {
+    settings: { openingHours, isOpenOverride, estimatedDeliveryMinutes, deliveryRules, hasPhysicalAddress, botMessages, botKnowledge, botPersona },
+    tenant: tenant ?? null,
+    brand,
+    milesText,
+  };
+}
+
+/** Mesma leitura pelo cache da loja (tag `store-config`, invalidada pelo painel): a conversa não espera o banco. */
+async function loadStoreData(tenantId: string) {
+  try {
+    return await unstable_cache(() => readStoreData(tenantId), ["bot-store", tenantId], {
+      tags: [CACHE_TAGS.storeConfig],
+      revalidate: CACHE_TTL_SECONDS.storeConfig,
+    })();
+  } catch {
+    return readStoreData(tenantId); // sem o cache do Next (testes, scripts) ou com ele indisponível
+  }
+}
+
+/** Situação da loja agora: dados em cache, status e horários calculados pelo relógio a cada turno. */
+export async function loadStoreContext(now: Date = new Date()): Promise<StoreContext | null> {
+  const tenantId = await getTenantId();
+  if (!tenantId) return null;
+  const data = await loadStoreData(tenantId);
+  if (!data) return null;
+  const { settings, tenant, brand, milesText } = data;
   const knowledge = renderKnowledge(settings.botKnowledge);
   return {
     statusText: describeStoreStatus(settings, now),
+    ...(settings.openingHours ? { todayHours: describeTodayHours(settings.openingHours, now) } : {}),
     attendantName: settings.botMessages.attendantName,
     persona: settings.botPersona,
     brand,
@@ -192,7 +229,7 @@ export async function loadStoreContext(now: Date = new Date()): Promise<StoreCon
       text: settings.botMessages.closedText,
       opens: normalOpeningNote(settings.openingHours, now) ?? undefined,
     },
-    rulesText: describeStoreRules(settings, effectiveMinOrderCents(tenant?.minOrderCents ?? 0), flagship),
+    rulesText: describeStoreRules(settings as StoreSettingsRow, effectiveMinOrderCents(tenant?.minOrderCents ?? 0), brand.flagship),
     ...(milesText ? { milesText } : {}),
     ...(knowledge ? { knowledgeText: knowledge } : {}),
   };

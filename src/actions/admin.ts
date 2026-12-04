@@ -1020,6 +1020,7 @@ export async function saveBotMessages(input: unknown): Promise<ActionResult> {
       .update(storeSettings)
       .set({ botMessages: parsed.data })
       .where(eq(storeSettings.tenantId, session.tenantId));
+    revalidateStoreCache(CACHE_TAGS.storeConfig);
     return success(null);
   });
 }
@@ -1112,6 +1113,7 @@ export async function saveBotKnowledge(input: unknown): Promise<ActionResult> {
       .update(storeSettings)
       .set({ botKnowledge: parsed.data })
       .where(eq(storeSettings.tenantId, session.tenantId));
+    revalidateStoreCache(CACHE_TAGS.storeConfig);
     return success(null);
   });
 }
@@ -1640,6 +1642,7 @@ export async function saveMilesSettings(input: unknown): Promise<ActionResult> {
       .insert(milesSettings)
       .values({ tenantId: session.tenantId, ...parsed.data })
       .onConflictDoUpdate({ target: milesSettings.tenantId, set: { ...parsed.data, updatedAt: new Date() } });
+    revalidateStoreCache(CACHE_TAGS.storeConfig);
     return success(null);
   });
 }
@@ -1668,12 +1671,14 @@ export async function saveMilesReward(input: unknown): Promise<ActionResult<{ id
         .where(and(eq(milesRewards.id, id), eq(milesRewards.tenantId, session.tenantId)))
         .returning({ id: milesRewards.id });
       if (updated.length === 0) return failure("Recompensa não encontrada.");
+      revalidateStoreCache(CACHE_TAGS.storeConfig);
       return success({ id });
     }
     const [row] = await db
       .insert(milesRewards)
       .values({ tenantId: session.tenantId, ...values })
       .returning({ id: milesRewards.id });
+    revalidateStoreCache(CACHE_TAGS.storeConfig);
     return success({ id: row.id });
   });
 }
@@ -1687,6 +1692,7 @@ export async function deleteMilesReward(input: unknown): Promise<ActionResult> {
       .where(and(eq(milesRewards.id, parsed.data.id), eq(milesRewards.tenantId, session.tenantId)))
       .returning({ id: milesRewards.id });
     if (deleted.length === 0) return failure("Recompensa não encontrada.");
+    revalidateStoreCache(CACHE_TAGS.storeConfig);
     return success(null);
   });
 }

@@ -1,18 +1,17 @@
 /**
- * Início de conversa e atalho "repetir pedido": textos fixos do backend (sem IA), curtos e com o carisma da casa.
- * Funções puras; o agent.ts cuida do envio.
+ * Botão do Cardápio Rápido: textos fixos usados sem IA (pedido direto de cardápio), marcas do que já foi enviado e o
+ * atalho "repetir pedido". Funções puras; o agent.ts cuida do envio.
  */
 
-import { NEUTRAL_BRAND, startMenuBody, welcomeBackLine, welcomeLine, type BotBrand } from "@/core/store/bot-brand";
+import { NEUTRAL_BRAND, welcomeBackLine, welcomeLine, type BotBrand } from "@/core/store/bot-brand";
 
 import type { GreetingMode } from "./greeting";
-import { capitalize, isGreetingOnly, normalizeText } from "./guardrails";
+import { capitalize, normalizeText } from "./guardrails";
 import { PASSPORT_BOT } from "@/core/themes/passport-travel/identity";
 
-export const REPEAT_BUTTON_ID = "REPEAT_LAST";
 export const REPEAT_BUTTON_TITLE = "Repetir pedido";
 
-/** Corpo do botão do Cardápio Rápido enviado pela IA (também usado para contar quantas vezes já foi mandado). */
+/** Corpo reserva do botão do Cardápio Rápido (quando o texto da IA não pode sair). */
 export const MENU_BUTTON_BODY = "Aqui está o nosso cardápio digital 👇\nÉ rapidinho: escolhe, finaliza e pronto!";
 
 /** Todos os corpos de botão do cardápio que o bot já envia (para saber se o link foi mandado há pouco). */
@@ -21,6 +20,19 @@ export const MENU_BUTTON_BODIES: readonly string[] = [
   PASSPORT_BOT.startMenuBody,
   "Escolha seu pedido pelo cardápio 👇",
 ];
+
+/** Marcas que ficam só no histórico: dizem que o botão saiu junto daquela mensagem. Nunca vão para o cliente. */
+export const MENU_SENT_MARKER = "[botão do cardápio enviado]";
+export const REVIEW_SENT_MARKER = "[botão de avaliação enviado]";
+
+export function stripSentMarkers(text: string): string {
+  return text.split(MENU_SENT_MARKER).join("").split(REVIEW_SENT_MARKER).join("").trim();
+}
+
+/** Esta mensagem do histórico levou o botão do cardápio? (as antigas são reconhecidas pelo corpo fixo) */
+export function isMenuMessage(content: string): boolean {
+  return content.includes(MENU_SENT_MARKER) || MENU_BUTTON_BODIES.some((b) => content.includes(b));
+}
 
 /** O link do Cardápio Rápido vale 30 min: dentro desta janela o bot lembra do link em vez de reenviar o botão. */
 export const MENU_BUTTON_FRESH_MS = 20 * 60 * 1000;
@@ -42,33 +54,19 @@ export const MENU_REMINDERS_BEFORE_HANDOFF = 1;
 /** Aviso ao cliente quando o bot passa o atendimento para uma pessoa por causa da insistência em pedir pelo chat. */
 export const INSIST_HANDOFF_REPLY = "Entendi! Vou chamar uma atendente para te ajudar com o pedido por aqui. Já já ela fala com você 😊";
 
-/** A resposta aponta para um link ("é só pelo link de pedidos 👇"): sem o botão junto, o cliente fica sem ter onde tocar. */
-export function replyPointsToMenu(reply: string): boolean {
-  return /👇|\blink\b|card[aá]pio digital|card[aá]pio r[aá]pido/i.test(reply);
-}
-
-/** A mensagem mostra vontade de pedir ou de ver o que tem. */
-export function showsOrderInterest(texts: string[]): boolean {
-  return texts.some((t) =>
-    /\b(combos?|card[aá]pio|menu|promo(?:ç[aã]o|ç[oõ]es)?|pedir|lanches?|burgu?ers?|hamb[uú]rgu?er(?:es)?|por[cç](?:[aã]o|[oõ]es)|pizzas?|pre[cç]os?|quanto (?:custa|sai|fica|[ée]))(?![\p{L}])/iu.test(t),
-  );
-}
-
 /**
- * Depois de a IA responder só com texto, o botão do cardápio deve ir junto? Sim quando a resposta aponta para o link,
- * ou quando é a primeira resposta do atendimento a quem quer pedir. Nunca com a loja fechada, pedido em andamento ou
- * com o botão enviado há pouco.
+ * A resposta aponta para o botão ("é só tocar aqui embaixo 👇"): sem ele junto, o cliente fica sem ter onde tocar.
+ * Pergunta ("quer que eu te mande o cardápio?") é oferta: espera o cliente responder.
  */
-export function shouldAttachMenu(input: {
-  reply: string;
-  texts: string[];
-  firstReply: boolean;
-  storeOpen: boolean;
-  hasActiveOrder: boolean;
-  menuSentRecently: boolean;
-}): boolean {
+export function replyPointsToMenu(reply: string): boolean {
+  if (/\?[\s\p{Extended_Pictographic}️]*$/u.test(reply)) return false;
+  return /👇|\b(no|pelo|neste|nesse) link\b|aqui embaixo|bot[aã]o abaixo/i.test(reply);
+}
+
+/** Resposta só em texto que aponta para o botão: ele vai junto, na MESMA mensagem. Nunca com loja fechada, pedido em andamento ou botão recém-enviado. */
+export function shouldAttachMenu(input: { reply: string; storeOpen: boolean; hasActiveOrder: boolean; menuSentRecently: boolean }): boolean {
   if (!input.storeOpen || input.hasActiveOrder || input.menuSentRecently) return false;
-  return replyPointsToMenu(input.reply) || (input.firstReply && showsOrderInterest(input.texts));
+  return replyPointsToMenu(input.reply);
 }
 
 /** Escolhe um lembrete que não tenha saído nas últimas mensagens do bot. */
@@ -78,66 +76,33 @@ export function pickMenuReminder(sentRecently: string[]): string {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-export type StartFlow = {
-  /** Mensagens de texto que saem ANTES do botão. */
-  preface: string[];
-  /** Corpo do botão "Cardápio Rápido". */
-  ctaBody: string;
-  /** Cliente cadastrado com pedido anterior: atalho para repetir. */
-  repeatSummary: string | null;
+/** Frases do botão quando o cliente pede o cardápio direto (sem IA). A primeira que ainda não saiu no atendimento. */
+export const DIRECT_MENU_LINES: readonly string[] = [
+  "É só tocar no botão aqui embaixo: abre com fotos e preços, você escolhe e já cai direto na nossa cozinha 👇",
+  "Tá na mão! No botão abaixo você vê tudo com foto e preço, monta o pedido e finaliza 👇",
+  "Claro! Abre pelo botão aqui embaixo, escolhe com calma e finaliza por lá 👇",
+];
+
+export type DirectMenuInput = {
+  greeting: string;
+  mode: GreetingMode;
+  /** Primeiro nome de quem já é cliente. */
+  firstName?: string | null;
+  brand?: BotBrand;
+  attendant?: string;
+  /** Mensagens que a atendente já mandou neste atendimento (para não repetir a frase). */
+  sent?: string[];
 };
 
-export type StartCustomer = { isRegistered: false } | { isRegistered: true; firstName: string; lastOrderSummary: string | null };
-
-/** Resumo curto do último pedido para o atalho (cabe no corpo do botão). */
-function shortSummary(summary: string): string {
-  const chars = Array.from(summary);
-  return chars.length <= 120 ? summary : `${chars.slice(0, 119).join("").trimEnd()}…`;
+/** Corpo da ÚNICA mensagem (com o botão) para quem pediu o cardápio. */
+export function buildDirectMenuReply({ greeting, mode, firstName, brand = NEUTRAL_BRAND, attendant = "Malu", sent = [] }: DirectMenuInput): string {
+  const line = DIRECT_MENU_LINES.find((l) => !sent.some((s) => s.includes(l))) ?? DIRECT_MENU_LINES[sent.length % DIRECT_MENU_LINES.length];
+  if (mode !== "FIRST_TODAY") return line;
+  const hello = firstName ? welcomeBackLine(brand, true, firstName, greeting) : `${capitalize(greeting)}! ${welcomeLine(brand, attendant)}`;
+  return `${hello}\n${line}`;
 }
 
-/**
- * Início do atendimento (primeiro contato do dia ou nova conversa): SEMPRE o mesmo roteiro.
- * - novo: boas-vindas + como funciona + botão;
- * - cadastrado: chama pelo nome + botão + atalho do último pedido.
- */
-export function buildStartFlow(
-  greeting: string,
-  mode: GreetingMode,
-  customer: StartCustomer,
-  brand: BotBrand = NEUTRAL_BRAND,
-  attendant = "Malu",
-): StartFlow {
-  if (!customer.isRegistered) {
-    return {
-      preface: [
-        `${capitalize(greeting)}! ${welcomeLine(brand, attendant)}`,
-        "Aqui é simples: escolhe no cardápio digital, informa a entrega e paga pelo link. Eu aviso por aqui quando cair.",
-      ],
-      ctaBody: startMenuBody(brand),
-      repeatSummary: null,
-    };
-  }
-  const hello = welcomeBackLine(brand, mode === "FIRST_TODAY", customer.firstName, greeting);
-  return {
-    preface: [hello],
-    ctaBody: "Escolha seu pedido pelo cardápio 👇",
-    repeatSummary: customer.lastOrderSummary ? shortSummary(customer.lastOrderSummary) : null,
-  };
-}
-
-export function repeatButtonBody(summary: string): string {
-  return `Ou, se quiser o de sempre: ${summary}`;
-}
-
-/** Clique no atalho (a Meta devolve o título do botão como texto). */
+/** Clique no atalho antigo (a Meta devolve o título do botão como texto). */
 export function isRepeatRequest(texts: string[]): boolean {
   return texts.length === 1 && normalizeText(texts[0]) === normalizeText(REPEAT_BUTTON_TITLE);
-}
-
-/**
- * O início roteirizado vale para saudação pura e para quem já chegou pedindo ("quero um México").
- * Pergunta ("vocês abrem hoje?") vai para a IA, que responde direto.
- */
-export function shouldUseStartFlow(texts: string[]): boolean {
-  return texts.every(isGreetingOnly) || texts.every((t) => !t.includes("?"));
 }

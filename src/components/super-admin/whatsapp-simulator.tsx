@@ -53,7 +53,7 @@ export function WhatsappSimulator({ data }: { data: StoreSimulation }) {
       </section>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Chat title="Primeiro contato (cliente novo)" messages={simulation.newCustomer} />
+        <Chat title="Pedido de cardápio (cliente novo)" messages={simulation.newCustomer} />
         <Chat title="Cliente que já pediu" messages={simulation.returningCustomer} />
 
         <section className={card}>

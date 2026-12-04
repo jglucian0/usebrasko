@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { SuperAdminShell } from "@/components/super-admin/super-admin-shell";
+import { TurnSimulatorChat } from "@/components/super-admin/turn-simulator-chat";
 import { WhatsappSimulator } from "@/components/super-admin/whatsapp-simulator";
 import { requireOperator } from "@/infra/super-admin/guard";
 import { listTenantsOverview } from "@/infra/super-admin/tenants";
@@ -20,7 +21,7 @@ export default async function SuperAdminSimulatorPage({ searchParams }: { search
 
   return (
     <SuperAdminShell email={session.email} active="simulador">
-      <p className="mb-4 text-sm text-slate-400">Como a conversa de cada loja chega ao cliente, com os dados atuais dela. Nada é enviado nem gravado.</p>
+      <p className="mb-4 text-sm text-slate-400">Como a conversa de cada loja chega ao cliente, com os dados atuais dela. Nada é enviado ao cliente nem gravado na loja.</p>
       <nav aria-label="Escolher loja" className="mb-4 flex flex-wrap gap-2">
         {stores.map((s) => (
           <Link
@@ -33,7 +34,14 @@ export default async function SuperAdminSimulatorPage({ searchParams }: { search
           </Link>
         ))}
       </nav>
-      {data ? <WhatsappSimulator data={data} /> : <p className="text-sm text-slate-400">Nenhuma loja para simular.</p>}
+      {data && selected ? (
+        <div className="space-y-4">
+          <TurnSimulatorChat key={selected.id} tenantId={selected.id} />
+          <WhatsappSimulator data={data} />
+        </div>
+      ) : (
+        <p className="text-sm text-slate-400">Nenhuma loja para simular.</p>
+      )}
     </SuperAdminShell>
   );
 }

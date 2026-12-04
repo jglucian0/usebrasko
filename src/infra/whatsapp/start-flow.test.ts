@@ -1,54 +1,47 @@
 import { describe, expect, it } from "vitest";
 
 import { endOfTodaySaoPaulo } from "./greeting";
-import { buildStartFlow, isRepeatRequest, shouldUseStartFlow } from "./start-flow";
+import { buildDirectMenuReply, DIRECT_MENU_LINES, isMenuMessage, isRepeatRequest, MENU_SENT_MARKER, replyPointsToMenu, stripSentMarkers } from "./start-flow";
 import { buildBotBrand } from "@/core/store/bot-brand";
 
 const PASSPORT = buildBotBrand({ name: "Passaporte Burguer", flagship: true, niche: "HAMBURGUERIA" });
 
-describe("buildStartFlow", () => {
+describe("buildDirectMenuReply (pedido direto de cardápio)", () => {
   it("sem marca informada o texto é neutro (nunca o de uma loja específica)", () => {
-    const f = buildStartFlow("Boa tarde", "FIRST_TODAY", { isRegistered: false });
-    expect([...f.preface, f.ctaBody].join(" ")).not.toMatch(/passaporte|destino|bordo|✈/i);
+    expect(buildDirectMenuReply({ greeting: "Boa tarde", mode: "FIRST_TODAY" })).not.toMatch(/passaporte|destino|bordo|✈/i);
   });
 
-  it("cliente novo: boas-vindas + como funciona (curtas) + botão, sem atalho", () => {
-    const f = buildStartFlow("Boa tarde", "FIRST_TODAY", { isRegistered: false }, PASSPORT);
-    expect(f.preface).toHaveLength(2);
-    expect(f.preface[0]).toBe("Boa tarde! Bem-vindo a bordo do Passaporte Burguer! ✈️");
-    expect(f.preface.every((t) => t.length <= 130)).toBe(true);
-    expect(f.repeatSummary).toBeNull();
+  it("primeiro contato do dia: cumprimenta uma vez; cadastrado é chamado pelo nome", () => {
+    expect(buildDirectMenuReply({ greeting: "Boa tarde", mode: "FIRST_TODAY", brand: PASSPORT })).toContain("Boa tarde! Bem-vindo a bordo do Passaporte Burguer! ✈️");
+    expect(buildDirectMenuReply({ greeting: "Bom dia", mode: "FIRST_TODAY", firstName: "João", brand: PASSPORT })).toContain("Bom dia, João!");
   });
 
-  it("cadastrado: chama pelo nome e oferece repetir o último pedido", () => {
-    const f = buildStartFlow("Bom dia", "FIRST_TODAY", { isRegistered: true, firstName: "João", lastOrderSummary: "1x México + 1x Batata" }, PASSPORT);
-    expect(f.preface).toEqual(["Bom dia, João! Bem-vindo de volta a bordo ✈️"]);
-    expect(f.repeatSummary).toBe("1x México + 1x Batata");
-  });
-
-  it("cadastrado sem pedido anterior: sem atalho; retorno do dia não repete a saudação", () => {
-    const f = buildStartFlow("Boa noite", "RETURNING_TODAY", { isRegistered: true, firstName: "Ana", lastOrderSummary: null }, PASSPORT);
-    expect(f.preface).toEqual(["Oi de novo, Ana! ✈️"]);
-    expect(f.repeatSummary).toBeNull();
+  it("em conversa: só a frase do botão, sem repetir a que já saiu", () => {
+    const first = buildDirectMenuReply({ greeting: "Boa noite", mode: "IN_CONVERSATION" });
+    expect(first).toBe(DIRECT_MENU_LINES[0]);
+    expect(buildDirectMenuReply({ greeting: "Boa noite", mode: "IN_CONVERSATION", sent: [`${first}\n${MENU_SENT_MARKER}`] })).toBe(DIRECT_MENU_LINES[1]);
   });
 });
 
-describe("regras do início", () => {
+describe("marcas e atalhos", () => {
+  it("o histórico sabe quando o botão saiu; a marca nunca vai para o cliente", () => {
+    expect(isMenuMessage(`Olha aqui\n${MENU_SENT_MARKER}`)).toBe(true);
+    expect(isMenuMessage("Aceitamos Pix.")).toBe(false);
+    expect(stripSentMarkers(`Olha aqui\n${MENU_SENT_MARKER}`)).toBe("Olha aqui");
+  });
+  it("oferta em forma de pergunta não anexa o botão", () => {
+    expect(replyPointsToMenu("Quer que eu te mande o cardápio digital? 😊")).toBe(false);
+    expect(replyPointsToMenu("É só tocar aqui embaixo 👇")).toBe(true);
+  });
   it("atalho: só o clique em 'Repetir pedido'", () => {
     expect(isRepeatRequest(["Repetir pedido"])).toBe(true);
     expect(isRepeatRequest(["quero repetir o pedido de ontem"])).toBe(false);
-  });
-  it("pergunta vai para a IA; saudação e tentativa de pedido usam o roteiro", () => {
-    expect(shouldUseStartFlow(["Oi"])).toBe(true);
-    expect(shouldUseStartFlow(["Quero um mexico"])).toBe(true);
-    expect(shouldUseStartFlow(["Vocês abrem hoje?"])).toBe(false);
   });
 });
 
 describe("endOfTodaySaoPaulo", () => {
   it("é a próxima meia-noite de Brasília (03:00 UTC)", () => {
     expect(endOfTodaySaoPaulo(new Date("2026-11-19T16:30:00Z")).toISOString()).toBe("2026-11-20T03:00:00.000Z");
-    // 01:00 em Brasília ainda é o mesmo "hoje" local (19/11 UTC-3 = 20/11 04:00Z?) -> 21/11 03:00Z? conferir virada:
     expect(endOfTodaySaoPaulo(new Date("2026-11-20T02:00:00Z")).toISOString()).toBe("2026-11-20T03:00:00.000Z");
     expect(endOfTodaySaoPaulo(new Date("2026-11-20T03:30:00Z")).toISOString()).toBe("2026-11-21T03:00:00.000Z");
   });

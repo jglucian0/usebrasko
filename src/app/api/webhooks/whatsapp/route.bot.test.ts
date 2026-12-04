@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   buffer: vi.fn(),
   process: vi.fn(),
+  ack: vi.fn(),
   afterCbs: [] as Array<() => unknown>,
 }));
 
 vi.mock("@/infra/super-admin/webhook-refusal", () => ({ noteWebhookRefusal: async () => {} }));
 vi.mock("next/server", () => ({ after: (cb: () => unknown) => m.afterCbs.push(cb) }));
 vi.mock("@/infra/db", () => ({ db: {} }));
+vi.mock("@/infra/whatsapp/ack", () => ({ acknowledgeInbound: m.ack }));
 vi.mock("@/infra/whatsapp/inbox", () => ({
   bufferInbound: m.buffer,
   processAfterDebounce: m.process,
@@ -34,6 +36,7 @@ describe("webhook WhatsApp — bot", () => {
   beforeEach(() => {
     m.buffer.mockReset().mockImplementation(async (x) => x);
     m.process.mockReset().mockResolvedValue(undefined);
+    m.ack.mockReset().mockResolvedValue(undefined);
     m.afterCbs.length = 0;
     vi.stubEnv("WHATSAPP_APP_SECRET", SECRET);
     vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "vt");
@@ -44,7 +47,15 @@ describe("webhook WhatsApp — bot", () => {
     expect(res.status).toBe(200);
     expect(m.afterCbs).toHaveLength(1);
     await m.afterCbs[0]();
-    expect(m.process).toHaveBeenCalledWith("5543999999999", "w2");
+    expect(m.process).toHaveBeenCalledWith("5543999999999", "w2", 850, 0, 850);
+    // "Lida" e "digitando" saem no próprio webhook, sem esperar o processamento.
+    expect(m.ack).toHaveBeenCalledTimes(1);
+  });
+
+  it("pergunta ou pedido direto não espera juntar mensagens", async () => {
+    await POST(req(wrap([text("w1", "vocês tão abertos?")])));
+    await m.afterCbs[0]();
+    expect(m.process).toHaveBeenCalledWith("5543999999999", "w1", 0, 0, 850);
   });
 
   it("não agenda nada quando tudo é reentrega (dedupe)", async () => {

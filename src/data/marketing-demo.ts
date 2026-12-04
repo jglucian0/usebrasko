@@ -1,12 +1,14 @@
 /**
  * Dados FICTÍCIOS das telas do site institucional. As mensagens da Malu saem dos MESMOS modelos e textos que o sistema
- * envia (`core/whatsapp/templates.ts`, avisos de pedido, nota); as boas-vindas são conferidas em teste contra o bot.
+ * envia (`core/whatsapp/templates.ts`, avisos de pedido, nota); a resposta ao pedido de cardápio é a própria função do bot.
  */
+import { buildBotBrand } from "@/core/store/bot-brand";
 import { DEFAULT_CART_TEXT, DEFAULT_RATING_TEXT } from "@/core/store/bot-messages";
 import { ratingThanksText } from "@/core/store/ratings";
 import { storePhrases } from "@/core/store/store-article";
 import { offlineOrderPlacedText, outForDeliveryText } from "@/core/whatsapp/order-messages";
 import { renderTemplateExample, templateSpec } from "@/core/whatsapp/templates";
+import { buildDirectMenuReply } from "@/infra/whatsapp/start-flow";
 
 export const DEMO_STORE_URL = "sualoja.usebrasko.com.br";
 export const DEMO_ATTENDANT = "Malu";
@@ -27,9 +29,13 @@ export const DEMO_MESSAGES = {
   /* Dentro das 24 h o lembrete vai como texto, com o botão do carrinho salvo. */
   cart: named(DEFAULT_CART_TEXT),
   cartButton: templateSpec("CART").button!.text,
-  hello: "Oi",
-  welcome: "Boa noite! Aqui é a Malu, da Sua Loja. Que bom ter você por aqui!",
-  menuBody: "Escolha seu pedido pelo cardápio 👇",
+  hello: "Oi, manda o cardápio",
+  menuBody: buildDirectMenuReply({
+    greeting: "Boa noite",
+    mode: "FIRST_TODAY",
+    brand: buildBotBrand({ name: "Sua Loja", flagship: false, niche: "HAMBURGUERIA" }),
+    attendant: DEMO_ATTENDANT,
+  }),
   menuButton: "Cardápio Rápido",
   audio: "🎤 Áudio (0:07): “até que horas vocês entregam?”",
   hoursAnswer: "Hoje vamos até as 23h. Posso ajudar em mais alguma coisa?",
@@ -50,7 +56,6 @@ export type DemoMessage = { from: "store" | "customer" | "notice"; text: string;
 export const DEMO_CONVERSATIONS = {
   welcome: [
     { from: "customer", text: DEMO_MESSAGES.hello },
-    { from: "store", text: DEMO_MESSAGES.welcome },
     { from: "store", text: DEMO_MESSAGES.menuBody, button: DEMO_MESSAGES.menuButton },
     { from: "customer", text: DEMO_MESSAGES.audio },
     { from: "store", text: DEMO_MESSAGES.hoursAnswer },

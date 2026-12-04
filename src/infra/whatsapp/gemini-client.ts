@@ -10,15 +10,14 @@ import {
 } from "./gemini";
 
 /**
- * Cadeia de modelos, em ordem. GEMINI_MODEL substitui o PRIMEIRO.
- * Os três últimos são os "estáveis" pedidos originalmente; nesta conta eles já respondem 404
- * ("no longer available"), por isso os 3.x vêm na frente e um 404 só pula para o próximo modelo.
+ * Cadeia de modelos, em ordem: os Flash-Lite (mais rápidos) primeiro, depois os Flash. GEMINI_MODEL substitui o
+ * PRIMEIRO. Um modelo desativado para a conta responde 404 e só é pulado.
  */
 export const DEFAULT_MODEL_CHAIN = [
   "gemini-3.1-flash-lite",
-  "gemini-2.5-flash",
   "gemini-2.5-flash-lite",
   "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
   "gemini-3.8-flash",
   "gemini-2.0-flash",
 ] as const;
@@ -61,8 +60,11 @@ export function resetDeadModels(): void {
   degradeLevel.clear();
 }
 
-/** Sem "pensar" (thinkingBudget 0) a resposta sai em ~1 s; temperatura baixa para o tom ficar consistente. */
-const GENERATION_CONFIG = { temperature: 0.35, maxOutputTokens: 1024 };
+/** Sem "pensar" (thinkingBudget 0) e com teto curto a resposta sai rápido e do tamanho de uma mensagem de WhatsApp. */
+export const MAX_OUTPUT_TOKENS = 180;
+/** Folga usada quando o teto curto cortou a resposta, ou quando o modelo não aceita desligar o "pensar" (que gasta o teto). */
+const ROOMY_OUTPUT_TOKENS = 1024;
+const GENERATION_CONFIG = { temperature: 0.35, maxOutputTokens: ROOMY_OUTPUT_TOKENS };
 
 export type GenerateDeps = {
   sleep?: (ms: number) => Promise<void>;
@@ -137,9 +139,12 @@ async function generateWithKey(
       tools: [{ functionDeclarations: req.functionDeclarations }],
       ...(level >= 2 ? {} : { toolConfig: { functionCallingConfig: { mode: "AUTO" } } }),
       generationConfig:
-        level === 0 ? { ...GENERATION_CONFIG, thinkingConfig: { thinkingBudget: 0 } } : GENERATION_CONFIG,
+        level === 0
+          ? { ...GENERATION_CONFIG, maxOutputTokens: roomy ? ROOMY_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS, thinkingConfig: { thinkingBudget: 0 } }
+          : GENERATION_CONFIG,
     });
-  const bodies = [buildBody(0), buildBody(1), buildBody(2)];
+  /** O teto curto cortou uma resposta: repete com folga (nunca sai frase pela metade). */
+  let roomy = false;
 
   const log: string[] = [];
   /** 400 de um modelo não encerra o turno: outro modelo pode aceitar. Só falha se TODOS recusarem. */
@@ -160,7 +165,7 @@ async function generateWithKey(
         res = await fetch(geminiUrl(model), {
           method: "POST",
           headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-          body: bodies[degradeLevel.get(stateKey(model)) ?? 0],
+          body: buildBody(degradeLevel.get(stateKey(model)) ?? 0),
           signal: AbortSignal.timeout(Math.min(ATTEMPT_TIMEOUT_MS, remaining)),
         });
       } catch (error) {
@@ -177,8 +182,15 @@ async function generateWithKey(
       }
 
       if (res.ok) {
-        const json = (await res.json()) as { candidates?: { content?: GeminiContent }[] };
-        return json.candidates?.[0]?.content ?? null;
+        const json = (await res.json()) as { candidates?: { content?: GeminiContent; finishReason?: string }[] };
+        const candidate = json.candidates?.[0];
+        if (candidate?.finishReason === "MAX_TOKENS" && !roomy && (degradeLevel.get(stateKey(model)) ?? 0) === 0) {
+          roomy = true;
+          log.push(`${model}: resposta cortada, repetindo com teto maior`);
+          attempt--;
+          continue;
+        }
+        return candidate?.content ?? null;
       }
 
       const errorBody = sanitizeErrorBody(await res.text().catch(() => ""), key);

@@ -27,7 +27,8 @@ import MarketingLayout from "@/app/(marketing)/layout";
 import PlansPage from "@/app/(marketing)/planos/page";
 import AboutPage from "@/app/(marketing)/sobre/page";
 import { buildBotBrand } from "@/core/store/bot-brand";
-import { buildStartFlow } from "@/infra/whatsapp/start-flow";
+import { buildDirectMenuReply } from "@/infra/whatsapp/start-flow";
+import { isDirectMenuIntent } from "@/infra/whatsapp/intent";
 
 import { FeatureView } from "./feature-page";
 import { FeatureScreen } from "./feature-screen";
@@ -230,11 +231,11 @@ describe("telas das funcionalidades", () => {
 });
 
 describe("a Malu da página é a do sistema", () => {
-  it("as boas-vindas são as do roteiro real do bot", () => {
+  it("a resposta ao pedido de cardápio é a do bot: uma mensagem só, com o botão", () => {
     const brand = buildBotBrand({ name: "Sua Loja", flagship: false, niche: "HAMBURGUERIA" });
-    const flow = buildStartFlow("boa noite", "FIRST_TODAY", { isRegistered: false }, brand, DEMO_ATTENDANT);
-    expect(flow.preface[0]).toBe(DEMO_MESSAGES.welcome);
-    expect(flow.ctaBody).toBe(DEMO_MESSAGES.menuBody);
+    expect(isDirectMenuIntent(DEMO_MESSAGES.hello)).toBe(true);
+    expect(buildDirectMenuReply({ greeting: "Boa noite", mode: "FIRST_TODAY", brand, attendant: DEMO_ATTENDANT })).toBe(DEMO_MESSAGES.menuBody);
+    expect(DEMO_CONVERSATIONS.welcome[1]).toMatchObject({ from: "store", button: DEMO_MESSAGES.menuButton });
   });
 
   it("reativação e saldo vencendo saem dos modelos aprovados, sem variável sobrando", () => {

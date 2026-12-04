@@ -11,6 +11,7 @@ import { seedProduct, seedTenant } from "@/test/seed";
 
 vi.mock("@/infra/db", async () => (await import("@/test/pg-db-module")).makeModule());
 
+import { simulateTurn, type SimulatorLine } from "@/infra/super-admin/turn-simulator";
 import { loadStoreSimulation } from "@/infra/super-admin/whatsapp-simulator";
 
 import { businessWhatsAppNumber } from "./quick-cart";
@@ -73,6 +74,25 @@ describe("conversa de cada loja", () => {
       expect(text).not.toContain(OWNER);
       expect(text).not.toMatch(/passaporte|maring|carimb|embarque|milhas|✈/i);
     }
+  });
+
+  it("conversa de teste: atalho sem IA, tempo medido e o que passou de 2 h fica fora do atendimento", async () => {
+    const id = await newStore({ name: "Divino Burguer", slug: "divinoburguer", phone: "5544988887777", product: "Burger Salada", address: "Rua Um, 1", physical: true });
+    const now = new Date();
+    const generate = vi.fn(async () => ({ role: "model" as const, parts: [{ text: "Estamos sim! O que você procura?" }] }));
+
+    const menu = await simulateTurn(id, { text: "quero ver o cardápio", history: [], now }, { generate });
+    expect(menu).toMatchObject({ route: "fast_menu", button: "Cardápio Rápido" });
+    expect(menu.timings.debounceMs).toBe(0);
+    expect(generate).not.toHaveBeenCalled();
+
+    const history: SimulatorLine[] = [
+      { role: "user", content: "5", at: now.getTime() - 3 * 3_600_000 },
+      { role: "assistant", content: "Muito obrigado pelo carinho!", at: now.getTime() - 3 * 3_600_000 + 1 },
+    ];
+    const later = await simulateTurn(id, { text: "Opa já tão atendendo?", history, now }, { generate });
+    expect(later).toMatchObject({ route: "ai", reply: "Estamos sim! O que você procura?", button: null });
+    expect(JSON.stringify(generate.mock.calls)).not.toContain("carinho");
   });
 
   it("o link assinado leva a loja: o fluxo web não cai na loja padrão", async () => {
