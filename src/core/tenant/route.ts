@@ -1,9 +1,11 @@
+import { PLATFORM_REWRITES } from "../platform-site/routes";
 import { classifyHost, type HostConfig } from "./host";
 
 /**
  * Roteamento de borda por endereço (matriz oficial). Regra PURA: o middleware só pergunta o que fazer e executa.
  *
- *  - usebrasko.com.br / www:  `/` é o site institucional (indexável); as áreas internas vão para o endereço do painel.
+ *  - usebrasko.com.br / www:  site institucional (indexável): `/`, `/termos` e `/privacidade` são reescritos para o
+ *                             grupo (marketing); `/login` e as áreas internas vão para o endereço do painel.
  *  - app.usebrasko.com.br:    `/` leva ao login (ou aos pedidos, com sessão).
  *  - <slug>.usebrasko.com.br e domínio próprio: o cardápio e as áreas da loja abrem no próprio endereço.
  *  - painel.<domínio da loja>: `/` leva ao login/pedidos; as páginas do cardápio voltam ao domínio da loja.
@@ -12,7 +14,7 @@ import { classifyHost, type HostConfig } from "./host";
  * POST externo derruba a entrega.
  */
 
-export type EdgeRoute = { action: "next" } | { action: "redirect"; to: string };
+export type EdgeRoute = { action: "next" } | { action: "redirect"; to: string } | { action: "rewrite"; to: string };
 
 const LOGIN = "/admin/login";
 const ORDERS = "/admin/pedidos";
@@ -46,10 +48,15 @@ export function resolveEdgeRoute(input: {
 
   switch (target.kind) {
     case "PLATFORM_ROOT": {
-      if (!config.panelHost) return { action: "next" };
-      const panel = `${protocol}://${config.panelHost}`;
-      if (INTERNAL_PREFIXES.some((p) => startsWithSegment(pathname, p))) return { action: "redirect", to: `${panel}${pathname}${search}` };
-      return { action: "next" };
+      if (config.panelHost) {
+        const panel = `${protocol}://${config.panelHost}`;
+        if (pathname === "/login") return { action: "redirect", to: `${panel}${LOGIN}` };
+        if (INTERNAL_PREFIXES.some((p) => startsWithSegment(pathname, p))) return { action: "redirect", to: `${panel}${pathname}${search}` };
+      }
+      /* O endereço interno não é uma segunda URL pública: volta ao endereço limpo. */
+      const publicPath = Object.keys(PLATFORM_REWRITES).find((key) => PLATFORM_REWRITES[key] === pathname);
+      if (publicPath) return { action: "redirect", to: `${publicPath}${search}` };
+      return Object.hasOwn(PLATFORM_REWRITES, pathname) ? { action: "rewrite", to: PLATFORM_REWRITES[pathname] } : { action: "next" };
     }
     case "PANEL":
       return pathname === "/" ? { action: "redirect", to: home } : { action: "next" };

@@ -1,9 +1,10 @@
 /**
  * SEO do site institucional da plataforma (usebrasko.com.br e www.): a Brasko como software B2B. Nada aqui vem de uma
- * loja, e nenhuma loja usa isto. A futura página de vendas reaproveita esta configuração. Regra pura.
+ * loja, e nenhuma loja usa isto. O site de vendas (grupo (marketing)) usa esta configuração. Regra pura.
  */
 import type { Metadata } from "next";
 
+import { PLATFORM_SITE_PATHS } from "../platform-site/routes";
 import { DEFAULT_PLATFORM_BASE_DOMAIN } from "../super-admin/urls";
 import { normalizeHost } from "../tenant/host";
 
@@ -27,8 +28,8 @@ export const PLATFORM_SEO_CONFIG = {
   logoPath: "/brasko/icon-512.png",
 } as const;
 
-/** Páginas institucionais públicas que existem hoje (entram no sitemap da raiz). Rota nova da landing entra aqui. */
-export const PLATFORM_PUBLIC_PATHS = ["/", "/termos", "/privacidade"] as const;
+/** Páginas institucionais públicas (sitemap da raiz). Rota nova entra em core/platform-site/routes.ts. */
+export const PLATFORM_PUBLIC_PATHS = PLATFORM_SITE_PATHS;
 
 /** Endereço canônico da plataforma: sempre o domínio raiz, sem "www.". */
 export function platformOrigin(baseDomain: string | null | undefined): string {
@@ -49,6 +50,21 @@ export function buildPlatformMetadata(origin: string, icons: Metadata["icons"]):
     robots: { index: true, follow: true },
     openGraph: { type: "website", locale: "pt_BR", siteName: name, title, description, images: [{ ...ogImage }] },
     twitter: { card: "summary_large_image", title, description, images: [ogImage.url] },
+  };
+}
+
+/** Metadados das demais páginas institucionais (o título recebe " | Brasko" pelo modelo do layout). */
+export function buildPlatformPageMetadata(origin: string, page: { path: string; title: string; description: string }): Metadata {
+  const { name, ogImage } = PLATFORM_SEO_CONFIG;
+  const url = `${origin}${page.path}`;
+  const shareTitle = `${page.title} | ${name}`;
+  return {
+    title: page.title,
+    description: page.description,
+    alternates: { canonical: url },
+    robots: { index: true, follow: true },
+    openGraph: { type: "website", locale: "pt_BR", url, siteName: name, title: shareTitle, description: page.description, images: [{ ...ogImage }] },
+    twitter: { card: "summary_large_image", title: shareTitle, description: page.description, images: [ogImage.url] },
   };
 }
 

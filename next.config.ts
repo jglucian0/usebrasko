@@ -47,6 +47,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${imageOrigins.join(" ")} ${adImages.join(" ")}`.trim(),
   "font-src 'self' data:",
+  /* Vídeos (depoimentos do site institucional): própria origem ou CDN de mídia. */
+  `media-src 'self' ${mediaOrigins({ publicBase: process.env.R2_PUBLIC_URL, extraHosts: process.env.MEDIA_EXTRA_HOSTS }).join(" ")}`,
   `connect-src 'self' ${r2UploadOrigin} https://challenges.cloudflare.com https://cloudflareinsights.com ${adConnect.join(" ")}${isDev ? " ws: wss:" : ""}`,
   "object-src 'none'",
   "base-uri 'self'",

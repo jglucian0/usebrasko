@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { isPrivatePath } from "@/core/seo/private-paths";
+import { PLATFORM_PUBLIC_PATHS } from "@/core/seo/platform";
 
 const site = vi.fn();
 const updatedAt = vi.fn();
@@ -55,7 +56,11 @@ describe("robots.txt por endereço", () => {
 describe("sitemap.xml por endereço", () => {
   it("a raiz da plataforma lista só páginas institucionais", async () => {
     site.mockResolvedValue({ kind: "PLATFORM", origin: "https://usebrasko.com.br", currentOrigin: "https://usebrasko.com.br" });
-    expect((await sitemap()).map((e) => e.url)).toEqual(["https://usebrasko.com.br/", "https://usebrasko.com.br/termos", "https://usebrasko.com.br/privacidade"]);
+    const urls = (await sitemap()).map((e) => e.url);
+    expect(urls).toEqual(PLATFORM_PUBLIC_PATHS.map((p) => `https://usebrasko.com.br${p}`));
+    for (const p of ["/", "/planos", "/sobre", "/calculadora-cmv", "/comecar", "/funcionalidades/whatsapp", "/funcionalidades/relatorios", "/termos", "/privacidade"]) {
+      expect(urls).toContain(`https://usebrasko.com.br${p}`);
+    }
   });
 
   it("a loja lista só as próprias URLs, com a data do conteúdo", async () => {
