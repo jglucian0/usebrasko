@@ -1,4 +1,8 @@
 import { z } from "zod";
+
+import { summarizeOpeningHours } from "./hours-summary";
+import { resolveNiche, type Niche } from "./niche";
+import type { OpeningHours } from "./opening-hours";
 import { PASSPORT_LINKS_PRESET } from "../themes/passport-travel/identity";
 
 /**
@@ -158,6 +162,29 @@ export function findReviewUrl(links: readonly LinkItem[]): string | null {
     google.find((l) => l.icon === "star") ??
     google.find((l) => /avali/i.test(`${l.label} ${l.hint}`));
   return found?.url ?? null;
+}
+
+export type LinksPlaceholders = { title: string; tagline: string; locationLine: string; infoLine: string; groupLabel: string };
+
+const TAGLINES: Record<Niche, string> = {
+  HAMBURGUERIA: "Hambúrguer artesanal no capricho 🍔",
+  PIZZARIA: "Pizza quentinha, do forno à sua mesa 🍕",
+  RESTAURANTE: "Comida de verdade, feita na hora 🍽️",
+  CAFETERIA: "Cafés especiais e lanches artesanais ☕",
+};
+
+/** Exemplos dos campos do editor, montados com o cadastro da PRÓPRIA loja (nunca com dados de outra). */
+export function linksPlaceholders(input: { name: string; niche: Niche | string | null | undefined; address: string | null | undefined; openingHours: OpeningHours }): LinksPlaceholders {
+  const name = input.name.trim();
+  /* Os fechados vêm por último: se a 1ª linha é "Fechado", não há dia aberto para citar. */
+  const hours = summarizeOpeningHours(input.openingHours)[0];
+  return {
+    title: name,
+    tagline: TAGLINES[resolveNiche(input.niche)],
+    locationLine: input.address?.trim() || "Rua, número - Bairro • Cidade - UF",
+    infoLine: hours && !hours.endsWith("Fechado") ? `Retirada & Delivery • ${hours}` : "Retirada & Delivery",
+    groupLabel: `Grupo ${name} 💚`,
+  };
 }
 
 /** Endereço do próprio site (não abre aba nova). */
