@@ -18,7 +18,10 @@ import { checkRateLimit } from "@/infra/security/rate-limit";
 import { db } from "@/infra/db";
 import { maskPhone } from "@/infra/security/mask";
 import { whatsappOtps } from "@/infra/db/schema";
+import { acknowledgeInbound } from "@/infra/whatsapp/ack";
 import { bufferInbound, processAfterDebounce } from "@/infra/whatsapp/inbox";
+import { DEBOUNCE_MS, debounceFor } from "@/infra/whatsapp/intent";
+import { runInBackground } from "@/lib/background";
 import { errorSummary } from "@/infra/whatsapp/log";
 import { isKnownBotNumber } from "@/core/whatsapp/channel";
 import { isPlatformNumber } from "@/core/whatsapp/platform-inbox";
@@ -127,11 +130,11 @@ async function scopeForNumber(phoneNumberId: string | undefined): Promise<WhatsA
 async function processBotMessages(forBot: InboundMessage[], scope: WhatsAppCredentials | null) {
   if (forBot.length > 0) {
     const fresh = await bufferInbound(forBot);
-    const lastByPhone = new Map<string, string>();
-    for (const m of fresh) lastByPhone.set(m.phone, m.wamid);
-    for (const [phone, wamid] of lastByPhone) {
+    const lastByPhone = new Map<string, InboundMessage>();
+    for (const m of fresh) lastByPhone.set(m.phone, m);
+    for (const [phone, last] of lastByPhone) {
       after(() =>
-        inChannel(scope, () => processAfterDebounce(phone, wamid)).catch((error) =>
+        inChannel(scope, () => processAfterDebounce(phone, last.wamid, debounceFor(last), 0, DEBOUNCE_MS)).catch((error) =>
           console.error("[whatsapp-bot] falha no processamento:", errorSummary(error)),
         ),
       );
@@ -269,6 +272,13 @@ export async function POST(request: Request) {
       const group = groups.get(key) ?? { scope, messages: [] };
       group.messages.push(m);
       groups.set(key, group);
+    }
+    /* "Lida" e "digitando..." saem na hora, em paralelo com a gravação no buffer. */
+    for (const { scope, messages } of groups.values()) {
+      runInBackground(
+        inChannel(scope, () => acknowledgeInbound(messages)),
+        "confirmação de recebimento",
+      );
     }
     for (const { scope, messages } of groups.values()) {
       await inChannel(scope, () => processBotMessages(messages, scope));

@@ -1,6 +1,6 @@
 /**
  * Simulação da conversa de UMA loja no WhatsApp, sem Meta, sem token válido e sem gravar nada. Regra PURA: monta tudo
- * com as MESMAS funções do envio real (roteiro de início, personalidade, avisos de pedido e formato da API).
+ * com as MESMAS funções do envio real (resposta ao pedido de cardápio, personalidade, avisos de pedido e formato da API).
  */
 import { calculateCart } from "@/core/cart/calculate-cart";
 import type { DeliveryArea } from "@/core/delivery/area";
@@ -11,10 +11,10 @@ import type { BotBrand } from "@/core/store/bot-brand";
 import { applyEmojiPolicy, type EmojiLevel } from "@/core/store/bot-persona";
 import { storePhrases } from "@/core/store/store-article";
 import { offlineOrderPlacedText, outForDeliveryText, paymentConfirmedText, readyForPickupText, type OrderVoice } from "@/core/whatsapp/order-messages";
-import { buttonsPayload, ctaPayload, textPayload } from "@/core/whatsapp/payloads";
+import { ctaPayload, textPayload } from "@/core/whatsapp/payloads";
 import { formatCents } from "@/lib/utils";
 
-import { buildStartFlow, repeatButtonBody, REPEAT_BUTTON_ID, REPEAT_BUTTON_TITLE } from "./start-flow";
+import { buildDirectMenuReply } from "./start-flow";
 
 /** Telefone fictício dos payloads e marca no lugar do token (um token real permitiria pedir de verdade). */
 export const SIMULATED_PHONE = "5500900000000";
@@ -123,14 +123,9 @@ export function buildSimulation(input: SimulationInput): Simulation {
   };
 
   const available = input.categories.flatMap((c) => c.products).filter((p) => p.isAvailable && p.priceCents > 0);
-  const fresh = buildStartFlow(greeting, "FIRST_TODAY", { isRegistered: false }, brand, attendant);
-  const known = buildStartFlow(greeting, "FIRST_TODAY", { isRegistered: true, firstName: "Ana", lastOrderSummary: available[0] ? `1x ${available[0].name}` : null }, brand, attendant);
-
-  const returning: SimulatedMessage[] = [{ from: "customer", body: "Oi" }, ...known.preface.map((t) => say(t)), menuButton(known.ctaBody)];
-  if (known.repeatSummary) {
-    const body = emoji(repeatButtonBody(known.repeatSummary));
-    returning.push({ from: "store", body, button: { label: REPEAT_BUTTON_TITLE }, payload: buttonsPayload(SIMULATED_PHONE, body, [{ id: REPEAT_BUTTON_ID, title: REPEAT_BUTTON_TITLE }]) });
-  }
+  /* Quem pede o cardápio com todas as letras recebe UMA mensagem com o botão, sem passar pela IA. */
+  const asked: SimulatedMessage = { from: "customer", body: "Quero ver o cardápio" };
+  const direct = (firstName?: string) => menuButton(buildDirectMenuReply({ greeting, mode: "FIRST_TODAY", firstName, brand, attendant }));
 
   const order = sampleOrder(input, available);
   const voice: OrderVoice = { cooking: brand.cooking, ...storePhrases(store.name, store.storePhrase || (brand.flagship ? brand.of : null)) };
@@ -154,8 +149,8 @@ export function buildSimulation(input: SimulationInput): Simulation {
   ].filter(Boolean);
 
   return {
-    newCustomer: [{ from: "customer", body: "Oi" }, ...fresh.preface.map((t) => say(t)), menuButton(fresh.ctaBody)],
-    returningCustomer: returning,
+    newCustomer: [asked, direct()],
+    returningCustomer: [asked, direct("Ana")],
     menu: menuView(input.categories),
     order,
     afterOrder,

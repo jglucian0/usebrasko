@@ -6,7 +6,9 @@ import { whatsappMessages, whatsappSessions } from "@/infra/db/schema";
 import { formatCents } from "@/lib/utils";
 
 import type { GeminiFunctionDeclaration } from "./gemini";
-import { sendCtaUrlButton } from "./client";
+import { getCustomerContext } from "./customer-context";
+import { repeatLastOrder } from "./repeat-order";
+import { REVIEW_SENT_MARKER } from "./start-flow";
 import { cancelUnpaidOrderTool } from "./cancel-order";
 import { setDeliveryAndPaymentTool, updateCartTool } from "./draft-flow";
 import { escalateForToday, requestHumanHandoff } from "./handoff";
@@ -18,12 +20,14 @@ import { currentWaTenantId, sessionWhere } from "@/infra/whatsapp/tenant-data";
 import { buildBotBrand } from "@/core/store/bot-brand";
 import { loadReviewUrl } from "./review-link";
 import { loadStoreVoice } from "./store-voice";
+import { getCachedMenu } from "@/lib/cache/store-cache";
 
-export { getCustomerContext, type CustomerContext } from "./customer-context";
+export { getCustomerContext };
+export type { CustomerContext } from "./customer-context";
 export { HANDOFF_MINUTES, requestHumanHandoff } from "./handoff";
 
 /* ------------------------------------------------------------------ */
-/* 2. Cardápio (pré-carregado, em cache de 5 min)                       */
+/* 2. Cardápio (pré-carregado, em cache por loja)                       */
 /* ------------------------------------------------------------------ */
 
 type MenuCategory = {
@@ -43,26 +47,37 @@ type MenuCategory = {
   }[];
 };
 
-export const MENU_CACHE_MS = 5 * 60_000;
+/** Memória curta do próprio isolate, na frente do cache da loja (R2). */
+export const MENU_CACHE_MS = 60_000;
 type Menu = Awaited<ReturnType<typeof buildMenu>>;
-let menuCache: { at: number; menu: Menu } | null = null;
+/** Uma entrada por loja: o cardápio de uma nunca serve para outra. */
+const menuCache = new Map<string, { at: number; menu: Menu }>();
 export function resetMenuCache(): void {
-  menuCache = null;
+  menuCache.clear();
 }
 
-/** Cardápio ativo, cacheado em memória por 5 min (o prompt de cada mensagem o carrega). */
+/** Cardápio ativo da loja desta conversa. */
 export async function getAvailableMenu(now: number = Date.now()): Promise<Menu> {
-  if (menuCache && now - menuCache.at < MENU_CACHE_MS) return menuCache.menu;
-  const menu = await buildMenu();
-  // Cardápio vazio (loja não encontrada / falha) não é cacheado.
-  if (menu.categories.length > 0) menuCache = { at: now, menu };
+  const tenantId = await getTenantId();
+  if (!tenantId) return { categories: [] };
+  const hit = menuCache.get(tenantId);
+  if (hit && now - hit.at < MENU_CACHE_MS) return hit.menu;
+  const menu = await buildMenu(tenantId);
+  // Cardápio vazio (falha) não é cacheado.
+  if (menu.categories.length > 0) menuCache.set(tenantId, { at: now, menu });
   return menu;
 }
 
-async function buildMenu() {
-  const tenantId = await getTenantId();
-  if (!tenantId) return { categories: [] as MenuCategory[] };
-  const catalog = await loadCatalog(tenantId);
+async function loadMenuCatalog(tenantId: string) {
+  try {
+    return await getCachedMenu(tenantId);
+  } catch {
+    return loadCatalog(tenantId); // sem o cache do Next (testes, scripts) ou com ele indisponível
+  }
+}
+
+async function buildMenu(tenantId: string): Promise<{ categories: MenuCategory[] }> {
+  const catalog = await loadMenuCatalog(tenantId);
   return {
     categories: catalog
       .map((c) => ({
@@ -148,14 +163,14 @@ export const TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
   {
     name: "sendQuickMenu",
     description:
-      'Envia o botão "Cardápio Rápido". É o ÚNICO jeito de pedir: use quando o cliente quiser pedir, escolher, ver o cardápio/opções ou citar qualquer item ("quero um México", "manda o cardápio", "quais lanches tem?"). NUNCA em saudação pura. O messageText vira o texto do botão e é a única mensagem do turno.',
+      'Anexa o botão "Cardápio Rápido" à sua resposta. É o ÚNICO jeito de pedir: use quando o cliente quiser pedir ou ver o cardápio, ou aceitar sua oferta. Dúvida (combo, ingrediente, entrega, horário) se responde antes, em texto. NUNCA em saudação pura. O messageText é a sua resposta completa e a única mensagem do turno.',
     parameters: {
       type: "object",
       properties: {
         messageText: {
           type: "string",
           description:
-            'Frase curta, natural e contextualizada com a conversa (ex.: "Claro, João! Abre aqui pra escolher seus lanches e adicionais 👇"). Sem link nem Markdown.',
+            'Sua resposta completa, de 1 a 3 linhas, natural e ligada ao que o cliente disse (ex.: "Boa escolha! É só tocar aqui embaixo, escolher e finalizar 👇"). Sem link nem Markdown.',
         },
       },
       required: ["messageText"],
@@ -180,8 +195,17 @@ export const TOOL_DECLARATIONS: GeminiFunctionDeclaration[] = [
   {
     name: "sendReviewRequest",
     description:
-      "Use quando o cliente ELOGIAR ou der feedback POSITIVO sobre o hambúrguer, o lanche, a comida ou o atendimento (ex.: 'estava delicioso', 'melhor burger da cidade'). Depois da SUA resposta de agradecimento, o sistema envia sozinho outra mensagem pedindo a avaliação no Google. Escreva só o agradecimento (curto, sem link). Não use em reclamação (use requestHumanHandoff) nem em simples 'obrigado'.",
-    parameters: { type: "object", properties: {} },
+      "Use quando o cliente ELOGIAR ou der feedback POSITIVO sobre a comida ou o atendimento (ex.: 'estava delicioso'). Anexa o botão de avaliação no Google à sua resposta. Não use em reclamação (use requestHumanHandoff) nem em simples 'obrigado'.",
+    parameters: {
+      type: "object",
+      properties: { messageText: { type: "string", description: "Agradecimento curto e convite para avaliar, sem link. É a única mensagem do turno." } },
+      required: ["messageText"],
+    },
+  },
+  {
+    name: "repeatLastOrder",
+    description:
+      "Use quando o cliente cadastrado pedir para REPETIR o último pedido ('o de sempre', 'o mesmo de ontem'). O sistema confere os itens no cardápio atual e envia o botão para finalizar. Não escreva outra mensagem.",
   },
   {
     name: "requestHumanHandoff",
@@ -210,11 +234,9 @@ export function sendQuickMenuTool(
     return { sent: false, error: "Informe messageText: uma frase curta e natural, sem link, para o corpo do botão." };
   }
   const { url } = generateQuickMenuLink(ctx.phone);
-  ctx.cta = { buttonText: "Cardápio Rápido", url, bodyText };
+  ctx.cta = { buttonText: "Cardápio Rápido", url, bodyText, kind: "MENU" };
   return { sent: true, note: "O botão com o seu messageText já será enviado. Não escreva outra mensagem." };
 }
-
-/** Corpo limpo (sem URL): o link vai no botão nativo "Avaliar no Google". */
 
 /** Como a casa fala no pedido de avaliação (texto próprio de cada loja). */
 async function loadReviewBrand(tenantId: string) {
@@ -223,16 +245,16 @@ async function loadReviewBrand(tenantId: string) {
 }
 
 /**
- * Elogio do cliente: depois da resposta da IA, sai UMA segunda mensagem (texto do sistema) com o link de avaliação.
- * No máximo uma vez por cliente a cada 30 dias.
+ * Elogio do cliente: o botão de avaliação vai na MESMA mensagem do agradecimento.
+ * No máximo uma vez por cliente a cada 30 dias (contando o convite feito depois da nota).
  */
-export async function sendReviewRequestTool(ctx: ToolContext): Promise<{ queued: boolean; note: string }> {
+export async function sendReviewRequestTool(ctx: ToolContext, input: { messageText?: unknown } = {}): Promise<{ attached: boolean; note: string }> {
+  if (ctx.cta) return { attached: false, note: "Já há um botão nesta resposta. Apenas agradeça." };
   const tenantId = await currentWaTenantId();
   // Só o link de avaliação da página de links da própria loja: sem ele, apenas o agradecimento.
   const reviewUrl = await loadReviewUrl(tenantId);
-  if (!reviewUrl) return { queued: false, note: "Esta loja não tem link de avaliação cadastrado. Apenas agradeça o elogio com carinho." };
+  if (!reviewUrl) return { attached: false, note: "Esta loja não tem link de avaliação cadastrado. Apenas agradeça o elogio com carinho." };
   const { brand } = await loadReviewBrand(tenantId);
-  const reviewMessage = brand.reviewMessage;
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const [already] = await db
     .select({ id: whatsappMessages.id })
@@ -243,21 +265,21 @@ export async function sendReviewRequestTool(ctx: ToolContext): Promise<{ queued:
         eq(whatsappMessages.phone, ctx.phone),
         eq(whatsappMessages.role, "assistant"),
         gte(whatsappMessages.createdAt, since),
-        // Convites antigos traziam a URL no texto; os novos têm só o corpo limpo.
-        or(like(whatsappMessages.content, `%${reviewUrl}%`), eq(whatsappMessages.content, reviewMessage)),
+        or(
+          like(whatsappMessages.content, `%${REVIEW_SENT_MARKER}%`),
+          // Formatos antigos: URL no texto, só o corpo fixo, ou o convite enviado junto da nota.
+          like(whatsappMessages.content, `%${reviewUrl}%`),
+          eq(whatsappMessages.content, brand.reviewMessage),
+          like(whatsappMessages.content, "%avaliação no Google%"),
+        ),
       ),
     )
     .limit(1);
-  if (already) return { queued: false, note: "O pedido de avaliação já foi enviado a este cliente. Apenas agradeça." };
+  if (already) return { attached: false, note: "O pedido de avaliação já foi enviado a este cliente. Apenas agradeça." };
 
-  ctx.afterReply.push(async () => {
-    await sendCtaUrlButton(ctx.phone, reviewMessage, "Avaliar no Google", reviewUrl);
-    await db
-      .insert(whatsappMessages)
-      .values({ tenantId, phone: ctx.phone, role: "assistant", content: reviewMessage, mediaType: "text" })
-      .catch(() => undefined);
-  });
-  return { queued: true, note: "O botão de avaliação sai sozinho em outra mensagem. Responda só com o agradecimento, sem link." };
+  const text = typeof input.messageText === "string" ? stripUrlsAndMarkdownLinks(input.messageText) : "";
+  ctx.cta = { kind: "REVIEW", buttonText: "Avaliar no Google", url: reviewUrl, bodyText: text || brand.reviewMessage, fallbackText: brand.reviewMessage };
+  return { attached: true, note: "O botão de avaliação sai junto do seu messageText. Não escreva outra mensagem." };
 }
 
 /** Executa uma tool no servidor. O fechamento do pedido NÃO é tool: o backend o dispara no fim do turno. */
@@ -280,7 +302,13 @@ export async function executeTool(ctx: ToolContext, name: string, args: Args = {
       case "cancelUnpaidOrder":
         return { ...(await cancelUnpaidOrderTool({ phone: ctx.phone, reason: String(args.reason ?? "") })) };
       case "sendReviewRequest":
-        return { ...(await sendReviewRequestTool(ctx)) };
+        return { ...(await sendReviewRequestTool(ctx, args)) };
+      case "repeatLastOrder": {
+        const body = await repeatLastOrder(ctx, await getCustomerContext(ctx.phone));
+        return body
+          ? { sent: true, note: "O resumo do pedido com o botão para finalizar já será enviado. Não escreva outra mensagem." }
+          : { sent: false, error: "Não deu para repetir (sem pedido anterior ou item fora do cardápio). Ofereça o cardápio com sendQuickMenu." };
+      }
       case "requestHumanHandoff":
         return { ...(await requestHumanHandoff(ctx.phone, String(args.reason ?? ""))) };
       default:

@@ -12,6 +12,7 @@ export const OPERATOR_ACTIONS = {
   WHATSAPP_CONNECTED: "Conectou WhatsApp",
   WHATSAPP_DISCONNECTED: "Desconectou WhatsApp",
   MARKETING_TEST: "Disparou mensagem de teste",
+  SIMULATOR_CHAT: "Usou o simulador de conversa",
 } as const;
 
 export type OperatorAction = keyof typeof OPERATOR_ACTIONS;

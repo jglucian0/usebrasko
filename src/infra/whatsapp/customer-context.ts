@@ -7,6 +7,7 @@ import { customerAddresses, customers, orderItems, orders, whatsappSessions } fr
 import { getBrazilianPhoneVariants } from "./phone";
 import { getTenantId } from "./shared";
 import { sessionWhere } from "@/infra/whatsapp/tenant-data";
+import { runInBackground } from "@/lib/background";
 
 /* ------------------------------------------------------------------ */
 /* 1. Contexto do cliente (pré-carregado no systemInstruction)           */
@@ -35,6 +36,8 @@ export type CustomerContext =
       activeOrder?: { number: number; status: string; deliveryType: "DELIVERY" | "PICKUP" | "DINE_IN" } | null;
       /** Saldo de milhas disponível (programa ativo); nulo se desligado/indisponível. */
       milesBalance?: number | null;
+      /** Quando o último pedido foi entregue (delimita o atendimento atual). Não vai ao modelo. */
+      lastDeliveredAt?: Date | null;
     };
 
 export async function getCustomerContext(phone: string): Promise<CustomerContext> {
@@ -49,37 +52,37 @@ export async function getCustomerContext(phone: string): Promise<CustomerContext
     .limit(1);
   if (!customer) return { isRegistered: false };
 
-  /* Vincula a sessão ao cliente (best-effort). */
-  await db
-    .update(whatsappSessions)
-    .set({ customerId: customer.id })
-    .where(sessionWhere(tenantId, phone))
-    .catch(() => undefined);
+  /* Vincula a sessão ao cliente (não atrasa a resposta). */
+  runInBackground(
+    Promise.resolve(db.update(whatsappSessions).set({ customerId: customer.id }).where(sessionWhere(tenantId, phone))),
+    "vínculo da sessão ao cliente",
+  );
 
-  const [last] = await db
-    .select()
-    .from(orders)
-    .where(and(eq(orders.tenantId, tenantId), eq(orders.customerId, customer.id), eq(orders.status, "DELIVERED")))
-    .orderBy(desc(orders.createdAt))
-    .limit(1);
-
-  const [active] = await db
-    .select({ number: orders.orderNumber, status: orders.status, deliveryType: orders.deliveryType })
-    .from(orders)
-    .where(
-      and(
-        eq(orders.tenantId, tenantId),
-        eq(orders.customerId, customer.id),
-        gte(orders.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
-        notInArray(orders.status, ["DELIVERED", "CANCELED"]),
-      ),
-    )
-    .orderBy(desc(orders.createdAt))
-    .limit(1)
-    .catch(() => []);
-  const milesBalance = await getMilesBalance(tenantId, customer.id)
-    .then((b) => b.available)
-    .catch(() => null);
+  const [[last], [active], milesBalance] = await Promise.all([
+    db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.tenantId, tenantId), eq(orders.customerId, customer.id), eq(orders.status, "DELIVERED")))
+      .orderBy(desc(orders.createdAt))
+      .limit(1),
+    db
+      .select({ number: orders.orderNumber, status: orders.status, deliveryType: orders.deliveryType })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.tenantId, tenantId),
+          eq(orders.customerId, customer.id),
+          gte(orders.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)),
+          notInArray(orders.status, ["DELIVERED", "CANCELED"]),
+        ),
+      )
+      .orderBy(desc(orders.createdAt))
+      .limit(1)
+      .catch(() => []),
+    getMilesBalance(tenantId, customer.id)
+      .then((b) => b.available)
+      .catch(() => null),
+  ]);
 
   let lastOrderItems: Extract<CustomerContext, { isRegistered: true }>["lastOrderItems"] = [];
   if (last) {
@@ -130,5 +133,6 @@ export async function getCustomerContext(phone: string): Promise<CustomerContext
     lastOrderItems,
     activeOrder: active ? { number: active.number, status: active.status, deliveryType: active.deliveryType } : null,
     milesBalance,
+    lastDeliveredAt: last?.updatedAt ?? null,
   };
 }

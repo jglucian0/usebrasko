@@ -117,6 +117,16 @@ describe("generateContent — resiliência", () => {
     const cfg = JSON.parse(bodyOf(0)).generationConfig;
     expect(cfg.temperature).toBe(0.35);
     expect(cfg.thinkingConfig).toEqual({ thinkingBudget: 0 });
+    expect(cfg.maxOutputTokens).toBe(180);
+  });
+
+  it("resposta cortada pelo teto curto: repete o mesmo modelo com folga", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ candidates: [{ finishReason: "MAX_TOKENS", content: { role: "model", parts: [{ text: "ol" }] } }] }), { status: 200 }))
+      .mockResolvedValueOnce(okRes());
+    expect((await generateContent(req, { sleep }))?.parts[0].text).toBe("olá");
+    expect(urlOf(1)).toBe(urlOf(0));
+    expect(JSON.parse(bodyOf(1)).generationConfig.maxOutputTokens).toBe(1024);
   });
 
   it("modelo que recusa thinkingConfig (400): repete o MESMO modelo sem ele, em vez de falhar", async () => {

@@ -1,0 +1,141 @@
+/*
+ * Tokens do site institucional. Tudo é escopado em .brasko-site / .brasko-portal: nenhuma loja recebe estas regras.
+ * Para trocar a cor principal, mude as três variáveis --brasko-accent*.
+ */
+.brasko-site,
+.brasko-portal {
+  --brasko-accent: #ea580c; /* laranja brasa: ação */
+  --brasko-accent-hover: #c2410c;
+  --brasko-dark: #0f1115; /* carvão */
+  --brasko-emerald: #10b981;
+  --brasko-bg: #ffffff;
+  --brasko-alt: #f8fafc; /* superfície cinza-claro */
+  color-scheme: light;
+}
+
+.brasko-site {
+  min-height: 100dvh;
+  overflow-x: clip;
+  background: var(--brasko-bg);
+  color: #09090b;
+}
+
+body:has(.brasko-site) {
+  background: var(--brasko-bg);
+}
+
+/* A base global usa a fonte condensada das lojas nos títulos; aqui volta a sans geométrica. */
+.brasko-site h1,
+.brasko-site h2,
+.brasko-site h3,
+.brasko-portal h2 {
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+.brasko-site [id] {
+  scroll-margin-top: 6rem;
+}
+
+/* Superfície carvão: texto claro, grade técnica e brilho de brasa. */
+.brasko-dark {
+  background-color: var(--brasko-dark);
+  color: #fafafa;
+}
+
+.brasko-grid {
+  background-image: radial-gradient(#232936 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.brasko-ember {
+  background:
+    radial-gradient(55% 45% at 75% 20%, rgba(234, 88, 12, 0.14), transparent 70%),
+    radial-gradient(40% 40% at 10% 90%, rgba(234, 88, 12, 0.14), transparent 70%);
+}
+
+/* Sobre o bloco laranja o contorno de foco precisa ser claro. */
+.brasko-site .brasko-orange :focus-visible {
+  outline-color: #ffffff;
+}
+
+/* Palavras-chave dos títulos: brasa no claro, gradiente quente no escuro. */
+.brasko-hl {
+  color: var(--brasko-accent);
+}
+
+.brasko-dark .brasko-hl {
+  background-image: linear-gradient(to right, #fb923c, #fcd34d, #f97316);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: transparent;
+}
+
+.brasko-site :focus-visible,
+.brasko-portal :focus-visible {
+  outline: 2px solid var(--brasko-accent);
+  outline-offset: 2px;
+}
+
+/* Vidro fosco no estilo iOS: o conteúdo passa desfocado por baixo da barra. Sem borda; a sombra separa do fundo. */
+.brasko-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.42));
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 10px 30px -8px rgba(15, 17, 21, 0.18);
+}
+
+/* O menu aberto tem muito texto: vidro mais denso para continuar legível. */
+.brasko-glass-dense {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.82));
+}
+
+/* Sem desfoque no navegador, ou com "reduzir transparência" ligado no aparelho: fundo sólido. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .brasko-glass {
+    background: #ffffff;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .brasko-glass {
+    background: #ffffff;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@keyframes brasko-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.brasko-in {
+  animation: brasko-in 0.35s ease-out both;
+}
+
+.brasko-faq details[open] > div {
+  animation: brasko-in 0.3s ease-out both;
+}
+
+.brasko-faq summary::-webkit-details-marker,
+.brasko-portal summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.brasko-site) {
+    scroll-behavior: auto;
+  }
+  .brasko-in,
+  .brasko-faq details[open] > div {
+    animation: none;
+  }
+}

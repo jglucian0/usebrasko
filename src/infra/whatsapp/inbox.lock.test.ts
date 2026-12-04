@@ -39,8 +39,8 @@ beforeEach(() => {
 });
 
 describe("debounce", () => {
-  it("espera 3,5 s de silêncio do cliente (e não mais 5 s)", () => {
-    expect(DEBOUNCE_MS).toBe(3500);
+  it("espera menos de 1 s de silêncio do cliente", () => {
+    expect(DEBOUNCE_MS).toBe(850);
   });
 });
 

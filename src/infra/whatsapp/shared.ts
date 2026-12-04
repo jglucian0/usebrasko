@@ -34,6 +34,10 @@ export type CtaButton = {
   bodyText?: string;
   /** Repete o link https:// completo no corpo (quem prefere abrir no navegador). */
   appendUrlToBody?: boolean;
+  /** Botão armado a pedido da IA (cardápio ou avaliação): o corpo é o texto dela e passa pela revisão. */
+  kind?: "MENU" | "REVIEW";
+  /** Corpo usado se o texto da IA não puder sair (vazio, valor inventado, quebra de persona). */
+  fallbackText?: string;
 };
 
 /** URL pública sempre absoluta, com https:// e sem barra final (nunca relativa nem "undefined"). */

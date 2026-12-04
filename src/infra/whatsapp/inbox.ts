@@ -8,15 +8,16 @@ import {
 } from "@/infra/db/schema";
 
 import { allowBotTurn } from "./bot-guard";
-import { markMessageAsRead } from "./client";
+import { DEBOUNCE_MS } from "./intent";
 import { errorSummary } from "./log";
 import { parseRatingReplyId, parseRatingText } from "@/core/store/ratings";
+import { SESSION_IDLE_RESET_MS } from "./session-rules";
 import type { InboundMessage } from "./webhook";
 import { currentWaTenantId, SESSION_KEY, sessionWhere } from "@/infra/whatsapp/tenant-data";
 import { isTenantSuspended } from "@/infra/tenant/suspension";
 
 /** Espera para agrupar mensagens em rajada: só responde se o cliente ficou quieto por esse tempo. */
-export const DEBOUNCE_MS = 3_500;
+export { DEBOUNCE_MS };
 /** Lock atômico do turno por telefone (whatsapp_sessions.processing_lock_until). */
 export const TURN_LOCK_MS = 30_000;
 /** Quantas vezes um turno pode reencadear o seguinte (mensagens que chegaram enquanto respondia). */
@@ -79,11 +80,7 @@ export async function bufferInbound(messages: InboundMessage[]): Promise<Inbound
       .values({ tenantId, phone: m.phone, wamid: m.wamid, payload: m })
       .onConflictDoNothing({ target: whatsappInboxBuffer.wamid })
       .returning({ id: whatsappInboxBuffer.id });
-    if (inserted.length > 0) {
-      fresh.push(m);
-      // Falha em marcar como lida não pode derrubar o webhook.
-      await markMessageAsRead(m.wamid).catch(() => undefined);
-    }
+    if (inserted.length > 0) fresh.push(m);
   }
   return fresh;
 }
@@ -108,6 +105,8 @@ export async function processAfterDebounce(
   myLastWamid: string,
   delayMs = DEBOUNCE_MS,
   followUps = 0,
+  /** Espera depois de um turno interrompido (o cliente continuou digitando), mesmo que o primeiro tenha sido imediato. */
+  regroupMs = delayMs,
 ): Promise<void> {
   await sleep(delayMs);
   const tenantId = await currentWaTenantId();
@@ -135,10 +134,10 @@ export async function processAfterDebounce(
     for (let i = followUps; i < MAX_FOLLOW_UPS + 2; i++) {
       if ((await pendingWamids(tenantId, phone, seen)).length === 0) break;
       // Turno interrompido (cliente escreveu de novo): espera ele terminar de digitar e refaz com tudo junto.
-      if (run.interrupted) await sleep(delayMs);
+      if (run.interrupted) await sleep(regroupMs);
       if (run.failed) {
         // Sem tempo para outra tentativa neste webhook: a varredura do cron refaz (nada é dito ao cliente).
-        const retryIn = delayMs === 0 ? 0 : RETRY_DELAY_MS; // delay 0 = modo de teste/sem espera
+        const retryIn = regroupMs === 0 ? 0 : RETRY_DELAY_MS; // sem reagrupamento = modo de teste/varredura
         if (Date.now() - startedAt + retryIn > RETRY_WINDOW_MS) break;
         await sleep(retryIn);
       }
@@ -283,6 +282,31 @@ export async function retryStalledInbox(limit = 10): Promise<number> {
   return count;
 }
 
+/**
+ * Registra o contato na sessão. Depois de `SESSION_IDLE_RESET_MS` de silêncio o ciclo recomeça: estado e rascunho
+ * voltam ao zero e o histórico anterior deixa de valer. Cadastro, endereço salvo e opt-out ficam.
+ */
+export async function touchSession(tenantId: string, phone: string) {
+  const idle = sql`greatest(${whatsappSessions.lastInteractionAt}, ${whatsappSessions.updatedAt}) < now() - interval '${sql.raw(String(SESSION_IDLE_RESET_MS / 1000))} seconds'`;
+  const [row] = await db
+    .insert(whatsappSessions)
+    .values({ tenantId, phone })
+    .onConflictDoUpdate({
+      target: SESSION_KEY,
+      set: {
+        state: sql`case when ${idle} then 'IDLE' else ${whatsappSessions.state} end`,
+        draftCart: sql`case when ${idle} then '[]'::jsonb else ${whatsappSessions.draftCart} end`,
+        addressConfirmed: sql`case when ${idle} then false else ${whatsappSessions.addressConfirmed} end`,
+        paymentMethod: sql`case when ${idle} then null else ${whatsappSessions.paymentMethod} end`,
+        sessionStartedAt: sql`case when ${idle} then now() else ${whatsappSessions.sessionStartedAt} end`,
+        lastInteractionAt: sql`now()`,
+        updatedAt: sql`now()`,
+      },
+    })
+    .returning({ botPausedUntil: whatsappSessions.botPausedUntil });
+  return row;
+}
+
 /** true = lote concluído (resposta entregue ou bot pausado); false = falhou e deve voltar à fila; "superseded" = chegou mensagem nova no meio. */
 async function handleBatch(tenantId: string, phone: string, batch: InboundMessage[]): Promise<boolean | "superseded"> {
   // Histórico (idempotente por wamid).
@@ -300,23 +324,18 @@ async function handleBatch(tenantId: string, phone: string, batch: InboundMessag
     )
     .onConflictDoNothing({ target: whatsappMessages.wamid });
 
-  const [session] = await db
-    .insert(whatsappSessions)
-    .values({ tenantId, phone })
-    .onConflictDoUpdate({
-      target: SESSION_KEY,
-      set: { lastInteractionAt: sql`now()`, updatedAt: sql`now()` },
-    })
-    .returning({ botPausedUntil: whatsappSessions.botPausedUntil });
+  const session = await touchSession(tenantId, phone);
 
-  // Nota da avaliação pós-entrega (lista ou "5"): registra e responde direto, sem passar pela IA.
+  // Nota da avaliação pós-entrega (lista ou "5"): registra, encerra a avaliação e devolve o que sobrar para a atendente.
   // Só carrega o módulo quando o lote parece mesmo uma nota (o caso comum não paga esse custo).
   const looksLikeRating = batch.some(
     (m) => (m.mediaType === "interactive" && parseRatingReplyId(m.replyId)) || (m.mediaType === "text" && parseRatingText(m.content) !== null),
   );
+  let pending = batch;
   if (looksLikeRating && !(await isTenantSuspended(tenantId))) {
-    const { handleRatingReplies } = await import("./ratings");
-    if (await handleRatingReplies(phone, batch)) return true;
+    const { consumeRatingReplies } = await import("./ratings");
+    pending = await consumeRatingReplies(phone, batch);
+    if (pending.length === 0) return true;
   }
 
   // Transbordo humano: só registra, não aciona a IA (concluído).
@@ -332,5 +351,6 @@ async function handleBatch(tenantId: string, phone: string, batch: InboundMessag
   }
 
   const { runBotTurn } = await import("./agent");
-  return runBotTurn(phone, batch);
+  if (pending.length === batch.length) return runBotTurn(phone, batch);
+  return runBotTurn(phone, pending, undefined, { consumedWamids: batch.filter((m) => !pending.includes(m)).map((m) => m.wamid) });
 }

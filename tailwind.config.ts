@@ -25,6 +25,11 @@ const config: Config = {
         bronze: "#cd8a29",
         brand: "rgb(var(--brand-rgb) / <alpha-value>)",
         "brand-fg": "rgb(var(--brand-fg) / <alpha-value>)",
+        /* Site institucional: os valores vivem em components/marketing/brasko.css. */
+        "bk-accent": "var(--brasko-accent)",
+        "bk-accent-hover": "var(--brasko-accent-hover)",
+        "bk-alt": "var(--brasko-alt)",
+        "bk-dark": "var(--brasko-dark)",
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],

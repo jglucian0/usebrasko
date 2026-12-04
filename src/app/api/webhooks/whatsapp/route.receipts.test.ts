@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
 }));
 
 vi.mock("next/server", () => ({ after: (cb: () => unknown) => m.afterCbs.push(cb) }));
+vi.mock("@/infra/whatsapp/ack", () => ({ acknowledgeInbound: async () => {} }));
 vi.mock("@/infra/db", () => ({ db: {} }));
 vi.mock("@/infra/whatsapp/inbox", () => ({ bufferInbound: m.buffer, processAfterDebounce: m.process }));
 vi.mock("@/infra/receipts/platform-intake", () => ({ handlePlatformMessages: m.platform }));
@@ -48,7 +49,7 @@ describe("webhook WhatsApp — notinha só no número da plataforma", () => {
     expect((await POST(req(wrap(STORE, [image("w1"), text("w2", "queijo 2kg R$ 40")])))).status).toBe(200);
     expect(m.buffer.mock.calls[0][0].map((x: { wamid: string }) => x.wamid)).toEqual(["w1", "w2"]);
     for (const cb of m.afterCbs) await cb();
-    expect(m.process).toHaveBeenCalledWith(OWNER, "w2");
+    expect(m.process).toHaveBeenCalledWith(OWNER, "w2", 850, 0, 850);
     expect(m.platform).not.toHaveBeenCalled();
   });
 

@@ -137,7 +137,15 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  const response = NextResponse.next({ request: { headers } });
+  let response: NextResponse;
+  if (edge.action === "rewrite") {
+    /* Site institucional: o endereço no navegador não muda. */
+    const target = request.nextUrl.clone();
+    target.pathname = edge.to;
+    response = NextResponse.rewrite(target, { request: { headers } });
+  } else {
+    response = NextResponse.next({ request: { headers } });
+  }
   if (shouldNoIndex(host) || isPrivatePath(pathname)) response.headers.set("X-Robots-Tag", "noindex, nofollow");
   return response;
 }

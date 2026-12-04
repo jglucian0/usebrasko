@@ -1,41 +1,41 @@
-import { desc, eq, and, notInArray } from "drizzle-orm";
+import { desc, eq, and, inArray, notInArray } from "drizzle-orm";
 
 import { PASSPORT_BOT } from "@/core/themes/passport-travel/identity";
 import { DEFAULT_CLOSED_TEXT, renderBotText } from "@/core/store/bot-messages";
 import { db } from "@/infra/db";
-import { whatsappInboxBuffer, whatsappMessages, whatsappSessions, type PaymentMethod } from "@/infra/db/schema";
+import { customers, whatsappInboxBuffer, whatsappMessages, whatsappSessions, type PaymentMethod } from "@/infra/db/schema";
 
-import { downloadMedia, sendCtaUrlButton, sendInteractiveButtons, sendTextMessage } from "./client";
+import { downloadMedia, sendCtaUrlButton, sendTextMessage } from "./client";
 import { escalateForToday, HANDOFF_MINUTES, requestHumanHandoff } from "./handoff";
 import { ORDER_CHANGE_HANDOFF_MINUTES, orderChangeFor, orderChangeReply } from "./order-change";
 import { repeatLastOrder } from "./repeat-order";
 import {
-  MENU_BUTTON_BODIES,
-  shouldAttachMenu,
+  buildDirectMenuReply,
+  isMenuMessage,
+  isRepeatRequest,
   MENU_BUTTON_BODY,
   MENU_BUTTON_FRESH_MS,
   MENU_REMINDER_REPLIES,
   MENU_REMINDERS_BEFORE_HANDOFF,
+  MENU_SENT_MARKER,
   INSIST_HANDOFF_REPLY,
-  REPEAT_BUTTON_ID,
-  REPEAT_BUTTON_TITLE,
-  buildStartFlow,
-  isRepeatRequest,
   pickMenuReminder,
-  repeatButtonBody,
-  shouldUseStartFlow,
+  REVIEW_SENT_MARKER,
+  shouldAttachMenu,
+  stripSentMarkers,
 } from "./start-flow";
+import { isDirectMenuBatch, isDirectMenuIntent } from "./intent";
 import { resetSession } from "./draft-flow";
 import { generateContent } from "./gemini-client";
 import { GeminiHttpError, GeminiUnavailableError, type GeminiContent, type GeminiPart, type GeminiRequest } from "./gemini";
 import { NEUTRAL_BRAND, type BotBrand } from "@/core/store/bot-brand";
 import { applyEmojiPolicy, DEFAULT_PERSONA, renderPersonaPrompt, type EmojiLevel } from "@/core/store/bot-persona";
-import { splitReply, stripRepeatedGreeting, stripUrlsAndMarkdownLinks } from "./sanitizer";
+import { stripRepeatedGreeting, stripUrlsAndMarkdownLinks } from "./sanitizer";
 import { loadStoreContext, type StoreContext } from "./store-context";
 import { greetingForHour, resolveGreetingMode, type GreetingMode } from "./greeting";
-import { HISTORY_LIMIT, isClosingMessage, nextStep, selectSessionMessages, type NextStep } from "./session-rules";
+import { cycleStartAt, isClosingMessage, nextStep, selectCycleMessages, type CycleInput, type NextStep } from "./session-rules";
 import { executeTool, generateQuickMenuLink, getAvailableMenu, getCustomerContext, TOOL_DECLARATIONS, type CustomerContext } from "./tools";
-import type { ToolContext } from "./shared";
+import type { CtaButton, ToolContext } from "./shared";
 import { STICKER_TEXT, type InboundMessage } from "./webhook";
 import { errorSummary } from "./log";
 import { cancelFollowups, enqueueAbandonedChatFollowup, enqueueReopenFollowup, setMarketingOptOut } from "./followups";
@@ -49,6 +49,7 @@ import {
   MENU_SHOW_LINK_IN_BODY,
   reviewReply,
 } from "./guardrails";
+import { getBrazilianPhoneVariants } from "./phone";
 import { currentWaTenantId, sessionWhere } from "@/infra/whatsapp/tenant-data";
 
 const MAX_TOOL_ROUNDS = 6;
@@ -128,20 +129,60 @@ function describeCustomer(c: CustomerContext) {
   return { firstName: c.firstName, lastOrder, address, line: `Cadastrado - ${c.firstName} | Endereço: ${address} | Último pedido: ${lastOrder}` };
 }
 
-/** Visão curta do cardápio para a conversa (os ids ficam no bloco estruturado). */
-function menuSummary(menu: TurnContext["menu"]): string {
-  const text = menu.categories.map((c) => `${c.name}: ${c.products.map((p) => `${p.name} (${p.price})`).join(", ")}`).join(" | ");
-  return text ? text.slice(0, 1800) : "indisponível agora";
+/** Teto do cardápio no prompt: o bastante para responder dúvidas sem encarecer nem atrasar cada turno. */
+const MENU_PROMPT_LIMIT = 6000;
+const DESCRIPTION_LIMIT = 90;
+
+const clip = (text: string, max: number) => {
+  const chars = Array.from(text);
+  return chars.length <= max ? text : `${chars.slice(0, max - 1).join("").trimEnd()}…`;
+};
+
+/** Cardápio compacto: "Categoria: Item (R$ XX,XX): descrição curta" e os adicionais sem repetição. */
+export function compactMenu(menu: TurnContext["menu"]): string {
+  const build = (withDescription: boolean) => {
+    const lines = menu.categories.flatMap((c) =>
+      c.products.map((p) => {
+        const description = withDescription && p.description ? `: ${clip(p.description.replace(/\s+/g, " ").trim(), DESCRIPTION_LIMIT)}` : "";
+        return `${c.name}: ${p.name} (${p.price})${description}`;
+      }),
+    );
+    const addons = new Set(
+      menu.categories.flatMap((c) => c.products.flatMap((p) => (p.addonGroups ?? []).flatMap((g) => g.addons.map((a) => `${a.name} (${a.price})`)))),
+    );
+    if (addons.size > 0) lines.push(`Adicionais: ${[...addons].join(", ")}`);
+    return lines.join("\n");
+  };
+  const full = build(true);
+  const text = full.length <= MENU_PROMPT_LIMIT ? full : build(false);
+  return text ? text.slice(0, MENU_PROMPT_LIMIT) : "indisponível agora";
 }
+
+/** Dados do cliente que vão ao modelo (sem ids de itens antigos nem marcas internas). */
+function customerForPrompt(customer: CustomerContext) {
+  if (!customer.isRegistered) return customer;
+  const { lastOrderItems: _items, lastDeliveredAt: _delivered, ...visible } = customer;
+  return visible;
+}
+
+/** "ABERTA" | "FECHADA", ou vazio quando não foi possível ler. */
+function storeStatusLabel(store: StoreContext): string {
+  if (/fechad(a|o) agora|^fechad/i.test(store.statusText)) return "FECHADA";
+  return /^aberta/i.test(store.statusText) ? "ABERTA" : "";
+}
+
+const REPLIES_IN_PROMPT = 4;
 
 export type PromptInput = {
   now?: Date;
   /** Contexto temporal da conversa (ver greeting.ts). */
   greetingMode?: GreetingMode;
   context?: TurnContext;
+  /** Últimas mensagens da atendente neste atendimento (anti-repetição), em ordem cronológica. */
+  recentReplies?: string[];
 };
 
-export function buildSystemPrompt({ now = new Date(), greetingMode = "FIRST_TODAY", context = EMPTY_CONTEXT }: PromptInput = {}): string {
+export function buildSystemPrompt({ now = new Date(), greetingMode = "FIRST_TODAY", context = EMPTY_CONTEXT, recentReplies = [] }: PromptInput = {}): string {
   const when = now.toLocaleString("pt-BR", {
     timeZone: "America/Sao_Paulo",
     weekday: "long",
@@ -152,7 +193,7 @@ export function buildSystemPrompt({ now = new Date(), greetingMode = "FIRST_TODA
   });
   const greeting = {
     FIRST_TODAY: `greetingMode = FIRST_TODAY: primeiro contato de hoje. Cumprimente UMA vez, de forma calorosa (horário em Brasília: "${greetingForHour(now)}"), chamando pelo primeiro nome se já for cliente, ANTES de responder à dúvida ou de enviar o botão do cardápio.
-   Quando o cliente mandou SÓ um cumprimento, o sistema já responde sozinho; se a mensagem tiver mais conteúdo (ex.: "Oi, vocês estão abertos?"), cumprimente em poucas palavras e responda ao que ele perguntou. ${(context.store?.brand ?? NEUTRAL_BRAND).flagship ? PASSPORT_BOT.welcomeTopic : "Boas-vindas"} só para cliente novo.`,
+   Se ele mandou só um cumprimento, acolha e pergunte o que ele está procurando hoje; se veio com pergunta (ex.: "Oi, vocês estão abertos?"), cumprimente em poucas palavras e responda a pergunta. ${(context.store?.brand ?? NEUTRAL_BRAND).flagship ? PASSPORT_BOT.welcomeTopic : "Boas-vindas"} só para cliente novo.`,
     RETURNING_TODAY:
       "greetingMode = RETURNING_TODAY: o cliente já conversou hoje e está começando um novo atendimento. Dê continuidade natural, sem repetir Boa tarde/Boa noite nem se apresentar de novo.",
     IN_CONVERSATION:
@@ -164,6 +205,12 @@ export function buildSystemPrompt({ now = new Date(), greetingMode = "FIRST_TODA
   const attendant = store.attendantName?.trim() || "Malu";
   const persona = renderPersonaPrompt(store.persona ?? DEFAULT_PERSONA);
   const brand = store.brand ?? NEUTRAL_BRAND;
+  const label = storeStatusLabel(store);
+  const status = `${label ? `${label}. ` : ""}${store.statusText}${store.todayHours ? ` Horário de hoje: ${store.todayHours}.` : ""}`;
+  const said = recentReplies
+    .slice(-REPLIES_IN_PROMPT)
+    .map((r) => `- "${clip(stripSentMarkers(r).replace(/\s+/g, " "), 160)}"`)
+    .join("\n");
 
   return `Você é a ${attendant}, ${brand.intro}
 Você é uma atendente de verdade da casa: educada, gentil e atenciosa. Nunca soa como robô nem como telemarketing.
@@ -196,14 +243,13 @@ ANTI-INVENÇÃO (ESSENCIAL)
 ${brand.flagship ? PASSPORT_BOT.areaRule : "- A área de entrega é a das Regras da loja: não prometa entrega fora dela."}
 
 COMO RESPONDER
-- MENSAGENS CURTAS: no máximo 1 a 2 frases e ~160 caracteres por mensagem. Se realmente precisar de mais, divida em 2 mensagens curtas separadas por UMA linha em branco (o sistema envia cada bloco como uma mensagem). Nunca escreva textão. Sem bullet points nem listas para pergunta simples. Uma pergunta por mensagem.
+- UMA mensagem por turno, de 2 a 4 linhas no máximo (em geral 1 a 2 frases). Nunca escreva textão nem divida a resposta em várias mensagens. Sem bullet points nem listas para pergunta simples. Uma pergunta por mensagem.
 - Responda só o que foi perguntado, no ritmo do cliente. Se ele já disse o que quer (ex.: "vou retirar", "meu nome é João"), NÃO pergunte de novo: anote e avance para o que falta.
 - NUNCA diga "tudo bem por aqui", "tudo certo por aqui", "prazer" nem pergunte "e com você?" a menos que o cliente tenha perguntado como você está. Cumprimentar (bom dia/boa tarde/boa noite, bem-vindo) é SÓ na primeira mensagem do atendimento; depois vá direto ao assunto.
 - NOME: use o primeiro nome do cliente raramente (no máximo 1 vez a cada 4-5 mensagens, ex.: ao confirmar o nome dele ou ao fechar). Na maioria das mensagens NÃO use o nome.
 - NÃO REPITA: antes de responder, leia o histórico. Nunca repita pergunta, explicação ou convite que já fez. "Sim", "ok", "pode ser" é resposta à sua ÚLTIMA pergunta: avance para o próximo passo (se ele aceitou ver o cardápio, chame sendQuickMenu). Evite perguntas com "ou" que "sim" não responde.
 - Retirada: nunca diga que o pedido está pronto, "quase pronto" ou sendo preparado, e não pergunte horário de retirada. Só avance o pedido.
 - Dúvida (horário, pagamento, entrega, retirada): responda direto com os DADOS OPERACIONAIS, sem empurrar o pedido na mesma frase.
-- Só conduza ao pedido quando o cliente demonstrar intenção de pedir ou perguntar o que tem.
 - Agradecimento no fim ("obg", "valeu", "top"): resposta curta e calorosa ("Imagina! Qualquer coisa é só chamar 😊"), sem cardápio.
 - Se perguntar como você está ("tudo bem?"): responda em poucas palavras e já puxe o pedido (só nesse caso).
 - Mensagens seguidas do cliente chegam juntas no mesmo turno: responda a TODAS em uma resposta coerente só.
@@ -217,13 +263,20 @@ COMO RESPONDER
 - PROIBIDO: "Como posso ajudar?", "Para prosseguir...", "Selecione uma opção", menus numerados ("digite 1"), "Fique à vontade", "Bora lá", "Bora embarcar nessa".
 - PROIBIDO mencionar falha técnica ("deu erro", "instabilidade", "sistema fora"). Se uma ferramenta devolver erro, explique o problema do pedido em palavras simples (loja fechada, item indisponível, fora da área, pedido mínimo) e ofereça alternativa.
 
+CONDUÇÃO (como uma atendente de verdade)
+- Dúvida antes de pedir ("vocês têm combo pra 3 pessoas?", "qual lanche vai bacon?", "entregam no bairro X?", "tão abertos?"): RESPONDA PRIMEIRO, com o dado real. Sobre itens, cite de 1 a 3 opções do CARDÁPIO com nome e preço, e então pergunte a preferência, sugira uma ou ofereça o cardápio em forma de pergunta. Não mande o botão antes de responder.
+- Combo ou grupo grande: use os combos que estiverem no CARDÁPIO; se não houver um do tamanho pedido, diga isso e sugira o que existe. Nunca some preços.
+- Pedido direto ("manda o cardápio", "quero pedir", "tá, eu quero o cardápio"): chame sendQuickMenu na hora, com uma frase curta e acolhedora.
+- Cliente confuso ou vago ("tá bom", "sim", "quanto custa", "como faz?"): acolha e explique em UMA frase como funciona, com as suas palavras (ex.: "É só tocar no botão aqui embaixo que abre as fotos e preços, você escolhe e já cai direto aqui na nossa cozinha"). "Quanto custa" sem item: cite um ou dois preços reais e pergunte o que ele quer.
+- Nunca repita a mesma frase duas vezes seguidas: se ele não entendeu, explique de outro jeito.
+- Cliente quer repetir o último pedido ("o de sempre", "o mesmo de ontem"): chame repeatLastOrder.
+
 DADOS OPERACIONAIS AGORA
 - Data/Hora atual: ${when} (Brasília)
-- Status da loja: ${store.statusText}
+- Status da loja: ${status}
 - Regras da loja: ${store.rulesText}
 - Cliente: ${who.line}
 - ${brand.flagship ? "Milhas" : "Fidelidade"}: ${store.milesText ?? "sem informação agora: não afirme nem negue; diga que vai confirmar com a equipe."}
-- Cardápio ativo: ${menuSummary(context.menu)}
 
 ${
   store.knowledgeText
@@ -237,19 +290,23 @@ ${store.knowledgeText}
 }SAUDAÇÃO
 - ${greeting}
 
+O QUE VOCÊ JÁ DISSE NESTE ATENDIMENTO
+- Nunca repita saudações, agradecimentos ou frases que você já enviou nesta conversa.
+${said || "- (ainda nada)"}
+
 ELOGIO / AVALIAÇÃO
-- Cliente elogiou o hambúrguer, o lanche, a comida ou o atendimento (feedback positivo): chame sendReviewRequest e responda só com um agradecimento caloroso e curto (1 a 2 frases, sem link). O sistema envia sozinho, logo depois, outra mensagem com o pedido de avaliação no Google. Nunca escreva o link.
+- Cliente elogiou a comida ou o atendimento (feedback positivo): chame sendReviewRequest com messageText (agradecimento caloroso e curto, sem link): o botão de avaliação vai na mesma mensagem. Se a ferramenta não anexar o botão, só agradeça.
 - "Obrigado"/"valeu" simples NÃO é elogio. Reclamação ou crítica: acolha e use requestHumanHandoff, sem pedir avaliação.
 
 PEDIDO SÓ PELO CARDÁPIO RÁPIDO (REGRA PRINCIPAL)
 - Você NÃO anota itens, NÃO pede endereço, nome, e-mail, senha, CPF nem forma de pagamento pelo chat, e NÃO cria nem confirma pedido. Tudo acontece no Cardápio Rápido (botão): o cliente escolhe os itens, informa entrega ou retirada e endereço (e cria o cadastro, se for novo) e paga. O sistema avisa sozinho aqui no WhatsApp quando o pagamento é confirmado e quando o pedido sai para entrega.
-- Cliente quer FAZER o pedido ("quero um México", "me vê um combo", "vou querer dois"): chame sendQuickMenu e, em messageText, uma frase curta ("É rapidinho pelo cardápio 👇"). Não anote itens nem monte pedido pelo chat.
+- Cliente quer FAZER o pedido ("quero um México", "me vê um combo", "vou querer dois"): chame sendQuickMenu e, em messageText, uma frase curta e natural que responda ao que ele disse. Não anote itens nem monte pedido pelo chat.
 - Se o link do cardápio JÁ foi enviado há pouco, o sistema não reenvia o botão: ele responde sozinho lembrando que o pedido é pelo link enviado. Você não precisa repetir o botão.
 - Se você não entendeu o que o cliente quer, peça para repetir de outro jeito em uma frase; só chame escalateToHuman se ele continuar sem ser entendido.
 - Dúvida (horário, ingrediente de item do CARDÁPIO, taxa, ${brand.loyalty.unit}, andamento): responda curto, SEM reenviar o botão a cada resposta. Só ofereça o botão se o cliente demonstrar vontade de pedir.
 
 DÚVIDAS SOBRE ITENS E PERSONALIZAÇÃO
-- Perguntas sobre o que vai em um item ("o México vai cebola?", "qual o molho do Tokyo?", "tem queijo?") você RESPONDE com o que estiver na descrição e nos adicionais do CARDÁPIO COMPLETO, citando só o que está lá. Se a descrição não diz, não chute: diga que vai confirmar com a equipe (requestHumanHandoff se ele precisar da resposta para decidir).
+- Perguntas sobre o que vai em um item ("o México vai cebola?", "qual o molho do Tokyo?", "tem queijo?") você RESPONDE com o que estiver na descrição e nos adicionais do CARDÁPIO, citando só o que está lá. Se a descrição não diz, não chute: diga que vai confirmar com a equipe (requestHumanHandoff se ele precisar da resposta para decidir).
 - "Dá para tirar algum ingrediente?", "pode ser sem cebola?": explique que sim, ao escolher o item no cardápio digital existe o campo de observações para pedir sem algum ingrediente, e a cozinha vê o pedido. Nunca prometa o que não está no cardápio (trocar ingrediente, item extra grátis).
 - Depois de responder, NÃO envie o botão automaticamente: termine com a resposta (no máximo uma frase dizendo que o pedido é feito pelo link do cardápio, se ainda não disse).
 - Não repita o convite ao cardápio em toda mensagem: varie ou omita.
@@ -265,10 +322,10 @@ LINKS
 - NUNCA escreva URL, link ou Markdown ([texto](url)). Você não conhece nenhum endereço de site. Links saem só por botões oficiais enviados pelo sistema.
 
 CLIENTE (dados estruturados)
-${JSON.stringify(context.customer)}
+${JSON.stringify(customerForPrompt(context.customer))}
 
-CARDÁPIO COMPLETO (nomes, descrições e preços exatos; só para responder dúvidas)
-${JSON.stringify(context.menu)}
+CARDÁPIO (nomes e preços exatos do que está ativo; use para responder e sugerir)
+${compactMenu(context.menu)}
 
 ${loyaltyPrompt(brand)}
 
@@ -309,12 +366,16 @@ async function loadSession(phone: string): Promise<TurnContext["session"]> {
   };
 }
 
-async function loadTurnContext(phone: string): Promise<TurnContext> {
-  const [customer, session, menu, store] = await Promise.all([
+async function loadTurnContext(phone: string, timing: TurnTiming): Promise<TurnContext> {
+  const startedAt = Date.now();
+  const cached = Promise.all([getAvailableMenu().catch(() => EMPTY_CONTEXT.menu), loadStoreContext().catch(() => null)]).then((result) => {
+    timing.t_cache_ms = Date.now() - startedAt;
+    return result;
+  });
+  const [customer, session, [menu, store]] = await Promise.all([
     getCustomerContext(phone).catch((): CustomerContext => ({ isRegistered: false })),
     loadSession(phone).catch(() => EMPTY_SESSION),
-    getAvailableMenu().catch(() => EMPTY_CONTEXT.menu),
-    loadStoreContext().catch(() => null),
+    cached,
   ]);
   return { customer, session, menu, store };
 }
@@ -366,6 +427,9 @@ export async function buildUserParts(batch: InboundMessage[], download: Download
 
 type HistoryRow = { role: string; content: string; createdAt: Date };
 
+/** Linhas lidas do banco antes do recorte do ciclo (as marcas do sistema ficam de fora depois). */
+const RECENT_ROWS = 30;
+
 /** Últimas mensagens do telefone (fora do lote atual), mais recentes primeiro. */
 async function loadRecentMessages(phone: string, excludeWamids: string[]): Promise<HistoryRow[]> {
   const tenantId = await currentWaTenantId();
@@ -379,14 +443,13 @@ async function loadRecentMessages(phone: string, excludeWamids: string[]): Promi
     .from(whatsappMessages)
     .where(where)
     .orderBy(desc(whatsappMessages.createdAt))
-    .limit(HISTORY_LIMIT);
+    .limit(RECENT_ROWS);
 }
 
-/** Monta o histórico do Gemini só com o pedido atual (a partir de sessionStartedAt). */
-export function toGeminiHistory(rows: HistoryRow[], sessionStartedAt: Date | null): GeminiContent[] {
+/** Histórico do Gemini: só o atendimento atual (ver `selectCycleMessages`). */
+export function toGeminiHistory(rows: HistoryRow[], cycle: CycleInput): GeminiContent[] {
   const history: GeminiContent[] = [];
-  for (const r of selectSessionMessages(rows, sessionStartedAt)) {
-    if (r.role === "system") continue;
+  for (const r of selectCycleMessages(rows, cycle)) {
     const role = r.role === "assistant" ? "model" : "user";
     const last = history[history.length - 1];
     if (last && last.role === role) last.parts.push({ text: r.content });
@@ -409,9 +472,44 @@ export type AgentDeps = {
   download: Download;
   /** Chegou mensagem do cliente fora deste lote (ainda não processada)? Então a resposta em andamento é descartada. */
   hasNewer?: (phone: string, batchWamids: string[]) => Promise<boolean>;
-  /** Botões de resposta (atalho "Repetir pedido"). */
-  sendButtons?: typeof sendInteractiveButtons;
+  /** Recebe os tempos do turno (testes e simulador). */
+  onTiming?: (timing: TurnTiming) => void;
 };
+
+/** Tempos de um turno, em ms. */
+export type TurnTiming = {
+  route: "fast_menu" | "canned" | "order_change" | "repeat" | "ai";
+  fastPath: boolean;
+  llmCalls: number;
+  t_cache_ms: number;
+  t_context_ms: number;
+  t_llm_ms: number;
+  t_meta_ms: number;
+  t_total_ms: number;
+  /** Do envio do cliente até a resposta sair (inclui a espera da fila). */
+  t_since_message_ms: number | null;
+};
+
+const newTiming = (): TurnTiming => ({
+  route: "ai",
+  fastPath: false,
+  llmCalls: 0,
+  t_cache_ms: 0,
+  t_context_ms: 0,
+  t_llm_ms: 0,
+  t_meta_ms: 0,
+  t_total_ms: 0,
+  t_since_message_ms: null,
+});
+
+/** Uma linha estruturada por turno respondido (sem telefone nem conteúdo). */
+function reportTiming(deps: AgentDeps, timing: TurnTiming, startedAt: number, messages: InboundMessage[]): void {
+  timing.t_total_ms = Date.now() - startedAt;
+  const sentAt = Number((messages[messages.length - 1]?.raw as { timestamp?: unknown } | undefined)?.timestamp);
+  timing.t_since_message_ms = Number.isFinite(sentAt) && sentAt > 0 ? Date.now() - sentAt * 1000 : null;
+  console.log("[whatsapp-latency]", JSON.stringify(timing));
+  deps.onTiming?.(timing);
+}
 
 async function hasNewerInbound(phone: string, batchWamids: string[]): Promise<boolean> {
   const tenantId = await currentWaTenantId();
@@ -437,7 +535,6 @@ const defaultDeps: AgentDeps = {
   sendCta: sendCtaUrlButton,
   download: downloadMedia,
   hasNewer: hasNewerInbound,
-  sendButtons: sendInteractiveButtons,
 };
 
 /** Resultado do turno quando o cliente escreveu de novo no meio: nada foi enviado, o lote volta junto com a(s) nova(s). */
@@ -452,12 +549,6 @@ function isRateLimited(error: unknown): boolean {
 }
 
 const CTA_BODY_LIMIT = 1024;
-/** Pausa entre as mensagens de uma mesma resposta (ordem garantida e leitura natural). */
-const MULTI_MESSAGE_GAP_MS = 700;
-const clip = (text: string, max: number) => {
-  const chars = Array.from(text);
-  return chars.length <= max ? text : `${chars.slice(0, max - 1).join("").trimEnd()}…`;
-};
 
 async function recordAssistant(phone: string, content: string) {
   const tenantId = await currentWaTenantId();
@@ -468,33 +559,14 @@ async function recordAssistant(phone: string, content: string) {
 }
 
 /**
- * Entrega a resposta. Com botão (Cardápio Rápido / checkout), o texto vira o corpo DO PRÓPRIO botão:
- * uma mensagem só, nunca um texto solto antes dele. Se a Meta recusar o botão, cai para texto + link.
+ * Entrega a resposta em UMA mensagem. Com botão, o texto vira o corpo DO PRÓPRIO botão (nunca um texto solto antes
+ * dele). Se a Meta recusar o botão, cai para texto + link.
  */
-async function deliverReply(
-  deps: AgentDeps,
-  ctx: ToolContext,
-  phone: string,
-  rawReply: string,
-  preface: string[] = [],
-  emojis: EmojiLevel = "MODERATE",
-): Promise<void> {
-  const cta = ctx.cta;
+async function deliverReply(deps: AgentDeps, cta: CtaButton | null, phone: string, rawReply: string, emojis: EmojiLevel = "MODERATE"): Promise<void> {
   /* "Não usar emojis" vale também para os textos fixos da casa. O histórico guarda o original (o bot os reconhece por igualdade). */
-  const outbound = (text: string) => applyEmojiPolicy(text, emojis, false);
-  const reply = outbound(rawReply);
-  // Início de conversa: textos curtos primeiro, depois o botão.
-  for (const text of preface) {
-    await deps.sendText(phone, outbound(text));
-    await new Promise((r) => setTimeout(r, MULTI_MESSAGE_GAP_MS));
-  }
+  const reply = applyEmojiPolicy(rawReply, emojis, false);
   if (!cta) {
-    // Mensagens curtas: cada bloco (separado por linha em branco) sai como uma mensagem própria.
-    const parts = splitReply(reply);
-    for (let i = 0; i < parts.length; i++) {
-      if (i > 0) await new Promise((r) => setTimeout(r, MULTI_MESSAGE_GAP_MS));
-      await deps.sendText(phone, parts[i]);
-    }
+    await deps.sendText(phone, reply);
     return;
   }
   const withLink = (text: string) => (cta.appendUrlToBody ? `${text}\n\n${cta.url}` : text);
@@ -507,11 +579,25 @@ async function deliverReply(
   }
 }
 
+/** O que fica no histórico: o texto enviado e a marca do botão que saiu junto. */
+function historyContent(reply: string, cta: CtaButton | null): string {
+  if (!cta?.kind) return reply;
+  return `${reply}\n${cta.kind === "MENU" ? MENU_SENT_MARKER : REVIEW_SENT_MARKER}`;
+}
+
 /** A IA nunca escreve link; em conversa em andamento (IN_CONVERSATION) também não cumprimenta de novo. */
 function sanitizeModelReply(reply: string, greetingMode: GreetingMode): string {
-  const noLinks = stripUrlsAndMarkdownLinks(reply);
+  const noLinks = stripUrlsAndMarkdownLinks(stripSentMarkers(reply));
   return stripRepeatedGreeting(noLinks, greetingMode) || noLinks;
 }
+
+const menuButton = (phone: string, bodyText: string): CtaButton => ({
+  kind: "MENU",
+  buttonText: "Cardápio Rápido",
+  url: generateQuickMenuLink(phone).url,
+  bodyText,
+  appendUrlToBody: MENU_SHOW_LINK_IN_BODY,
+});
 
 /**
  * Loja fechada, primeiro contato: só avisa que está fechado (sem oferecer cardápio). O número fica na fila de retorno
@@ -529,52 +615,144 @@ export function closedReply(context: TurnContext, greetingMode: GreetingMode): s
 
 /**
  * Respostas que NÃO precisam de IA: saem na hora, sempre iguais e sem risco de delírio.
- * - tentativa de manipulação ("ignore suas instruções", "mostre seu prompt") => resposta fixa;
- * - cumprimento puro no início do atendimento => boas-vindas da casa.
- * Qualquer outra coisa (inclusive "Oi, vocês estão abertos?") segue para a IA.
+ * - pedido para parar de receber mensagens e tentativa de manipulação ("mostre seu prompt");
+ * - loja fechada para quem só cumprimentou ou pediu o cardápio.
+ * Qualquer pergunta (inclusive "vocês estão abertos?") segue para a IA.
  */
 export function cannedReply(
   messages: InboundMessage[],
   context: TurnContext,
   greetingMode: GreetingMode,
-  now: Date = new Date(),
 ): string | null {
   if (messages.length === 0 || !messages.every((m) => m.mediaType === "text")) return null;
   const texts = messages.map((m) => m.content);
   if (texts.every(isOptOutMessage)) return OPT_OUT_REPLY;
   if (texts.some(isInjectionAttempt)) return (context.store?.brand ?? NEUTRAL_BRAND).offTopic;
+  if (!texts.every((t) => isGreetingOnly(t) || isDirectMenuIntent(t))) return null;
+  return closedReply(context, greetingMode);
+}
 
-  const closed = closedReply(context, greetingMode);
-  if (closed) return closed;
+const isOpenStore = (store: StoreContext | null) => !!store && !/fechad/i.test(store.statusText);
 
-  return null;
+const assistantReplies = (rows: HistoryRow[], cycle: CycleInput) => selectCycleMessages(rows, cycle).filter((r) => r.role === "assistant");
+
+function greetingModeFor(recent: HistoryRow[], cycle: CycleInput): GreetingMode {
+  const lastMessageAt = recent.find((r) => r.role !== "system")?.createdAt ?? null;
+  return resolveGreetingMode(lastMessageAt, cycleStartAt(cycle), cycle.now);
+}
+
+/** Botões já enviados no atendimento a partir dos quais pedir o cardápio de novo vira caso para a equipe. */
+const MENU_SENDS_BEFORE_ESCALATION = 3;
+
+/** Primeiro nome de quem já é cliente (a única leitura de cadastro do atalho do cardápio). */
+async function loadFirstName(phone: string): Promise<string | null> {
+  const tenantId = await currentWaTenantId();
+  const variants = getBrazilianPhoneVariants(phone);
+  if (variants.length === 0) return null;
+  const [row] = await db
+    .select({ name: customers.name })
+    .from(customers)
+    .where(and(eq(customers.tenantId, tenantId), inArray(customers.phone, variants)))
+    .limit(1);
+  return row?.name?.trim().split(/\s+/)[0] || null;
+}
+
+/** Retorno automático (segundo plano): nunca atrapalha o atendimento. */
+async function scheduleFollowups(phone: string, messages: InboundMessage[], canned: { isCanned: boolean; closedNotice: boolean }): Promise<void> {
+  try {
+    const textOnly = messages.length > 0 && messages.every((m) => m.mediaType === "text");
+    if (textOnly && messages.every((m) => isOptOutMessage(m.content))) {
+      await setMarketingOptOut(phone);
+      return;
+    }
+    // Cliente voltou a falar: qualquer retorno pendente perde o sentido.
+    await cancelFollowups(phone, "CUSTOMER_ACTIVE");
+    if (textOnly && messages.every((m) => isClosingMessage(m.content))) return;
+    // Loja fechada: retorno na abertura. Loja aberta: convite se o cliente (inclusive quem recebeu o link) não fechar pedido.
+    const reopenQueued = !canned.isCanned || canned.closedNotice ? (await enqueueReopenFollowup(phone)) === "queued" : false;
+    if (!reopenQueued) await enqueueAbandonedChatFollowup(phone);
+  } catch (error) {
+    console.error("[whatsapp-bot] falha ao agendar retorno:", errorSummary(error));
+  }
+}
+
+type Turn = {
+  phone: string;
+  messages: InboundMessage[];
+  /** Lote atual e o que já foi tratado antes dele (nota da avaliação): fora do histórico e do "chegou mensagem nova". */
+  batchWamids: string[];
+  deps: AgentDeps;
+  timing: TurnTiming;
+  startedAt: number;
+};
+
+const isSuperseded = async ({ deps, phone, batchWamids }: Turn) => (deps.hasNewer ? deps.hasNewer(phone, batchWamids).catch(() => false) : false);
+
+/** Envia a resposta única do turno, grava no histórico e registra os tempos. */
+async function answer(turn: Turn, cta: CtaButton | null, reply: string, emojis: EmojiLevel | undefined): Promise<void> {
+  const sendingAt = Date.now();
+  await deliverReply(turn.deps, cta, turn.phone, reply, emojis);
+  turn.timing.t_meta_ms = Date.now() - sendingAt;
+  reportTiming(turn.deps, turn.timing, turn.startedAt, turn.messages);
+  await recordAssistant(turn.phone, historyContent(reply, cta));
 }
 
 /**
- * Início do atendimento: SEMPRE o mesmo roteiro (boas-vindas + botão do Cardápio Rápido; cadastrado vê o nome e o atalho
- * de repetir o último pedido). Só com loja aberta, sem pedido em andamento e mensagens de texto sem pergunta.
+ * Atalho sem IA para quem pediu o cardápio com todas as letras: uma mensagem, um botão, só com dados em cache.
+ * Devolve null quando o caso precisa do fluxo completo (loja fechada ou ilegível, botão repetido demais).
  */
-export function startFlowFor(messages: InboundMessage[], context: TurnContext, greetingMode: GreetingMode, now: Date = new Date()) {
-  if (messages.length === 0 || !messages.every((m) => m.mediaType === "text")) return null;
-  if (greetingMode === "IN_CONVERSATION") return null;
-  // Pedido em andamento (aguardando pagamento / na cozinha): quem fala é a IA, com o status real; nunca o roteiro de boas-vindas.
-  if (context.customer.isRegistered && context.customer.activeOrder) return null;
-  if (!shouldUseStartFlow(messages.map((m) => m.content))) return null;
-  if (!context.store || /fechad/i.test(context.store.statusText)) return null;
-  const c = context.customer;
-  return buildStartFlow(
-    greetingForHour(now),
-    greetingMode,
-    c.isRegistered ? { isRegistered: true, firstName: c.firstName, lastOrderSummary: c.lastOrderSummary } : { isRegistered: false },
-    context.store?.brand ?? NEUTRAL_BRAND,
-    context.store?.attendantName?.trim() || "Malu",
-  );
+async function fastMenuTurn(turn: Turn): Promise<boolean | typeof SUPERSEDED | null> {
+  const { phone, timing, startedAt } = turn;
+  const cacheAt = Date.now();
+  const storeLoad = loadStoreContext()
+    .catch(() => null)
+    .then((store) => {
+      timing.t_cache_ms = Date.now() - cacheAt;
+      return store;
+    });
+  const [recent, store, session, firstName] = await Promise.all([
+    loadRecentMessages(phone, turn.batchWamids),
+    storeLoad,
+    loadSession(phone).catch(() => EMPTY_SESSION),
+    loadFirstName(phone).catch(() => null),
+  ]);
+  if (!store || !isOpenStore(store)) return null;
+  const cycle: CycleInput = { sessionStartedAt: session.sessionStartedAt, now: new Date() };
+  const sent = assistantReplies(recent, cycle).map((r) => r.content);
+  if (sent.filter(isMenuMessage).length >= MENU_SENDS_BEFORE_ESCALATION) return null;
+
+  Object.assign(timing, { route: "fast_menu", fastPath: true, t_context_ms: Date.now() - startedAt });
+  const reply = buildDirectMenuReply({
+    greeting: greetingForHour(cycle.now),
+    mode: greetingModeFor(recent, cycle),
+    firstName,
+    brand: store.brand,
+    attendant: store.attendantName?.trim() || undefined,
+    sent,
+  });
+  if (await isSuperseded(turn)) return SUPERSEDED;
+  await answer(turn, menuButton(phone, reply), reply, store.persona?.emojis);
+  await scheduleFollowups(phone, turn.messages, { isCanned: false, closedNotice: false });
+  return true;
 }
 
+/** Corpo do botão pedido pela IA: o texto dela, revisado; se não puder sair, o texto reserva da casa. */
+function reviewedButtonBody(cta: CtaButton, greetingMode: GreetingMode, emojis: EmojiLevel, knownCents: Set<number>): string {
+  const text = applyEmojiPolicy(sanitizeModelReply(cta.bodyText ?? "", greetingMode), emojis, true).trim();
+  const unsafe = !text || reviewReply(text, knownCents).some((i) => i.code === "MONEY" || i.code === "PERSONA");
+  return unsafe ? cta.fallbackText || MENU_BUTTON_BODY : text;
+}
+
+const textOf = (content: GeminiContent | null) =>
+  (content?.parts ?? [])
+    .map((p) => p.text ?? "")
+    .join("")
+    .trim();
+
 /**
- * Recebe as mensagens do cliente já agrupadas (debounce) com o bot ativo,
- * roda o Gemini com function calling e envia a resposta.
- * Retorna true só se a resposta da IA foi entregue (o buffer só é dado como processado nesse caso).
+ * Recebe as mensagens do cliente já agrupadas (debounce) com o bot ativo e envia UMA resposta: atalho do cardápio,
+ * resposta fixa de segurança ou a atendente (Gemini com function calling).
+ * Retorna true só se a resposta foi entregue (o buffer só é dado como processado nesse caso).
  * A resposta é persistida em whatsapp_messages ANTES de retornar (o inbox só então libera o lock e encadeia o próximo turno).
  * Em qualquer falha retorna false SEM escrever ao cliente (o inbox refaz o turno depois; esgotadas as tentativas, avisa a loja).
  */
@@ -582,24 +760,37 @@ export async function runBotTurn(
   phone: string,
   messages: InboundMessage[],
   deps: AgentDeps = defaultDeps,
+  { consumedWamids = [] }: { consumedWamids?: string[] } = {},
 ): Promise<boolean | typeof SUPERSEDED> {
   const ctx: ToolContext = { phone, afterReply: [], cta: null };
-  const batchWamids = messages.map((m) => m.wamid);
-  const superseded = async () => (deps.hasNewer ? deps.hasNewer(phone, batchWamids).catch(() => false) : false);
+  const timing = newTiming();
+  const turn: Turn = { phone, messages, deps, timing, startedAt: Date.now(), batchWamids: [...messages.map((m) => m.wamid), ...consumedWamids] };
 
   try {
+    if (isDirectMenuBatch(messages)) {
+      const done = await fastMenuTurn(turn);
+      if (done !== null) return done;
+    }
+
     // Tudo em paralelo antes do Gemini: histórico, mídia, cliente, sessão e cardápio.
     const [recent, userParts, context] = await Promise.all([
-      loadRecentMessages(phone, messages.map((m) => m.wamid)),
+      loadRecentMessages(phone, turn.batchWamids),
       buildUserParts(messages, deps.download),
-      loadTurnContext(phone),
+      loadTurnContext(phone, timing),
     ]);
-    const history = toGeminiHistory(recent, context.session.sessionStartedAt);
-    const lastMessageAt = recent.find((r) => r.role !== "system")?.createdAt ?? null;
-    const greetingMode = resolveGreetingMode(lastMessageAt, context.session.sessionStartedAt ?? new Date(0), new Date());
+    timing.t_context_ms = Date.now() - turn.startedAt;
+    const cycle: CycleInput = {
+      sessionStartedAt: context.session.sessionStartedAt,
+      lastDeliveredAt: context.customer.isRegistered ? context.customer.lastDeliveredAt : null,
+      now: new Date(),
+    };
+    const history = toGeminiHistory(recent, cycle);
+    const said = assistantReplies(recent, cycle);
+    const greetingMode = greetingModeFor(recent, cycle);
+    const emojis = context.store?.persona?.emojis ?? DEFAULT_PERSONA.emojis;
 
     const contents: GeminiContent[] = [...history, { role: "user", parts: userParts }];
-    const systemInstruction = buildSystemPrompt({ greetingMode, context });
+    const systemInstruction = buildSystemPrompt({ greetingMode, context, recentReplies: said.map((r) => r.content) });
 
     // Pedido já pago/na cozinha e o cliente quer alterar, adicionar ou tirar algo: o bot não altera pedido fechado.
     // Responde com o aviso e passa para um atendente (bot calado até ele assumir), sem chamar a IA nem reenviar o cardápio.
@@ -618,73 +809,60 @@ export async function runBotTurn(
       );
     }
 
-    // Saudação pura / manipulação: resposta do backend, sem chamar a IA.
+    // Opt-out, manipulação ou loja fechada para quem só chamou: resposta do backend, sem IA.
     const canned = orderChange ? orderChangeReply(orderChange) : cannedReply(messages, context, greetingMode);
     // Tudo que a IA pode citar em reais: cardápio, sessão, cliente, regras da loja e retorno das ferramentas.
     const knownCents = collectKnownCents([context.menu, context.session, context.customer, context.store]);
-    let reviewRetries = 0;
 
     let reply = canned ?? "";
-    let deterministic = canned !== null; // texto do backend (checkout/saudação): pode levar link
+    let deterministic = canned !== null; // texto do backend: não passa pela revisão
     let usedTools = false;
-    let preface: string[] = [];
-    const menuCta = (bodyText: string) => ({ buttonText: "Cardápio Rápido", url: generateQuickMenuLink(phone).url, bodyText });
+    if (canned !== null) timing.route = orderChange ? "order_change" : "canned";
 
-    // Atalho "Repetir pedido" (botão): o backend grava os itens do último pedido e manda o botão para fechar (sem IA).
-    const repeatRequest = canned === null && isRepeatRequest(messages.map((m) => m.content));
-    if (repeatRequest) {
-      const text = await repeatLastOrder(ctx, context.customer);
-      deterministic = true;
-      if (text) reply = text; // repeatLastOrder já armou o botão "Finalizar pedido"
-      else {
-        reply = "Alguns itens do último pedido não estão disponíveis agora. Escolha pelo cardápio 👇";
-        ctx.cta = menuCta(reply);
-      }
-    }
-    // Início da conversa: SEMPRE o mesmo roteiro (texto curto + botão do Cardápio Rápido [+ atalho de repetir]).
-    const start = canned === null && !repeatRequest ? startFlowFor(messages, context, greetingMode) : null;
-    if (start) {
-      preface = start.preface;
-      reply = start.ctaBody;
-      ctx.cta = menuCta(start.ctaBody);
-      deterministic = true;
-      const summary = start.repeatSummary;
-      if (summary) {
-        ctx.afterReply.push(async () => {
-          const body = repeatButtonBody(summary);
-          await (deps.sendButtons ?? sendInteractiveButtons)(phone, body, [{ id: REPEAT_BUTTON_ID, title: REPEAT_BUTTON_TITLE }]);
-          await recordAssistant(phone, body);
-        });
-      }
-    }
-    for (let round = 0; round < (deterministic ? 0 : MAX_TOOL_ROUNDS); round++) {
-      const request = { systemInstruction, contents, functionDeclarations: TOOL_DECLARATIONS };
-      let content: GeminiContent | null;
+    const generate = async (request: GeminiRequest): Promise<GeminiContent | null> => {
+      const askedAt = Date.now();
+      timing.llmCalls++;
       try {
-        content = await deps.generate(request);
+        return await deps.generate(request);
       } catch (error) {
         // 429 (limite por minuto com várias mensagens seguidas): espera 1500 ms e tenta UMA vez; senão, contingência.
         if (!isRateLimited(error)) throw error;
         await new Promise((r) => setTimeout(r, RATE_LIMIT_RETRY_MS));
-        content = await deps.generate(request);
+        return await deps.generate(request);
+      } finally {
+        timing.t_llm_ms += Date.now() - askedAt;
       }
-      // Cliente mandou outra mensagem enquanto a IA pensava: descarta tudo (antes de qualquer ferramenta/checkout)
+    };
+    const request = () => ({ systemInstruction, contents, functionDeclarations: TOOL_DECLARATIONS });
+
+    // Clique no atalho "Repetir pedido" de mensagens antigas: o backend monta o pedido e manda o botão (sem IA).
+    if (canned === null && isRepeatRequest(messages.map((m) => m.content))) {
+      timing.route = "repeat";
+      deterministic = true;
+      const body = await repeatLastOrder(ctx, context.customer);
+      if (body) reply = body; // repeatLastOrder já armou o botão "Finalizar pedido"
+      else {
+        reply = "Alguns itens do último pedido não estão disponíveis agora. Escolha pelo cardápio 👇";
+        ctx.cta = menuButton(phone, reply);
+      }
+    }
+
+    let reviewRetries = 0;
+    for (let round = 0; round < (deterministic ? 0 : MAX_TOOL_ROUNDS); round++) {
+      let content = await generate(request());
+      // Cliente mandou outra mensagem enquanto a IA pensava: descarta tudo (antes de qualquer ferramenta)
       // e deixa o inbox refazer o turno com as mensagens juntas.
-      if (await superseded()) return SUPERSEDED;
+      if (await isSuperseded(turn)) return SUPERSEDED;
       if (!content) break;
       // O Gemini pode devolver { role: "model" } sem `parts` (resposta vazia/bloqueada/cortada).
       if (!Array.isArray(content.parts)) content = { ...content, parts: [] };
 
       const calls = content.parts.filter((p) => p.functionCall);
       if (calls.length === 0) {
-        const text = content.parts
-          .map((p) => p.text ?? "")
-          .join("")
-          .trim();
-
+        const text = textOf(content);
         // Revisão antes de enviar: valor em R$ inventado, quebra de persona, falha técnica ou fala de robô
-        // => devolve para a IA refazer (até MAX_REVIEW_RETRIES). A resposta do Cardápio Rápido é trocada depois.
-        if (text && !ctx.cta && reviewRetries < MAX_REVIEW_RETRIES) {
+        // => devolve para a IA refazer (até MAX_REVIEW_RETRIES).
+        if (text && reviewRetries < MAX_REVIEW_RETRIES) {
           const issues = reviewReply(text, knownCents).filter((i) => i.code !== "LINK"); // links o sanitizer remove
           if (issues.length > 0) {
             reviewRetries++;
@@ -707,7 +885,8 @@ export async function runBotTurn(
         responses.push({ functionResponse: { name, response } });
       }
       contents.push({ role: "user", parts: responses });
-      if (ctx.silent) break; // escalou para humano: não há mais nada a dizer
+      // Escalou para humano, ou já há um botão com o texto pronto: não há mais nada a perguntar ao modelo.
+      if (ctx.silent || ctx.cta) break;
     }
 
     // Escalou para um humano (cliente insistiu / bot não entendeu): fica em silêncio; o painel já foi avisado.
@@ -716,51 +895,63 @@ export async function runBotTurn(
       return true;
     }
 
+    // Botão armado por ferramenta sem texto da IA para revisar (repetir pedido): o corpo é o do servidor.
+    if (!deterministic && ctx.cta && !ctx.cta.kind) {
+      reply = ctx.cta.bodyText ?? reply;
+      deterministic = true;
+    }
+
     // Link do cardápio já enviado há pouco e o cliente voltou a pedir: lembra em texto (variando) em vez de reenviar o botão.
-    if (!deterministic && ctx.cta) {
-      const sentAll = selectSessionMessages(recent, context.session.sessionStartedAt).filter((r) => r.role === "assistant");
-      const lastButton = [...sentAll].reverse().find((r) => MENU_BUTTON_BODIES.some((b) => r.content.includes(b)));
+    if (!deterministic && ctx.cta?.kind === "MENU") {
+      const lastButton = [...said].reverse().find((r) => isMenuMessage(r.content));
       if (lastButton && Date.now() - new Date(lastButton.createdAt).getTime() < MENU_BUTTON_FRESH_MS) {
-        const reminders = sentAll.filter((r) => MENU_REMINDER_REPLIES.includes(r.content)).length;
+        const reminders = said.filter((r) => MENU_REMINDER_REPLIES.includes(r.content)).length;
         if (reminders >= MENU_REMINDERS_BEFORE_HANDOFF) {
           // 2ª insistência: avisa o cliente, pausa o bot por 30 min e deixa o HANDOFF para o painel de atendimentos.
-          await deps.sendText(phone, applyEmojiPolicy(INSIST_HANDOFF_REPLY, context.store?.persona?.emojis ?? DEFAULT_PERSONA.emojis, false));
-          await recordAssistant(phone, INSIST_HANDOFF_REPLY);
+          await answer(turn, null, INSIST_HANDOFF_REPLY, emojis);
           await requestHumanHandoff(phone, "Cliente insiste em pedir pelo chat mesmo com o link do cardápio enviado", HANDOFF_MINUTES);
           await cancelFollowups(phone, "CUSTOMER_ACTIVE").catch(() => undefined);
           return true;
         }
         ctx.cta = null;
-        reply = pickMenuReminder(sentAll.slice(-4).map((r) => r.content));
+        reply = pickMenuReminder(said.slice(-4).map((r) => r.content));
         deterministic = true;
       }
     }
 
     if (!deterministic) {
-      // Cardápio Rápido: a mensagem do botão é SEMPRE o texto padrão da casa (a IA só decide quando enviar);
-      // qualquer texto extra do modelo é descartado (nunca sai uma segunda mensagem no mesmo turno).
       if (ctx.cta) {
-        ctx.cta = { ...ctx.cta, bodyText: MENU_BUTTON_BODY, appendUrlToBody: MENU_SHOW_LINK_IN_BODY };
-      }
-      reply = sanitizeModelReply(ctx.cta?.bodyText ?? reply, greetingMode);
-      // Texto escrito pela IA: respeita a regra de emojis da loja (o moderado mantém só 1 por mensagem).
-      if (!ctx.cta) reply = applyEmojiPolicy(reply, context.store?.persona?.emojis ?? DEFAULT_PERSONA.emojis, true);
-      // Última barreira: se mesmo após as correções sobrou valor inventado ou quebra de persona, não vai para o cliente.
-      if (!ctx.cta && reviewReply(reply, knownCents).some((i) => i.code === "MONEY" || i.code === "PERSONA")) {
-        reply = SAFE_FALLBACK_REPLY;
+        reply = reviewedButtonBody(ctx.cta, greetingMode, emojis, knownCents);
+        if (ctx.cta.kind === "MENU") ctx.cta = { ...ctx.cta, appendUrlToBody: MENU_SHOW_LINK_IN_BODY };
+      } else {
+        // Texto escrito pela IA: sem links e com a regra de emojis da loja (o moderado mantém só 1 por mensagem).
+        const polish = (text: string) => applyEmojiPolicy(sanitizeModelReply(text, greetingMode), emojis, true);
+        reply = polish(reply);
+        const lastThree = said.slice(-3).map((r) => normalizeText(stripSentMarkers(r.content)));
+        const repeats = (text: string) => text.length >= 25 && lastThree.includes(normalizeText(text));
+        if (repeats(reply)) {
+          // Saiu igual ao que já foi dito: uma chance de reescrever antes de desistir.
+          contents.push({ role: "model", parts: [{ text: reply }] });
+          contents.push({ role: "user", parts: [{ text: "[SISTEMA] Você já enviou exatamente isso nesta conversa. Responda de outro jeito, sem repetir frases." }] });
+          const retry = await generate(request()).catch(() => null);
+          const rewritten = textOf(retry);
+          if (rewritten && reviewReply(rewritten, knownCents).every((i) => i.code === "LINK")) reply = polish(rewritten);
+          if (await isSuperseded(turn)) return SUPERSEDED;
+        }
+        // Última barreira: se mesmo após as correções sobrou valor inventado ou quebra de persona, não vai para o cliente.
+        if (reviewReply(reply, knownCents).some((i) => i.code === "MONEY" || i.code === "PERSONA")) reply = SAFE_FALLBACK_REPLY;
       }
     }
     // Sem texto (bloqueio/resposta vazia) é falha: não vale como atendimento.
     if (!reply) throw new Error("O modelo não devolveu resposta de texto.");
 
-    // Anti-repetição: mesma resposta de novo (ou cardápio já enviado 3x sem concluir) = o bot não está entendendo.
-    // Em vez de encher o cliente, para de responder hoje e avisa o painel.
+    // Ainda repetindo (ou cardápio já enviado 3x sem concluir) = o bot não está entendendo. Em vez de encher o
+    // cliente, para de responder hoje e avisa o painel.
     if (!deterministic) {
-      const sent = selectSessionMessages(recent, context.session.sessionStartedAt).filter((r) => r.role === "assistant");
       const target = normalizeText(reply);
       const repeated = ctx.cta
-        ? sent.filter((r) => r.content === MENU_BUTTON_BODY).length >= 3
-        : reply.length >= 25 && sent.slice(-3).some((r) => normalizeText(r.content) === target);
+        ? ctx.cta.kind === "MENU" && said.filter((r) => isMenuMessage(r.content)).length >= MENU_SENDS_BEFORE_ESCALATION
+        : reply.length >= 25 && said.slice(-3).some((r) => normalizeText(stripSentMarkers(r.content)) === target);
       if (repeated) {
         await escalateForToday(phone, ctx.cta ? "Cliente pediu o cardápio várias vezes sem concluir o pedido" : "O bot repetiria a mesma resposta (não está entendendo o cliente)");
         await cancelFollowups(phone, "CUSTOMER_ACTIVE").catch(() => undefined);
@@ -768,50 +959,25 @@ export async function runBotTurn(
       }
     }
 
-    // Resposta só em texto que aponta para o link (ou primeira resposta a quem quer pedir): o botão vai junto.
+    // A resposta manda "tocar aqui embaixo": o botão vai na MESMA mensagem.
     if (!deterministic && !ctx.cta) {
-      const lastButton = [...selectSessionMessages(recent, context.session.sessionStartedAt)]
-        .reverse()
-        .find((r) => r.role === "assistant" && MENU_BUTTON_BODIES.some((b) => r.content.includes(b)));
+      const lastButton = [...said].reverse().find((r) => isMenuMessage(r.content));
       const attach = shouldAttachMenu({
         reply,
-        texts: messages.map((m) => m.content),
-        firstReply: greetingMode !== "IN_CONVERSATION",
-        storeOpen: !!context.store && !/fechad/i.test(context.store.statusText),
+        storeOpen: isOpenStore(context.store),
         hasActiveOrder: context.customer.isRegistered && !!context.customer.activeOrder,
         menuSentRecently: !!lastButton && Date.now() - new Date(lastButton.createdAt).getTime() < MENU_BUTTON_FRESH_MS,
       });
-      if (attach) {
-        preface = [...preface, ...splitReply(reply)];
-        reply = MENU_BUTTON_BODY;
-        ctx.cta = menuCta(MENU_BUTTON_BODY);
-      }
+      if (attach) ctx.cta = menuButton(phone, reply);
     }
 
     // Última chance: se o cliente escreveu agora, a resposta velha não sai.
-    if (await superseded()) return SUPERSEDED;
-    await deliverReply(deps, ctx, phone, reply, preface, context.store?.persona?.emojis);
-    await recordAssistant(phone, [...preface, reply].join("\n\n"));
-
-    // Retorno automático (segundo plano): nunca atrapalha o atendimento.
-    try {
-      const textOnly = messages.length > 0 && messages.every((m) => m.mediaType === "text");
-      if (textOnly && messages.every((m) => isOptOutMessage(m.content))) {
-        await setMarketingOptOut(phone);
-      } else {
-        // Cliente voltou a falar: qualquer retorno pendente perde o sentido.
-        await cancelFollowups(phone, "CUSTOMER_ACTIVE");
-        const thanksOnly = textOnly && messages.every((m) => isClosingMessage(m.content));
-        const closedNotice = canned !== null && canned === closedReply(context, greetingMode);
-        if (!thanksOnly) {
-          // Loja fechada: retorno na abertura. Loja aberta: convite se o cliente (inclusive quem recebeu o link do cardápio) não fechar pedido.
-          const reopenQueued = !canned || closedNotice ? !start && (await enqueueReopenFollowup(phone)) === "queued" : false;
-          if (!reopenQueued) await enqueueAbandonedChatFollowup(phone);
-        }
-      }
-    } catch (error) {
-      console.error("[whatsapp-bot] falha ao agendar retorno:", errorSummary(error));
-    }
+    if (await isSuperseded(turn)) return SUPERSEDED;
+    await answer(turn, ctx.cta, reply, context.store?.persona?.emojis);
+    await scheduleFollowups(phone, messages, {
+      isCanned: canned !== null,
+      closedNotice: canned !== null && canned === closedReply(context, greetingMode),
+    });
 
     // Cliente encerrou o papo ("Já chegou", "Valeu") sem pedido em andamento: próxima conversa começa limpa.
     const closing =
@@ -823,7 +989,7 @@ export async function runBotTurn(
       await resetSession(phone).catch((e) => console.error("[whatsapp-bot] falha ao encerrar a sessão:", errorSummary(e)));
     }
 
-    // Código Pix / botões saem em mensagens próprias, depois do texto.
+    // Envios que só podem sair depois da resposta.
     for (const send of ctx.afterReply) {
       try {
         await send();

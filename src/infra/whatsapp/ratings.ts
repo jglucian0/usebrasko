@@ -1,4 +1,4 @@
-import { and, eq, gte, inArray, isNull, lte } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 
 import { renderBotText } from "@/core/store/bot-messages";
 import { defaultRatingText } from "@/core/store/niche";
@@ -20,7 +20,7 @@ import { errorSummary } from "./log";
 import { getBrazilianPhoneVariants } from "./phone";
 import { customerPhoneVariants, getTenantId } from "./shared";
 import type { InboundMessage } from "./webhook";
-import { currentWaTenantId, sessionAnyWhere } from "@/infra/whatsapp/tenant-data";
+import { currentWaTenantId, sessionAnyWhere, sessionWhere } from "@/infra/whatsapp/tenant-data";
 import { loadReviewUrl } from "./review-link";
 
 const MIN = 60_000;
@@ -155,13 +155,16 @@ export async function runRatingRequests(
   return result;
 }
 
-/** Existe um pedido de nota recente (últimas 24 h) sem resposta para este telefone? Devolve o pedido mais recente. */
-async function pendingRatingOrder(phone: string, now: Date): Promise<string | null> {
+/**
+ * Pedido de nota ainda aberto (últimas 24 h) para este telefone. Se o cliente já falou de outra coisa depois da
+ * pergunta, a avaliação foi deixada de lado: um "5" solto dali em diante é conversa comum.
+ */
+async function pendingRatingOrder(phone: string, now: Date, currentWamids: string[]): Promise<string | null> {
   const variants = customerPhoneVariants(phone);
   if (variants.length === 0) return null;
   const tenantId = await currentWaTenantId();
   const [row] = await db
-    .select({ id: orders.id })
+    .select({ id: orders.id, askedAt: orders.ratingRequestedAt })
     .from(orders)
     .innerJoin(customers, eq(customers.id, orders.customerId))
     .where(
@@ -174,14 +177,44 @@ async function pendingRatingOrder(phone: string, now: Date): Promise<string | nu
     )
     .orderBy(orders.ratingRequestedAt)
     .limit(1);
-  return row?.id ?? null;
+  if (!row?.askedAt) return null;
+  const [talked] = await db
+    .select({ id: whatsappMessages.id })
+    .from(whatsappMessages)
+    .where(
+      and(
+        eq(whatsappMessages.tenantId, tenantId),
+        eq(whatsappMessages.phone, phone),
+        eq(whatsappMessages.role, "user"),
+        gt(whatsappMessages.createdAt, row.askedAt),
+        currentWamids.length > 0 ? notInArray(whatsappMessages.wamid, currentWamids) : undefined,
+      ),
+    )
+    .limit(1);
+  return talked ? null : row.id;
+}
+
+/** Fecha o atendimento atual: estado e rascunho zerados e o que veio antes deixa de ser contexto. */
+export async function endConversationCycle(tenantId: string, phone: string): Promise<void> {
+  await db
+    .update(whatsappSessions)
+    .set({ state: "IDLE", draftCart: [], addressConfirmed: false, paymentMethod: null, sessionStartedAt: sql`now()`, updatedAt: sql`now()` })
+    .where(sessionWhere(tenantId, phone));
 }
 
 /**
  * Grava a nota do pedido (uma vez só) e responde: nota alta convida a avaliar no Google; média pede sugestões;
  * baixa pede desculpas e chama a equipe (bot pausado para o cliente). true = a nota foi registrada agora.
  */
-export async function applyRating(phone: string, orderId: string, rating: number, now: Date = new Date(), deps: Deps = defaultDeps): Promise<boolean> {
+export async function applyRating(
+  phone: string,
+  orderId: string,
+  rating: number,
+  now: Date = new Date(),
+  deps: Deps = defaultDeps,
+  /** `reply: false` = o cliente escreveu mais coisa junto: só grava; quem responde é a atendente. */
+  { reply = true }: { reply?: boolean } = {},
+): Promise<boolean> {
   const variants = customerPhoneVariants(phone);
   if (variants.length === 0) return false;
   const tenantId = await currentWaTenantId();
@@ -203,12 +236,18 @@ export async function applyRating(phone: string, orderId: string, rating: number
   const settings = await loadStoreSettings(row.tenantId);
   const googleMin = settings?.botMessages.ratingGoogleMin ?? 4;
   const kind = ratingReplyKind(rating, googleMin);
-  const reviewUrl = kind === "GOOGLE" ? await loadReviewUrl(row.tenantId) : null;
-  const body = ratingThanksText(kind, firstNameOf(row.customerName), !!reviewUrl);
+  if (reply) {
+    const reviewUrl = kind === "GOOGLE" ? await loadReviewUrl(row.tenantId) : null;
+    const body = ratingThanksText(kind, firstNameOf(row.customerName), !!reviewUrl);
 
-  if (reviewUrl) await deps.cta(phone, body, "Avaliar no Google", reviewUrl);
-  else await deps.text(phone, body);
-  await db.insert(whatsappMessages).values({ tenantId, phone, role: "assistant", content: body, mediaType: "text" }).catch(() => undefined);
+    if (reviewUrl) await deps.cta(phone, body, "Avaliar no Google", reviewUrl);
+    else await deps.text(phone, body);
+    await db.insert(whatsappMessages).values({ tenantId, phone, role: "assistant", content: body, mediaType: "text" }).catch(() => undefined);
+  }
+  /* A avaliação acaba aqui, sem esperar clique no Google. Só a nota média continua a conversa (pedimos sugestões). */
+  if (!(reply && kind === "FEEDBACK")) {
+    await endConversationCycle(tenantId, phone).catch((e) => console.error("[ratings] falha ao encerrar o ciclo:", errorSummary(e)));
+  }
 
   if (kind === "SORRY") {
     await requestHumanHandoff(phone, `Nota ${rating}/5 no pedido #${row.orderNumber}: falar com o cliente`, LOW_RATING_HANDOFF_MINUTES);
@@ -217,31 +256,35 @@ export async function applyRating(phone: string, orderId: string, rating: number
 }
 
 /**
- * Antes da IA: se o lote é só a resposta da nota (linha da lista ou "5"), registra e encerra o turno sem chamar o bot.
- * true = tratado aqui.
+ * Antes da IA: tira do lote o que é resposta da nota (linha da lista ou "5") e grava. Devolve o que sobrou para a
+ * atendente responder (vazio = turno encerrado aqui). Nota baixa gravada: a equipe assume e a IA não entra.
  */
-export async function handleRatingReplies(phone: string, batch: InboundMessage[], now: Date = new Date()): Promise<boolean> {
-  if (batch.length === 0) return false;
+export async function consumeRatingReplies(
+  phone: string,
+  batch: InboundMessage[],
+  now: Date = new Date(),
+  deps: Deps = defaultDeps,
+): Promise<InboundMessage[]> {
+  if (batch.length === 0) return batch;
   try {
-    const picks = batch.map((m) => (m.mediaType === "interactive" ? parseRatingReplyId(m.replyId) : null));
-    if (picks.every((p) => p !== null)) {
-      const last = picks[picks.length - 1]!;
-      await applyRating(phone, last.orderId, last.rating, now);
-      return true; // mesmo se já avaliado: não vale gastar a IA com um toque repetido
-    }
-    // Lista que o WhatsApp mostrou como texto: "5", "nota 4"…
-    if (batch.length === 1 && batch[0].mediaType === "text") {
-      const rating = parseRatingText(batch[0].content);
-      if (rating !== null) {
-        const orderId = await pendingRatingOrder(phone, now);
-        if (orderId) {
-          await applyRating(phone, orderId, rating, now);
-          return true;
-        }
-      }
-    }
+    const taps = batch.flatMap((m) => {
+      const pick = m.mediaType === "interactive" ? parseRatingReplyId(m.replyId) : null;
+      return pick ? [{ m, ...pick }] : [];
+    });
+    const typed = batch.flatMap((m) => {
+      const rating = m.mediaType === "text" ? parseRatingText(m.content) : null;
+      return rating === null ? [] : [{ m, rating }];
+    });
+    const pendingOrderId = taps.length === 0 && typed.length > 0 ? await pendingRatingOrder(phone, now, batch.map((m) => m.wamid)) : null;
+    const picks = pendingOrderId ? typed.map((t) => ({ ...t, orderId: pendingOrderId })) : taps;
+    if (picks.length === 0) return batch;
+
+    const rest = batch.filter((m) => !picks.some((p) => p.m === m));
+    const last = picks[picks.length - 1];
+    const saved = await applyRating(phone, last.orderId, last.rating, now, deps, { reply: rest.length === 0 });
+    return saved && last.rating <= 2 ? [] : rest; // toque repetido não vale gastar a IA: já saiu de `rest`
   } catch (error) {
     console.error("[ratings] falha ao registrar nota:", errorSummary(error));
+    return batch;
   }
-  return false;
 }
