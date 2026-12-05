@@ -7,9 +7,10 @@ import { useState, type ReactNode } from "react";
 import { SHOWCASE, type ShowcaseId } from "@/data/marketing-content";
 import { DEMO_CONVERSATIONS } from "@/data/marketing-demo";
 
-import { BrandScreen, CourierScreen, FinanceScreen, KitchenScreen, LoyaltyScreen, Phone, SourcesScreen, TableQrScreen, TicketScreen, WaiterScreen, WhatsAppScreen } from "./screens";
+import { CourierDemo } from "./courier-demo";
+import { BrandScreen, FinanceScreen, KitchenScreen, LoyaltyScreen, Phone, SourcesScreen, TableQrScreen, TicketScreen, WaiterScreen, WhatsAppScreen } from "./screens";
 import { TabList, tabPanelProps } from "./tabs";
-import { CONTAINER, H2, Highlight } from "./ui";
+import { CONTAINER, H2, Highlight, Icon } from "./ui";
 
 const stack = (...screens: ReactNode[]) => (
   <div className="mx-auto w-full max-w-sm space-y-3">
@@ -28,7 +29,7 @@ const MOCKUPS: Record<ShowcaseId, () => ReactNode> = {
   cardapio: () => stack(<BrandScreen />),
   pdv: () => stack(<KitchenScreen />, <TicketScreen />),
   salao: () => stack(<TableQrScreen />, <WaiterScreen />),
-  entregador: () => stack(<CourierScreen />),
+  entregador: () => <CourierDemo />,
   marketing: () => stack(<LoyaltyScreen />, <SourcesScreen />),
   gestao: () => stack(<FinanceScreen />),
 };
@@ -46,6 +47,14 @@ export function Showcase() {
               <Highlight text={SHOWCASE.title} />
             </h2>
             <p className="mx-auto mt-4 max-w-2xl leading-relaxed text-zinc-300 sm:text-lg">{SHOWCASE.text}</p>
+            <ul aria-label="As sete entregas incluídas" className="mt-7 grid grid-cols-2 gap-2 text-left sm:flex sm:flex-wrap sm:justify-center [&>li:last-child]:col-span-2">
+              {SHOWCASE.summary.map((item) => (
+                <li key={item.label} className="flex items-center gap-2 rounded-2xl border border-zinc-800 bg-white/[0.04] px-3 py-2 text-xs font-bold leading-tight text-zinc-200 sm:rounded-full sm:px-4">
+                  <Icon name={item.icon} className="size-4 shrink-0 text-orange-400" />
+                  {item.label}
+                </li>
+              ))}
+            </ul>
           </div>
 
           {tabs.map((item, index) => (

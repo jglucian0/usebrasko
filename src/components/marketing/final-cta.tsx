@@ -4,7 +4,7 @@ import { CTA, FINAL_CTA } from "@/data/marketing-content";
 import type { SiteContact } from "@/infra/platform-site/contact";
 
 import { LeadCta } from "./lead-dialog";
-import { ButtonLink, H2 } from "./ui";
+import { ButtonLink, H2, Highlight } from "./ui";
 
 /** Fecho em carvão com acentos em brasa e o que já vem incluso. */
 export function FinalCta({ contact }: { contact: SiteContact }) {
@@ -13,7 +13,7 @@ export function FinalCta({ contact }: { contact: SiteContact }) {
       <div className="brasko-dark relative mx-auto grid w-full max-w-6xl items-center gap-10 overflow-hidden rounded-[2rem] border border-zinc-800 p-7 sm:rounded-[2.5rem] sm:p-12 lg:grid-cols-2">
         <div aria-hidden className="brasko-ember pointer-events-none absolute inset-0" />
         <div className="relative">
-          <h2 className={`${H2} text-balance`}>{FINAL_CTA.title}</h2>
+          <h2 className={`${H2} text-balance`}><Highlight text={FINAL_CTA.title} /></h2>
           <p className="mt-4 max-w-md text-lg text-zinc-300">{FINAL_CTA.text}</p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <LeadCta label={CTA.createStore} salesWhatsAppUrl={contact.salesWhatsAppUrl} />

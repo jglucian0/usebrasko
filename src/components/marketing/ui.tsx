@@ -2,8 +2,10 @@ import {
   BarChart3,
   Bike,
   Boxes,
+  Camera,
   Check,
   CircleStop,
+  FileCode2,
   Gift,
   Globe,
   Headphones,
@@ -12,6 +14,7 @@ import {
   MessageCircle,
   Mic,
   Percent,
+  Printer,
   Receipt,
   Repeat,
   Rocket,
@@ -49,6 +52,9 @@ const ICONS: Record<IconName, LucideIcon> = {
   repeat: Repeat,
   stop: CircleStop,
   team: UserRound,
+  camera: Camera,
+  file: FileCode2,
+  printer: Printer,
 };
 
 export function Icon({ name, className = "size-5" }: { name: IconName; className?: string }) {
@@ -93,8 +99,15 @@ export const VARIANTS = {
   ghost: "border border-white/20 bg-white/5 text-white hover:bg-white/10",
 };
 
-export function ButtonLink({ href, variant = "primary", className = "", children }: { href: string; variant?: keyof typeof VARIANTS; className?: string; children: ReactNode }) {
+export function ButtonLink({ href, variant = "primary", className = "", newTab = false, children }: { href: string; variant?: keyof typeof VARIANTS; className?: string; newTab?: boolean; children: ReactNode }) {
   const classes = `${BUTTON} ${VARIANTS[variant]} ${className}`;
+  if (newTab) {
+    return (
+      <a href={href} className={classes} target="_blank" rel="noopener noreferrer">
+        {children}
+      </a>
+    );
+  }
   if (href.startsWith("http")) {
     const whatsapp = href.startsWith("https://wa.me/");
     return (

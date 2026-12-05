@@ -4,6 +4,7 @@ import { FaqSection } from "@/components/marketing/faq";
 import { FinalCta } from "@/components/marketing/final-cta";
 import { Pricing, PricingPromises } from "@/components/marketing/pricing";
 import { ProfitCalculator } from "@/components/marketing/profit-calculator";
+import { StockFlow } from "@/components/marketing/stock-flow";
 import { CONTAINER, SECTION, SectionHeading } from "@/components/marketing/ui";
 import { FAQ, FAQ_TITLE, PLANS_EXTRAS, PLANS_PAGE } from "@/data/marketing-content";
 import { getSiteContact } from "@/infra/platform-site/contact";
@@ -23,11 +24,10 @@ export default function PlansPage() {
         </div>
         <div className="mt-12 bg-bk-alt py-10 lg:py-14">
           <Pricing salesWhatsAppUrl={contact.salesWhatsAppUrl} />
-        </div>
-        <div className="-mt-14">
           <PricingPromises />
         </div>
       </section>
+      <StockFlow />
       <section className={`bg-white ${SECTION}`}>
         <div className={CONTAINER}>
           <SectionHeading title={PLANS_PAGE.lossTitle} text={PLANS_PAGE.lossText} />

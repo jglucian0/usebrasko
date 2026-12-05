@@ -37,7 +37,7 @@ describe("simulador de lucro recuperado", () => {
 
   it("a configuração publicada cobre o controle deslizante e as três taxas", () => {
     expect([SIMULATOR.minCents, SIMULATOR.maxCents]).toEqual([0, 8_000_000]);
-    expect([SIMULATOR.initialCents, SIMULATOR.customers.initial]).toEqual([300_000, 200]);
+    expect([SIMULATOR.initialCents, SIMULATOR.customers.initial]).toEqual([1_500_000, 500]);
     expect((SIMULATOR.maxCents - SIMULATOR.minCents) % SIMULATOR.stepCents).toBe(0);
     expect(SIMULATOR.rates).toEqual([12, 23, 27]);
     expect(SIMULATOR.rates).toContain(SIMULATOR.initialRate);
@@ -51,7 +51,7 @@ describe("tabela publicada", () => {
   const priceFor = (revenueCents: number) => planPrice(revenueCents, recommendPlan(revenueCents, PLANS));
 
   it("R$ 89,90 até 3 mil, 3,5% até 8 mil e teto de R$ 280 acima", () => {
-    expect([0, 300_000, 350_000, 600_000, 800_000, 800_100, 8_000_000].map(priceFor)).toEqual([8_990, 8_990, 12_250, 21_000, 28_000, 28_000, 28_000]);
+    expect([0, 300_000, 350_000, 600_000, 750_000, 800_000, 800_100, 8_000_000].map(priceFor)).toEqual([8_990, 8_990, 12_300, 21_000, 26_300, 28_000, 28_000, 28_000]);
   });
 
   it("a mensalidade nunca diminui quando o faturamento sobe", () => {

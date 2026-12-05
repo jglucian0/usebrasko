@@ -30,7 +30,10 @@ export type IconName =
   | "tone"
   | "repeat"
   | "stop"
-  | "team";
+  | "team"
+  | "camera"
+  | "file"
+  | "printer";
 
 export type TitledText = { title: string; text: string };
 export type IconText = TitledText & { icon: IconName };
@@ -101,11 +104,23 @@ export const SHOWCASE: {
   text: string;
   /** Aba aberta ao chegar na seção: não repete o celular da dobra da Malu, logo acima. */
   defaultTab: ShowcaseId;
+  /** Resumo sempre visível: quem só rola a página enxerga as sete entregas. */
+  summary: { icon: IconName; label: string }[];
   tabs: { id: ShowcaseId; tab: string; title: string; text: string; href: string; benefits: TitledText[] }[];
 } = {
   title: "Gestão completa em um lugar só: *sete frentes* da sua operação",
   text: "Você substitui até 5 sistemas separados (cardápio, robô de WhatsApp, comanda de garçom, app de motoboy e planilha financeira) por uma única operação integrada.",
   defaultTab: "cardapio",
+  summary: [
+    { icon: "menu", label: "Cardápio & /links" },
+    { icon: "whatsapp", label: "Malu IA no WhatsApp" },
+    { icon: "kanban", label: "Tela da Cozinha & Impressão Térmica" },
+    { icon: "salon", label: "QR de Mesa & App do Garçom" },
+    { icon: "courier", label: "App do Entregador" },
+    /* O dia da semana é regra de cupom; cashback não muda por dia. */
+    { icon: "loyalty", label: "Cashback & Cupons por Dia da Semana" },
+    { icon: "reports", label: "DRE, Estoque & NFC-e" },
+  ],
   tabs: [
     {
       id: "malu",
@@ -316,7 +331,7 @@ export const FAQ: FaqItem[] = [
 ];
 
 export const FINAL_CTA = {
-  title: "Seu cliente já comprou uma vez. Faça ele voltar.",
+  title: "Seu cliente já comprou uma vez. *Faça ele voltar.*",
   text: "Monte seu canal próprio com acompanhamento da nossa equipe.",
   includedTitle: "Já vai incluso na Brasko",
   included: [
@@ -356,7 +371,8 @@ export const SIMULATOR = {
   minCents: 0,
   maxCents: 8_000_000,
   stepCents: 50_000,
-  initialCents: 300_000,
+  /** Cenário de abertura: um delivery já em operação. */
+  initialCents: 1_500_000,
   rates: [12, 23, 27],
   initialRate: 23,
   /** Pedido médio usado nas contas por pedido. */
@@ -368,7 +384,7 @@ export const SIMULATOR = {
     { value: 4_000_000, label: "R$ 40k" },
     { value: 8_000_000, label: "R$ 80k" },
   ],
-  customers: { min: 100, max: 2500, step: 50, initial: 200, shortcuts: [150, 600, 1200, 2500] },
+  customers: { min: 100, max: 2500, step: 50, initial: 500, shortcuts: [150, 600, 1200, 2500] },
   /** Cenário de recompra: hipótese mostrada ao visitante, não resultado medido. */
   repurchase: { minPercent: 15, maxPercent: 20 },
   note: "Simulação estimada com 15% de recompra mensal da sua base.",
@@ -401,7 +417,7 @@ export const PLANS_PAGE = {
 export const PRICING: {
   eyebrow: string;
   question: string;
-  slider: { minCents: number; maxCents: number; stepCents: number; initialCents: number; ticks: string[] };
+  slider: { minCents: number; maxCents: number; stepCents: number; initialCents: number; shortcuts: { value: number; label: string }[] };
   onRequest: string;
   onRequestText: string;
   pricedText: string;
@@ -414,7 +430,18 @@ export const PRICING: {
 } = {
   eyebrow: "Plano único",
   question: "Quanto o seu delivery fatura hoje, por mês?",
-  slider: { minCents: 0, maxCents: 1_500_000, stepCents: 50_000, initialCents: 300_000, ticks: ["R$ 0", "R$ 5 mil", "R$ 10 mil", "R$ 15 mil+"] },
+  slider: {
+    minCents: 0,
+    maxCents: 1_500_000,
+    stepCents: 50_000,
+    initialCents: 300_000,
+    shortcuts: [
+      { value: 300_000, label: "R$ 3k" },
+      { value: 500_000, label: "R$ 5k" },
+      { value: 800_000, label: "R$ 8k" },
+      { value: 1_500_000, label: "R$ 15k+" },
+    ],
+  },
   onRequest: "Sob consulta",
   onRequestText: "Todos os recursos da Brasko, do primeiro pedido em diante. Fale com a gente para saber o seu valor.",
   pricedText: "Todos os recursos da Brasko, do primeiro pedido em diante.",
@@ -427,6 +454,7 @@ export const PRICING: {
     title: "Seu delivery no automático, *com tudo incluso.*",
     titleWithPrice: "Seu delivery no automático por *{dia} por dia.*",
     notes: [
+      { icon: "camera", title: "Fotografou a nota, o estoque anda sozinho", text: "O sistema lê a compra, você aprova, e cada venda dá baixa pela receita do prato." },
       { icon: "whatsapp", title: "A Malu vem junto", text: "Atendimento, carrinho recuperado e chamada de quem sumiu, sem contratar robô por fora." },
       { icon: "rocket", title: "Implantação acompanhada", text: "A nossa equipe ajuda a montar a loja e a conectar o WhatsApp." },
     ],
@@ -457,9 +485,14 @@ export const CALCULATOR = {
   baseWarning: "Essa base parece grande para o faturamento informado. Vale conferir o número.",
   plan: {
     title: "Plano Completo Tudo-Incluso • Sem taxa por pedido",
-    text: "Todos os 7 módulos inclusos no mesmo plano, sem comissão por pedido.",
-    cta: "Ver planos e começar",
-    href: "/planos#plano",
+    text: "Todos os 7 módulos inclusos, sem taxa por venda.",
+    /* O preço de entrada só vale até o teto da primeira faixa: a frase precisa dizer isso. `{...}` vem de `PLANS`. */
+    anchor: "Por menos de {teto}/dia ({preco}/mês)",
+    anchorBand: "para lojas que faturam até {faturamento} por mês",
+    /* Pedidos calculados com a taxa escolhida e o pedido médio; nunca um número fixo. */
+    payback: "Cerca de {pedidos} pedidos fora do marketplace já pagam a mensalidade de {preco} (pedido médio de {ticket}, taxa de {taxa}%).",
+    cta: "Começar a partir de {preco}/mês",
+    ctaOnRequest: "Começar agora",
     perDay: "por dia",
     discounted: "Mensalidade Brasko já descontada",
   },
@@ -544,6 +577,19 @@ export const CMV_PAGE = {
     waste: { title: "levando o CMV a 28%", text: "Corte o desperdício com ficha técnica e estoque, e some a isso as vendas diretas sem comissão: as duas coisas aumentam a sua margem líquida." },
     button: "Quero aumentar minha margem",
   },
+};
+
+/** Captura rápida (modal das chamadas principais): dois campos e a conversa no WhatsApp. */
+export const QUICK_LEAD = {
+  title: "Criar minha loja",
+  subtitle: "Dois campos e um especialista monta o próximo passo com você.",
+  business: "Nome do seu restaurante/delivery",
+  whatsapp: "Seu WhatsApp",
+  submit: "Continuar no WhatsApp com especialista",
+  /** Sem número comercial configurado não há conversa para abrir. */
+  submitNoWhatsApp: "Pedir contato de um especialista",
+  opened: "Pronto! Envie a mensagem no WhatsApp para falar com o especialista.",
+  openAgain: "Abrir o WhatsApp",
 };
 
 export const SIGNUP_PAGE = {

@@ -25,7 +25,12 @@ export const leadSchema = z.object({
   simulation: simulationSchema.optional().catch(undefined),
 });
 
-export type Lead = z.infer<typeof leadSchema>;
+/** Captura rápida do modal: só a loja e o WhatsApp; o resto o especialista pergunta na conversa. */
+export const quickLeadSchema = leadSchema.pick({ business: true, whatsapp: true, simulation: true }).extend({ quick: z.literal(true) });
+
+type FullLead = z.infer<typeof leadSchema>;
+
+export type Lead = Pick<FullLead, "business" | "whatsapp" | "simulation"> & Partial<Pick<FullLead, "name" | "segment" | "currentSystem">>;
 
 /** Número comercial só com dígitos, com DDI; nulo quando não configurado ou inválido. */
 export function normalizeSalesWhatsApp(raw: string | null | undefined): string | null {
@@ -39,7 +44,8 @@ export function whatsAppUrl(number: string, message: string): string {
 }
 
 export function leadMessage(lead: Pick<Lead, "name" | "business" | "segment" | "simulation">): string {
-  const intro = `Olá, Brasko! Sou ${lead.name}, do estabelecimento ${lead.business} (${lead.segment}). Quero implantar a Brasko.`;
+  const who = lead.name ? `Sou ${lead.name}, do estabelecimento ${lead.business}` : `Meu estabelecimento é ${lead.business}`;
+  const intro = `Olá, Brasko! ${who}${lead.segment ? ` (${lead.segment})` : ""}. Quero implantar a Brasko.`;
   return [intro, ...(lead.simulation ? simulationLines(lead.simulation) : [])].join("\n");
 }
 
@@ -47,11 +53,11 @@ const escapeHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function buildLeadEmail(lead: Lead): { subject: string; text: string; html: string } {
-  const lines = [`Nome: ${lead.name}`, `Estabelecimento: ${lead.business}`, `Segmento: ${lead.segment}`, `WhatsApp: ${lead.whatsapp}`];
+  const lines = [...(lead.name ? [`Nome: ${lead.name}`] : []), `Estabelecimento: ${lead.business}`, ...(lead.segment ? [`Segmento: ${lead.segment}`] : []), `WhatsApp: ${lead.whatsapp}`];
   if (lead.currentSystem) lines.push(`Sistema atual: ${lead.currentSystem}`);
   if (lead.simulation) lines.push(...simulationLines(lead.simulation));
   return {
-    subject: `Brasko: novo pedido de implantação (${lead.segment})`,
+    subject: `Brasko: novo pedido de implantação (${lead.segment ?? "contato rápido"})`,
     text: lines.join("\n"),
     html: `<ul>${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul>`,
   };

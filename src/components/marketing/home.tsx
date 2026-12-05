@@ -1,4 +1,4 @@
-import { ArrowRight, Check, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 
 import { JsonLd } from "@/components/seo/json-ld";
 import { buildPlatformJsonLd } from "@/core/seo/platform";
@@ -9,14 +9,16 @@ import { AdminDemo } from "./admin-demo";
 import { FaqSection } from "./faq";
 import { FinalCta } from "./final-cta";
 import { Integrations } from "./integrations";
+import { LeadCta } from "./lead-dialog";
 import { MaluSection } from "./malu-section";
 import { ProfitCalculator } from "./profit-calculator";
 import { Security } from "./security";
 import { Showcase } from "./showcase";
+import { StockFlow } from "./stock-flow";
 import { Stories } from "./stories";
 import { ButtonLink, CONTAINER, Highlight, SECTION, SectionHeading } from "./ui";
 
-function Hero() {
+function Hero({ salesWhatsAppUrl }: { salesWhatsAppUrl: string | null }) {
   return (
     <section id="inicio" className="bg-white pb-12 pt-14 lg:pt-20">
       <div className="mx-auto w-full max-w-5xl px-4 text-center sm:px-6">
@@ -26,11 +28,8 @@ function Hero() {
         </h1>
         <p className="mx-auto mt-6 max-w-3xl text-balance leading-relaxed text-zinc-600 sm:text-lg">{HERO.subtitle}</p>
         <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
-          <ButtonLink href="/comecar">
-            {CTA.createStore}
-            <ArrowRight aria-hidden className="size-4 shrink-0" />
-          </ButtonLink>
-          <ButtonLink href={DEMO_STORE_PATH} variant="outline">
+          <LeadCta label={CTA.createStore} salesWhatsAppUrl={salesWhatsAppUrl} />
+          <ButtonLink href={DEMO_STORE_PATH} variant="outline" newTab>
             {CTA.demoStore}
           </ButtonLink>
         </div>
@@ -88,7 +87,7 @@ function Cell({ cell, own }: { cell: ComparisonCell; own: boolean }) {
   );
 }
 
-function Comparison() {
+function Comparison({ salesWhatsAppUrl }: { salesWhatsAppUrl: string | null }) {
   return (
     <section id="comparativo" className={`bg-white ${SECTION}`}>
       <div className="mx-auto w-full max-w-5xl px-3 sm:px-6">
@@ -124,10 +123,7 @@ function Comparison() {
         <p className="mt-5 text-center text-xs text-zinc-500">{COMPARISON.note}</p>
         <div className="mt-10 flex flex-col items-center gap-4 rounded-2xl border border-orange-200 bg-orange-50 p-5 text-center sm:flex-row sm:justify-between sm:px-7 sm:text-left">
           <p className="text-balance text-sm font-bold text-zinc-950 sm:text-base">{COMPARISON.prompt}</p>
-          <ButtonLink href="/comecar" className="w-full shrink-0 sm:w-auto">
-            {CTA.createStore}
-            <ArrowRight aria-hidden className="size-4 shrink-0" />
-          </ButtonLink>
+          <LeadCta label={CTA.createStore} salesWhatsAppUrl={salesWhatsAppUrl} className="w-full shrink-0 sm:w-auto" />
         </div>
       </div>
     </section>
@@ -151,14 +147,15 @@ export function MarketingHome({ origin, contact }: { origin: string; contact: Si
   return (
     <>
       <JsonLd data={buildPlatformJsonLd(origin)} />
-      <Hero />
+      <Hero salesWhatsAppUrl={contact.salesWhatsAppUrl} />
       <Calculator />
       <MaluSection />
       <Showcase />
+      <StockFlow />
       <Integrations />
       <Stories />
-      <Comparison />
       <Proof />
+      <Comparison salesWhatsAppUrl={contact.salesWhatsAppUrl} />
       <Security />
       <FaqSection title={FAQ_TITLE} items={FAQ} specialistHref={contact.salesWhatsAppUrl ?? "/comecar"} />
       <FinalCta contact={contact} />

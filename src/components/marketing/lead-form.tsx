@@ -12,8 +12,8 @@ import { ButtonLink, CARD } from "./ui";
 
 const INPUT = "h-12 w-full rounded-xl border border-zinc-300 bg-white px-4 text-base font-medium outline-none focus:border-bk-accent";
 
-/** `bare`: sem a caixa em volta (dentro do modal, que já é uma). */
-export function LeadForm({ salesWhatsAppUrl, bare = false, simulation = null }: { salesWhatsAppUrl: string | null; bare?: boolean; simulation?: Simulation | null }) {
+/** Formulário completo de /comecar. */
+export function LeadForm({ salesWhatsAppUrl, simulation = null }: { salesWhatsAppUrl: string | null; simulation?: Simulation | null }) {
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<LeadResult | null>(null);
   /* Campos controlados: o React 19 limparia o formulário em caso de erro se fossem soltos numa action. */
@@ -47,7 +47,7 @@ export function LeadForm({ salesWhatsAppUrl, bare = false, simulation = null }: 
 
   const whatsapp = result?.whatsappUrl ?? (salesWhatsAppUrl && simulation ? withSimulationMessage(salesWhatsAppUrl, simulation) : salesWhatsAppUrl);
   return (
-    <form onSubmit={onSubmit} className={bare ? "grid gap-4" : `${CARD} grid gap-4`}>
+    <form onSubmit={onSubmit} className={`${CARD} grid gap-4`}>
       {simulation ? (
         <div className="brasko-dark rounded-xl p-4 text-sm">
           <p className="font-extrabold">{SIGNUP_PAGE.simulationTitle}</p>

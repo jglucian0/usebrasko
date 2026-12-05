@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 
-import { buildLeadEmail, leadMessage, leadSchema, normalizeSalesWhatsApp, whatsAppUrl } from "@/core/platform-site/lead";
+import { buildLeadEmail, leadMessage, leadSchema, normalizeSalesWhatsApp, quickLeadSchema, whatsAppUrl, type Lead } from "@/core/platform-site/lead";
 import { operatorAlertRecipients } from "@/core/super-admin/alerts";
 import { sendEmail } from "@/infra/email/resend";
 import { checkRateLimit, getClientIp } from "@/infra/security/rate-limit";
@@ -24,9 +24,10 @@ export async function submitPlatformLead(input: unknown, trap: unknown = ""): Pr
   /* Campo-isca preenchido = robô: responde como sucesso e não envia nada. */
   if (trap) return { ok: true, delivered: true, whatsappUrl: null };
 
-  const parsed = leadSchema.safeParse(input);
+  const quick = typeof input === "object" && input !== null && "quick" in input;
+  const parsed = (quick ? quickLeadSchema : leadSchema).safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Confira os dados.", whatsappUrl: null };
-  const lead = parsed.data;
+  const lead: Lead = parsed.data;
 
   const number = normalizeSalesWhatsApp(process.env.BRASKO_SALES_WHATSAPP);
   const whatsappUrl = number ? whatsAppUrl(number, leadMessage(lead)) : null;

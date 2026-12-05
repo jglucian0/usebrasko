@@ -1,16 +1,20 @@
 /* eslint-disable @next/next/no-img-element */
 import { INTEGRATIONS, type Integration } from "@/data/marketing-integrations";
 
-import { CONTAINER, SECTION, SectionHeading } from "./ui";
+import { CONTAINER, Icon, SECTION, SectionHeading } from "./ui";
 
 function Item({ item }: { item: Integration }) {
   return (
     <li className="flex gap-3">
-      {item.logo ? (
-        <img src={item.logo} alt="" className="size-10 shrink-0 object-contain" />
+      {item.logos ? (
+        <span aria-hidden className="flex size-11 shrink-0 items-center justify-center gap-0.5 rounded-xl border border-zinc-200 bg-white">
+          {item.logos.map((src) => (
+            <img key={src} src={src} alt="" loading="lazy" className={`object-contain ${item.wide ? "w-9" : item.logos.length > 1 ? "size-[18px]" : "size-6"}`} />
+          ))}
+        </span>
       ) : (
-        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-xl bg-orange-50 text-[11px] font-extrabold text-orange-700">
-          {item.mark}
+        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl bg-orange-50 text-orange-700">
+          <Icon name={item.icon} className="size-5" />
         </span>
       )}
       <div className="min-w-0">

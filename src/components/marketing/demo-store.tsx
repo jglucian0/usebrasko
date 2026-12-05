@@ -8,8 +8,9 @@ import { formatCents } from "@/core/platform-site/money-input";
 import { DEMO_STORE_PAGE } from "@/data/marketing-content";
 import { DEMO_MESSAGES } from "@/data/marketing-demo";
 
+import { LeadCta } from "./lead-dialog";
 import { BurgerArt, Phone, WhatsAppScreen } from "./screens";
-import { BUTTON, ButtonLink, VARIANTS } from "./ui";
+import { BUTTON, VARIANTS } from "./ui";
 
 const CATEGORIES = [...new Set(DEMO_MENU.map((item) => item.category))];
 const STEP = "grid size-11 shrink-0 place-items-center rounded-full border border-zinc-200 bg-white disabled:opacity-40";
@@ -31,7 +32,7 @@ function Choice<T extends string>({ legend, name, value, options, onChange }: { 
 }
 
 /** O dono experimenta a vitrine como cliente: monta o carrinho, escolhe e vê o que aconteceria. Nada sai do navegador. */
-export function DemoStore() {
+export function DemoStore({ salesWhatsAppUrl }: { salesWhatsAppUrl: string | null }) {
   const [cart, setCart] = useState<DemoCart>({});
   const [mode, setMode] = useState<"delivery" | "pickup">("delivery");
   const [payment, setPayment] = useState<DemoCheckout["payment"]>("CARD_ON_DELIVERY");
@@ -62,7 +63,7 @@ export function DemoStore() {
             ))}
           </ol>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <ButtonLink href="/comecar">{DEMO_STORE_PAGE.cta}</ButtonLink>
+            <LeadCta label={DEMO_STORE_PAGE.cta} salesWhatsAppUrl={salesWhatsAppUrl} />
             <button
               type="button"
               onClick={() => {

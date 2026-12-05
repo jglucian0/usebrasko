@@ -2,7 +2,7 @@
 
 import { ArrowRight, Check, MessageCircle, Percent } from "lucide-react";
 import Link from "next/link";
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 
 import { signupHref } from "@/core/platform-site/lead-context";
 import { formatWholeReais } from "@/core/platform-site/money-input";
@@ -10,42 +10,13 @@ import { CALCULATOR, PLANS, SIMULATOR } from "@/data/marketing-content";
 import { recommendPlan, simulateRecoveredProfit, type SitePlan } from "@/lib/marketing-calculators";
 
 import { amount, band, perDay } from "./pricing";
+import { Slider } from "./slider";
 import { BUTTON, VARIANTS } from "./ui";
 
-type SliderProps = {
-  id: string;
-  label: string;
-  display: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  shortcuts: readonly { value: number; label: string }[];
-  onChange: (value: number) => void;
-};
-
-/** Controle em pílula: valor em destaque, trilha preenchida até a posição e quatro atalhos para tocar. */
-function Slider({ id, label, display, value, min, max, step, shortcuts, onChange }: SliderProps) {
-  const fill = { "--fill": `${((value - min) / (max - min)) * 100}%` } as CSSProperties;
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-semibold text-zinc-600">
-        {label}
-      </label>
-      <p className="mt-3 inline-block rounded-full bg-bk-dark px-5 py-2 text-2xl font-extrabold tracking-tight text-white">{display}</p>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={display} onChange={(e) => onChange(Number(e.target.value))} style={fill} className="brasko-range mt-3" />
-      <div role="group" aria-label={`Atalhos: ${label}`} className="mt-1 grid grid-cols-4 gap-2">
-        {shortcuts.map((shortcut) => (
-          <button key={shortcut.value} type="button" aria-pressed={shortcut.value === value} onClick={() => onChange(shortcut.value)} className={`min-h-11 rounded-full border text-xs font-bold transition-colors sm:text-sm ${shortcut.value === value ? "border-bk-accent bg-orange-50 text-orange-800" : "border-zinc-200 text-zinc-600 hover:border-zinc-400"}`}>
-            {shortcut.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 const CUSTOMER_SHORTCUTS = SIMULATOR.customers.shortcuts.map((value) => ({ value, label: value.toLocaleString("pt-BR") }));
+
+const money = (cents: number) => `R$\u00a0${amount(cents)}`;
+const fill = (template: string, values: Record<string, string>) => template.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 
 /** Calculadora unificada (Home e /planos): comissão que deixa de sair + vendas da recompra, no mesmo painel. */
 export function ProfitCalculator({ plans = PLANS }: { plans?: readonly SitePlan[] }) {
@@ -55,6 +26,8 @@ export function ProfitCalculator({ plans = PLANS }: { plans?: readonly SitePlan[
   const result = simulateRecoveredProfit({ revenueCents, ratePercent, activeCustomers: customers, ticketCents: SIMULATOR.ticketCents }, plans, SIMULATOR.repurchase);
   const revenue = `${formatWholeReais(revenueCents)}${revenueCents >= SIMULATOR.maxCents ? "+" : ""} / mês`;
   const plan = recommendPlan(revenueCents, plans);
+  const entry = plans[0];
+  const entryCents = entry.monthlyPriceCents;
   const href = signupHref({ revenueCents, customers, gainCents: result.monthlyCents });
   const total = `${result.monthlyCents >= 0 ? "+ " : ""}${formatWholeReais(result.monthlyCents)}`;
   const breakdown = [
@@ -129,7 +102,16 @@ export function ProfitCalculator({ plans = PLANS }: { plans?: readonly SitePlan[
           </span>
           <div>
             <p className="text-lg font-extrabold">{CALCULATOR.plan.title}</p>
-            <p className="mt-1 max-w-2xl text-sm text-zinc-600">{CALCULATOR.plan.text}</p>
+            {entryCents === null || entry.maxRevenueCents === null ? null : (
+              <p className="mt-2">
+                <span className="inline-block rounded-2xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-sm font-extrabold text-orange-800">{fill(CALCULATOR.plan.anchor, { teto: `${money((Math.floor(entryCents / 3_000) + 1) * 100)},00`, preco: money(entryCents) })}</span>
+                <span className="mt-1 block text-xs text-zinc-500">{fill(CALCULATOR.plan.anchorBand, { faturamento: formatWholeReais(entry.maxRevenueCents) })}</span>
+              </p>
+            )}
+            <p aria-live="polite" className="mt-2 max-w-2xl text-sm text-zinc-600">
+              {result.planPriceCents === null || result.paybackOrders === null ? null : `${fill(CALCULATOR.plan.payback, { pedidos: String(result.paybackOrders), preco: money(result.planPriceCents), ticket: money(SIMULATOR.ticketCents), taxa: String(ratePercent) })} `}
+              {CALCULATOR.plan.text}
+            </p>
           </div>
         </div>
         {result.planPriceCents === null ? null : (
@@ -144,8 +126,8 @@ export function ProfitCalculator({ plans = PLANS }: { plans?: readonly SitePlan[
             <p className="mt-0.5 text-xs text-zinc-500">{band(plan, plans)}</p>
           </div>
         )}
-        <Link href={CALCULATOR.plan.href} className={`${BUTTON} ${VARIANTS.dark} shrink-0`}>
-          {CALCULATOR.plan.cta}
+        <Link href={href} className={`${BUTTON} ${VARIANTS.dark} shrink-0`}>
+          {entryCents === null ? CALCULATOR.plan.ctaOnRequest : fill(CALCULATOR.plan.cta, { preco: money(entryCents) })}
           <ArrowRight aria-hidden className="size-4 shrink-0" />
         </Link>
       </div>

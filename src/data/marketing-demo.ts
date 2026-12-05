@@ -97,9 +97,55 @@ export const DEMO_DRE = [
   { label: "Despesas fixas", cents: -1_870_000 },
 ];
 
-export const DEMO_TICKET = { number: 1048, table: "MESA 04", items: ["2x Smash Duplo", "  + bacon", "1x Batata da casa"] };
+export const DEMO_TICKET = { number: 1047, table: "MESA 04", items: ["1x Smash Duplo", "1x Batata da casa"] };
 
-export const DEMO_STOPS = [
-  { number: 1048, address: "Rua das Flores, 120", charge: "Pago online" },
-  { number: 1051, address: "Av. Central, 845", charge: "Cobrar R$ 62,00" },
+/** App do entregador: posições no mapa desenhado (100 x 62). */
+export const DEMO_COURIER = {
+  name: "Carlos",
+  store: { x: 13, y: 49 },
+  stops: [
+    { number: 1051, address: "Av. Central, 845", neighborhood: "Centro", customer: "Marina", charge: "Cobrar R$ 62,00 • Cartão na entrega", x: 74, y: 13 },
+    { number: 1048, address: "Rua das Flores, 120", neighborhood: "Jardim das Flores", customer: "Lucas", charge: "Pago online • não cobrar", x: 32, y: 32 },
+    { number: 1053, address: "Rua do Bosque, 58", neighborhood: "Vila Nova", customer: "Rafael", charge: "Cobrar R$ 45,90 • Dinheiro", x: 54, y: 44 },
+  ],
+};
+
+/** Cardápio mostrado na vitrine de amostra. */
+export const DEMO_STOREFRONT = {
+  categories: ["Lanches", "Combos", "Bebidas"],
+  items: [
+    { name: DEMO_PRODUCT.name, description: DEMO_PRODUCT.description, priceCents: DEMO_PRODUCT.priceCents },
+    { name: "Batata da casa", description: "Porção com molho especial", priceCents: 1890 },
+  ],
+};
+
+/** Quadro de pedidos de amostra, com os mesmos rótulos do painel. */
+export const DEMO_KITCHEN = [
+  { column: "Novos", tone: "border-t-sky-500", number: 1048, time: "20:12", minutes: 3, sla: "bg-emerald-600 text-white", type: "Entrega", badge: "bg-violet-500 text-white", customer: "Lucas", address: "Rua das Flores, 120 • Jardim das Flores", items: [{ name: "2x Smash Duplo", addons: "+ 2x Bacon" }], payment: "Cartão na entrega", totalCents: 8780, action: "Aceitar Pedido" },
+  { column: "Na Chapa", tone: "border-t-amber-500", number: 1047, time: "19:55", minutes: 20, sla: "bg-amber-400 text-black", type: "Mesa 04", badge: "bg-orange-500 text-white", customer: "Garçom: Ana", address: "", items: [{ name: "1x Smash Duplo", addons: "" }, { name: "1x Batata da casa", addons: "" }], payment: "Conta da mesa", totalCents: 5380, action: "Pronto / Despachar" },
 ];
+
+/** Nota de compra e estoque de amostra. `baseQty`, `before`, `minimum` e `perSale` na unidade do estoque. */
+export const DEMO_STOCK = {
+  supplier: "Atacado Modelo",
+  date: "04/12",
+  product: "Smash Duplo",
+  perOrder: 10,
+  purchase: [
+    { raw: "PAO BRIOCHE 4 PCT", ingredient: "Pão brioche", totalCents: 7960, baseQty: 48, unit: "un", before: 12, minimum: 20, perSale: 1 },
+    { raw: "CARNE MOIDA 8KG", ingredient: "Carne moída", totalCents: 27920, baseQty: 8000, unit: "g", before: 1900, minimum: 3000, perSale: 160 },
+    { raw: "QJ MUSSARELA 5KG", ingredient: "Queijo mussarela", totalCents: 18950, baseQty: 5000, unit: "g", before: 800, minimum: 1000, perSale: 60 },
+  ],
+};
+
+export const STOCK_FLOW = {
+  badge: "Chega de digitar nota",
+  title: "Fotografou a nota, *o estoque se cadastra.* Vendeu, ele baixa sozinho.",
+  text: "A compra entra no estoque e no financeiro sem planilha, e cada venda desconta os ingredientes pela receita de cada prato.",
+  steps: [
+    { title: "Fotografe a nota", text: "A notinha do mercado por foto, ou o arquivo da nota do fornecedor." },
+    { title: "Confira e aprove", text: "O sistema lê os itens e sugere o ingrediente. O que ainda não existe é criado ali mesmo." },
+    { title: "A venda dá baixa", text: "Cada pedido desconta os ingredientes. Pedido cancelado devolve, e o estoque baixo é avisado." },
+  ],
+  note: "Demonstração com dados fictícios: toque nos botões. A leitura pode errar, por isso nada entra no estoque sem a sua aprovação. A baixa usa a receita (ficha técnica) que você cadastra para cada produto.",
+};

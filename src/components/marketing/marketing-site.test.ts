@@ -1,4 +1,5 @@
 /** O site institucional renderiza sem banco, sem loja e sem citar nenhum cliente; e só existe no domínio raiz. */
+import { existsSync } from "node:fs";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -41,7 +42,7 @@ import { MarketingShell } from "./marketing-shell";
 
 const contact = { loginUrl: "https://app.usebrasko.com.br/admin/login", salesWhatsAppUrl: null };
 /* Nomes de produto que o dono pediu para aparecerem como são; o resto do texto segue sem jargão. */
-const ALLOWED_TERMS = [...INTEGRATIONS.groups.flatMap((g) => g.items.map((i) => i.name)), ...INTEGRATIONS.groups.flatMap((g) => g.items.map((i) => i.mark)), "Cloudflare"];
+const ALLOWED_TERMS = [...INTEGRATIONS.groups.flatMap((g) => g.items.map((i) => i.name)), "Cloudflare"];
 const TENANT_WORDS = /passaporte|maring[áa]|divino|armaz[ée]m|carimbo/i;
 const html = (node: ReactNode) => renderToStaticMarkup(createElement(MarketingShell, { contact, children: node }));
 
@@ -53,15 +54,35 @@ describe("home institucional", () => {
       expect(page).toContain(text);
     }
     for (const item of FAQ) expect(page).toContain(item.question);
-    const order = ["inicio", "calculadora", "malu", "modulos", "integracoes", "historias", "comparativo", "indicadores", "seguranca", "faq", "comecar"].map((id) => page.indexOf(`id="${id}"`));
+    const order = ["inicio", "calculadora", "malu", "modulos", "estoque", "integracoes", "historias", "indicadores", "comparativo", "seguranca", "faq", "comecar"].map((id) => page.indexOf(`id="${id}"`));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(page.match(/<h1[ >]/g)).toHaveLength(1);
     expect(page).not.toMatch(/>Milhas</);
   });
 
+  it("a loja modelo abre em outra aba, sem tirar o visitante da página", () => {
+    expect(page).toMatch(/<a href="\/loja-modelo"[^>]*target="_blank" rel="noopener noreferrer"/);
+  });
+
+  it("integrações com logotipo existente no disco ou desenho próprio", () => {
+    const items = INTEGRATIONS.groups.flatMap((g) => g.items);
+    for (const src of items.flatMap((i) => i.logos ?? [])) {
+      expect(existsSync(`public${src}`), src).toBe(true);
+      expect(page).toContain(`src="${src}"`);
+    }
+    for (const item of items) expect(Boolean(item.logos?.length) !== Boolean(item.icon), item.name).toBe(true);
+  });
+
+  it("destaca a nota que vira estoque, sempre com a aprovação do dono, e traz a montagem da rota", () => {
+    for (const text of ["o estoque se cadastra", "Aprovar e Lançar na DRE", "nada entra no estoque sem a sua aprovação", "ficha técnica", "Traçar Rota Completa (3 paradas)", "Montar a rota de novo", "1ª PARADA"]) expect(page).toContain(text);
+    expect(page).toMatch(/<span class="brasko-hl">Faça ele voltar\.<\/span>/);
+  });
+
   it("sete frentes com quatro benefícios, Malu com cinco gatilhos e sem desenho de avatar", () => {
     expect(SHOWCASE.tabs).toHaveLength(7);
+    expect(SHOWCASE.summary).toHaveLength(7);
+    for (const item of SHOWCASE.summary) expect(page).toContain(item.label.replace(/&/g, "&amp;"));
     for (const tab of SHOWCASE.tabs) {
       expect(tab.benefits).toHaveLength(4);
       expect(page).toContain(tab.title);
@@ -108,8 +129,9 @@ describe("home institucional", () => {
 
   it("a calculadora trata a recompra como cenário e leva o diagnóstico para /comecar", () => {
     const calculator = renderToStaticMarkup(createElement(ProfitCalculator)).replace(/\u00a0/g, " ");
-    for (const text of ['id="simulador"', 'min="0" max="8000000"', 'max="2500"', SIMULATOR.note, "Potencial mensal de volta no seu caixa", "R$ 3.000 / mês", "200 clientes", "R$ 5k", ">1.200<", "R$ 690/mês", "+ R$ 1.650/mês", "+ R$ 2.250", "R$ 27.001", "R$ 89,90", "R$ 2,99", "Até R$ 3.000 por mês", 'href="/comecar?faturamento=3000&amp;clientes=200&amp;ganho=2250"', CALCULATOR.plan.title, "Receber diagnóstico no WhatsApp", "Ver planos e começar", 'href="/planos#plano"']) expect(calculator).toContain(text);
+    for (const text of ['id="simulador"', 'min="0" max="8000000"', 'max="2500"', SIMULATOR.note, "Potencial mensal de volta no seu caixa", "R$ 15.000 / mês", "500 clientes", "R$ 5k", ">1.200<", "R$ 3.450/mês", "+ R$ 4.125/mês", "+ R$ 7.295", "R$ 87.540", "R$ 280", "Acima de R$ 8.000 por mês", 'href="/comecar?faturamento=15000&amp;clientes=500&amp;ganho=7295"', CALCULATOR.plan.title, "Por menos de R$ 3,00/dia (R$ 89,90/mês)", "para lojas que faturam até R$ 3.000 por mês", "Cerca de 23 pedidos fora do marketplace já pagam a mensalidade de R$ 280", "Todos os 7 módulos inclusos, sem taxa por venda.", "Receber diagnóstico no WhatsApp", "Começar a partir de R$ 89,90/mês"]) expect(calculator).toContain(text);
     expect(calculator).not.toContain("emissor fiscal");
+    expect(calculator).not.toMatch(/2 pedidos/);
     expect(calculator).not.toContain("Sob consulta<");
   });
 
@@ -117,7 +139,9 @@ describe("home institucional", () => {
     const plans = PLANS.map((plan) => ({ ...plan, monthlyPriceCents: null, revenueShareBps: undefined }));
     const calculator = renderToStaticMarkup(createElement(ProfitCalculator, { plans })).replace(/\u00a0/g, " ");
     expect(calculator).not.toContain(CALCULATOR.plan.discounted);
-    expect(calculator).toContain("+ R$ 2.340");
+    expect(calculator).toContain("+ R$ 7.575");
+    expect(calculator).toContain(CALCULATOR.plan.ctaOnRequest);
+    expect(calculator).not.toMatch(/Por menos de|já pagam a mensalidade/);
   });
 
   it("/comecar mostra o diagnóstico recebido e ignora parâmetro inválido", async () => {

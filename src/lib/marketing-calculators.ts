@@ -48,9 +48,12 @@ export function recommendPlan(revenueCents: number, plans: readonly SitePlan[]):
 
 const safeCents = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0);
 
-/** Mensalidade do plano para um faturamento: proporcional quando a faixa é percentual, senão a fixa (ou nula). */
+/**
+ * Mensalidade do plano para um faturamento: proporcional quando a faixa é percentual (sempre em reais inteiros,
+ * arredondada para cima: R$ 262,50 vira R$ 263), senão a fixa (ou nula).
+ */
 export function planPrice(revenueCents: number, plan: SitePlan): number | null {
-  return plan.revenueShareBps === undefined ? plan.monthlyPriceCents : Math.round((safeCents(revenueCents) * plan.revenueShareBps) / 10_000);
+  return plan.revenueShareBps === undefined ? plan.monthlyPriceCents : Math.ceil((safeCents(revenueCents) * plan.revenueShareBps) / 1_000_000) * 100;
 }
 
 export function simulateProfit(input: ProfitInput, plans: readonly SitePlan[]): ProfitResult {
@@ -85,6 +88,8 @@ export type RecoveredProfitInput = ProfitInput & {
 export type RecoveredProfitResult = {
   plan: SitePlan;
   planPriceCents: number | null;
+  /** Pedidos diretos cuja comissão poupada cobre a mensalidade. Nulo sem mensalidade ou sem comissão. */
+  paybackOrders: number | null;
   /** Comissão de aplicativo que deixa de sair do caixa por mês. */
   commissionCents: number;
   /** Pedidos e vendas a mais no cenário conservador (o piso). É faturamento, não lucro. */
@@ -102,7 +107,7 @@ export type RecoveredProfitResult = {
 const clampPercent = (value: number) => (Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0);
 
 export function simulateRecoveredProfit(input: RecoveredProfitInput, plans: readonly SitePlan[], scenario: RepurchaseScenario): RecoveredProfitResult {
-  const { plan, planPriceCents, commissionCents } = simulateProfit(input, plans);
+  const { plan, planPriceCents, commissionCents, paybackOrders } = simulateProfit(input, plans);
   const customers = Number.isFinite(input.activeCustomers) ? Math.max(0, Math.floor(input.activeCustomers)) : 0;
   const ticket = safeCents(input.ticketCents);
   /* Arredonda para baixo: nunca prometemos meio pedido. */
@@ -114,6 +119,7 @@ export function simulateRecoveredProfit(input: RecoveredProfitInput, plans: read
   return {
     plan,
     planPriceCents,
+    paybackOrders,
     commissionCents,
     extraOrders,
     repurchaseCents,
