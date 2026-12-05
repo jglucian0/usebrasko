@@ -175,3 +175,9 @@ export function validateTemplateSpec(spec: TemplateSpec): string[] {
   for (const v of spec.vars) if (!v.example.trim()) problems.push(`A variável "${v.key}" precisa de exemplo.`);
   return problems;
 }
+
+/** Em qual contador de consumo entra o disparo de um modelo, pelo nome configurado no ambiente. Fora do catálogo: marketing. */
+export function templateUsageProvider(name: string, env: Record<string, string | undefined>): "whatsapp_utility" | "whatsapp_marketing" {
+  const spec = TEMPLATE_SPECS.find((s) => env[s.envVar]?.trim() === name);
+  return spec?.category === "UTILITY" ? "whatsapp_utility" : "whatsapp_marketing";
+}

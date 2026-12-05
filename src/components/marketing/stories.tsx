@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Pause, Play, Volume2, VolumeX } from "lucide
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 import { circularOffset, dragSteps, loopCopies, wrapIndex } from "@/core/platform-site/carousel";
-import { STORIES, STORIES_SECTION, type Story } from "@/data/marketing-stories";
+import { STORIES_SECTION, STORY_VIDEOS, type StoryVideo } from "@/data/marketing-stories";
 
 import { H2, SECTION } from "./ui";
 
@@ -17,7 +17,7 @@ const DRAG_START = 6;
 const GAP = 24;
 
 /** Vídeo do cartão central: toca sem som quando a seção está na tela; o visitante liga o som ou pausa. */
-function StoryVideo({ story, active, visible }: { story: Story; active: boolean; visible: boolean }) {
+function Player({ story, active, visible }: { story: StoryVideo; active: boolean; visible: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [muted, setMuted] = useState(true);
   const [paused, setPaused] = useState(false);
@@ -49,13 +49,13 @@ function StoryVideo({ story, active, visible }: { story: Story; active: boolean;
 
   return (
     <>
-      <video ref={ref} src={story.video} poster={story.poster} muted={muted} loop playsInline preload="none" className="absolute inset-0 size-full object-cover" aria-label={`Depoimento: ${story.store ?? story.tag}`} />
+      <video ref={ref} src={story.videoUrl ?? undefined} poster={story.posterUrl ?? undefined} muted={muted} loop playsInline preload="none" className="absolute inset-0 size-full object-cover" aria-label={`Vídeo: ${story.title}`} />
       {active ? (
         <>
           <button type="button" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Ligar o som" : "Desligar o som"} className={`${GLASS} absolute left-1/2 top-1/2 size-16 -translate-x-1/2 -translate-y-1/2`}>
             {muted ? <VolumeX aria-hidden className="size-6" /> : <Volume2 aria-hidden className="size-6" />}
           </button>
-          <button type="button" onClick={togglePlay} aria-label={paused ? "Tocar vídeo" : "Pausar vídeo"} className={`${GLASS} absolute bottom-3 right-3 size-11`}>
+          <button type="button" onClick={togglePlay} aria-label={paused ? "Tocar vídeo" : "Pausar vídeo"} className={`${GLASS} absolute right-3 top-3 size-11`}>
             {paused ? <Play aria-hidden className="size-4" /> : <Pause aria-hidden className="size-4" />}
           </button>
         </>
@@ -64,9 +64,23 @@ function StoryVideo({ story, active, visible }: { story: Story; active: boolean;
   );
 }
 
+/** Cartão sem vídeo: carvão editorial com o botão de play estilizado. */
+function Placeholder() {
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center rounded-3xl border border-white/10 bg-bk-dark text-center text-white">
+      <div aria-hidden className="brasko-grid pointer-events-none absolute inset-0 opacity-70" />
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_40%_at_50%_0%,rgba(234,88,12,0.3),transparent_70%)]" />
+      <span aria-hidden className="relative grid size-16 place-items-center rounded-full bg-bk-accent shadow-lg shadow-orange-950/60 ring-8 ring-white/5">
+        <Play className="ml-0.5 size-6 fill-current" />
+      </span>
+      <p className="relative mt-6 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-400">{STORIES_SECTION.placeholder}</p>
+    </div>
+  );
+}
+
 /** Carrossel de vídeos verticais, com o cartão central em destaque. */
-export function Stories({ items = STORIES }: { items?: Story[] }) {
-  const videos = items.filter((s) => s.video);
+export function Stories({ items = STORY_VIDEOS }: { items?: StoryVideo[] }) {
+  const videos = items.filter((s) => s.videoUrl);
   const stories = videos.length ? videos : items;
   const total = stories.length;
   const slides = Array.from({ length: loopCopies(total) }, () => stories).flat();
@@ -138,7 +152,7 @@ export function Stories({ items = STORIES }: { items?: Story[] }) {
         ref={ref}
         role="group"
         aria-roledescription="carrossel"
-        aria-label="Vídeos de clientes"
+        aria-label="Vídeos"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(e) => endDrag(e)}
@@ -166,23 +180,15 @@ export function Stories({ items = STORIES }: { items?: Story[] }) {
               data-slide
               aria-hidden={current ? undefined : true}
               style={{ "--o": offset, zIndex: count - Math.abs(offset) } as CSSProperties}
-              className={`absolute left-1/2 top-2 aspect-[9/16] w-[var(--w)] overflow-hidden rounded-3xl bg-bk-dark shadow-xl shadow-zinc-900/10 will-change-transform [transform:translateX(calc(-50%+var(--o)*(var(--w)+1.5rem)+var(--drag)))_scale(var(--s))] ${still ? "" : "transition-[transform,opacity] duration-700 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]"} ${current ? "opacity-100 [--s:1]" : "opacity-50 [--s:0.9]"}`}
+              className={`absolute left-1/2 top-2 aspect-[9/16] w-[var(--w)] overflow-hidden rounded-3xl bg-bk-dark shadow-xl shadow-zinc-900/10 will-change-transform [transform:translateX(calc(-50%+var(--o)*(var(--w)+1.5rem)+var(--drag)))_scale(var(--s))] ${still ? "" : "transition-[transform,filter] duration-700 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)]"} ${current ? "[--s:1]" : "brightness-[0.8] [--s:0.9]"}`}
             >
-              {story.video ? (
-                <StoryVideo story={story} active={current} visible={visible} />
-              ) : (
-                <div className="brasko-grid absolute inset-0 grid place-items-center bg-gradient-to-b from-zinc-800 to-bk-dark text-center text-white">
-                  <div>
-                    <span className="mx-auto grid size-16 place-items-center rounded-full bg-white/10">
-                      <Play aria-hidden className="size-6" />
-                    </span>
-                    <p className="mt-4 text-sm font-extrabold">{STORIES_SECTION.placeholder}</p>
-                  </div>
-                </div>
-              )}
-              <p className="pointer-events-none absolute left-3 top-3 rounded-full bg-black/45 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-md">{story.tag}</p>
-              {story.store ? <p className="pointer-events-none absolute bottom-4 left-4 right-16 truncate text-sm font-extrabold text-white drop-shadow">{story.store}</p> : null}
-              {current ? null : <button type="button" tabIndex={-1} aria-label={`Ver ${story.store ?? story.tag}`} onClick={() => move(offset)} className="absolute inset-0" />}
+              {story.videoUrl ? <Player story={story} active={current} visible={visible} /> : <Placeholder />}
+              <p className="pointer-events-none absolute left-3 top-3 rounded-full border border-white/10 bg-black/50 px-3 py-1.5 text-xs font-extrabold text-white backdrop-blur-md">{story.segment}</p>
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 rounded-b-3xl bg-gradient-to-t from-black/85 to-transparent p-4 pt-16 text-white">
+                {story.metricHighlight ? <p className="text-lg font-extrabold leading-tight text-orange-400">{story.metricHighlight}</p> : null}
+                <p className="mt-1 text-sm font-semibold leading-snug">{story.title}</p>
+              </div>
+              {current ? null : <button type="button" tabIndex={-1} aria-label={`Ver ${story.title}`} onClick={() => move(offset)} className="absolute inset-0" />}
             </div>
           );
         })}

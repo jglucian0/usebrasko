@@ -40,7 +40,8 @@ export const SALES_MESSAGE = "Olá, Brasko! Quero falar com um especialista sobr
 
 export const CTA = {
   start: "Começar agora",
-  createStore: "Criar minha loja agora",
+  createStore: "Criar minha loja",
+  demoStore: "Ver loja modelo ao vivo",
   save: "Ativar a Brasko na minha loja",
   plans: "Ver planos",
   whatsapp: "Falar no WhatsApp",
@@ -79,16 +80,18 @@ export const MEGA_MENU: (IconText & { href: string })[] = [
 export const MEGA_MENU_FOOTER = "Do cardápio ao DRE no mesmo sistema, sem comissão por pedido.";
 
 export const HERO = {
-  badge: "Cardápio digital • WhatsApp com IA (Malu) • PDV, salão e gestão",
-  title: "Do pedido ao lucro. O sistema completo que *evoluiu o seu delivery e salão.*",
-  subtitle: "Cardápio digital com sua marca, atendente Malu no WhatsApp, pedidos na tela da cozinha, apps do garçom e do entregador, fidelidade, estoque e financeiro. Tudo integrado e sem comissão por pedido.",
-  seals: ["0% de comissão por pedido", "Pagamento direto na sua conta", "No ar hoje mesmo"],
-  sealNote: "“No ar hoje mesmo” vale para cardápio e painel, com os dados da loja em mãos. O WhatsApp depende da liberação do número e dos modelos pela Meta.",
+  badge: "Delivery próprio • WhatsApp com IA (Malu) • PDV, salão e gestão",
+  title: "Transforme pedidos avulsos em clientes recorrentes — *com lucro cheio no seu caixa.*",
+  subtitle: "Seu cardápio próprio sem comissão por pedido, com a Malu chamando seus clientes de volta no WhatsApp e toda a operação — cozinha, salão, entregas e financeiro — rodando em um só painel.",
+  seals: ["0% de comissão por venda", "Pix e cartão direto na sua conta", "Implantação guiada por especialistas"],
+  sealNote: "O WhatsApp depende da liberação do número e dos modelos pela Meta.",
 } as const;
+
+export const DEMO_STORE_PATH = "/loja-modelo";
 
 export const BOARD_DEMO = {
   address: "app.usebrasko.com.br/admin/pedidos",
-  caption: "Demonstração com dados fictícios. Filtre e avance um pedido; no celular, arraste a tela para o lado.",
+  caption: "Demonstração com dados fictícios. Filtre e avance um pedido; no celular, arraste a tela para o lado. O selo “Recompra • Malu IA” é um destaque só desta demonstração.",
 };
 
 export type ShowcaseId = "malu" | "cardapio" | "pdv" | "salao" | "entregador" | "marketing" | "gestao";
@@ -96,10 +99,13 @@ export type ShowcaseId = "malu" | "cardapio" | "pdv" | "salao" | "entregador" | 
 export const SHOWCASE: {
   title: string;
   text: string;
+  /** Aba aberta ao chegar na seção: não repete o celular da dobra da Malu, logo acima. */
+  defaultTab: ShowcaseId;
   tabs: { id: ShowcaseId; tab: string; title: string; text: string; href: string; benefits: TitledText[] }[];
 } = {
-  title: "Uma plataforma, sete frentes da sua operação",
-  text: "Toque em uma frente e veja o que ela resolve no dia a dia.",
+  title: "Gestão completa em um lugar só: *sete frentes* da sua operação",
+  text: "Você substitui até 5 sistemas separados (cardápio, robô de WhatsApp, comanda de garçom, app de motoboy e planilha financeira) por uma única operação integrada.",
+  defaultTab: "cardapio",
   tabs: [
     {
       id: "malu",
@@ -208,34 +214,54 @@ export const PROOF = {
   ],
 };
 
-export type MaluActionId = "welcome" | "cart" | "winback" | "expiring" | "rating";
+export type MaluActionId = "welcome" | "winback" | "secondOrder" | "expiring" | "cart";
 
 export const MALU: {
   eyebrow: string;
   title: string;
   text: string;
-  actions: ({ id: MaluActionId } & TitledText)[];
+  actionsTitle: string;
+  actions: ({ id: MaluActionId; trigger: string } & TitledText)[];
+  card: { name: string; status: string; role: string; indicators: { value: string; label: string }[]; panelNote: string };
   capabilities: IconText[];
+  transparency: TitledText;
   note: string;
 } = {
-  eyebrow: "Sua atendente e vendedora no WhatsApp",
-  title: "Conheça a Malu. A atendente que *responde, vende e traz o cliente de volta.*",
-  text: "Integrada ao seu cardápio e ao seu painel, a Malu atende em segundos, entende texto e áudio, envia o Cardápio Rápido e dispara mensagens na hora certa para gerar recompra.",
+  eyebrow: "A vantagem que um cardápio sozinho não tem",
+  title: "A Malu vende e *traz o cliente de volta,* 24 horas por dia.",
+  text: "A Brasko não é só mais um cardápio digital: a Malu atende no WhatsApp, leva ao pedido e chama de novo quem já comprou, ligada ao seu cardápio e ao seu painel.",
+  actionsTitle: "Cinco gatilhos em ação",
   actions: [
-    { id: "welcome", title: "Atendimento na hora", text: "Texto ou áudio: ela entende o que o cliente quer e manda o link do Cardápio Rápido, sem inventar preço." },
-    { id: "cart", title: "Carrinho abandonado", text: "De 10 a 15 minutos depois, quem não finalizou recebe o link que restaura o carrinho." },
-    { id: "winback", title: "2º pedido e resgate", text: "A régua chama quem comprou e não voltou, sem depender de anúncio." },
-    { id: "expiring", title: "Saldo vencendo", text: "Aviso de pontos ou cashback antes de expirar." },
-    { id: "rating", title: "Avaliação e equipe", text: "Nota alta convida a avaliar no Google; nota baixa chama a sua equipe no painel." },
+    { id: "welcome", trigger: "Atendimento 24/7", title: "Atendimento na hora, a qualquer hora", text: "Texto ou áudio: ela tira dúvidas, diz se a loja está aberta ou fechada e envia o Cardápio Rápido assinado, sem inventar preço." },
+    { id: "winback", trigger: "Clientes sumidos", title: "Resgate de quem sumiu", text: "Quem passou do próprio ritmo de compra (em geral de 2 a 4 semanas) é chamado pelo nome, com o lanche preferido, para pedir de novo." },
+    { id: "secondOrder", trigger: "2º pedido", title: "Convite ao 2º pedido", text: "Quem pediu uma vez recebe o convite para voltar e vira cliente recorrente sem você pagar anúncio de novo." },
+    { id: "expiring", trigger: "Cashback e pontos", title: "Saldo vencendo", text: "O cliente é avisado antes de o saldo expirar. Cupons que valem só em certos dias e horários você liga no painel." },
+    { id: "cart", trigger: "Carrinho parado", title: "Carrinho abandonado", text: "De 10 a 15 minutos depois, quem não finalizou recebe o link que restaura o carrinho montado." },
   ],
+  card: {
+    name: "Malu IA",
+    status: "Ativa 24/7",
+    role: "Atendente e vendedora no WhatsApp da sua loja",
+    /* Só regras do próprio sistema. A taxa de conversão é a de cada loja e aparece no painel: não publicar média inventada. */
+    indicators: [
+      { value: "24/7", label: "respondendo no WhatsApp" },
+      { value: "10–15 min", label: "para chamar o carrinho parado" },
+      { value: "72 h", label: "para ligar o pedido ao disparo" },
+    ],
+    panelNote: "No seu painel: mensagens enviadas, entregues e quem pediu depois, com os números reais da sua loja.",
+  },
   capabilities: [
     { icon: "mic", title: "Entende texto, áudio e imagem", text: "O cliente não precisa aprender menu de robô." },
     { icon: "check", title: "Pedido sem erro de digitação", text: "Fecha pelo Cardápio Rápido: itens e valores saem do sistema." },
     { icon: "tone", title: "Personalidade configurável", text: "Nome, estilo, tom de voz, emojis e base de conhecimento." },
-    { icon: "repeat", title: "Régua de recompra e carrinho", text: "Disparos com limite diário, ligados por você." },
+    { icon: "repeat", title: "Disparos sob controle", text: "Com limite diário, ligados por você." },
     { icon: "stop", title: "Respeita as regras", text: "Janela de 24 horas da Meta e saída pelo comando PARAR." },
-    { icon: "team", title: "Equipe assume em 1 clique", text: "A Malu pausa e a conversa passa para uma pessoa." },
+    { icon: "team", title: "Equipe assume em 1 clique", text: "A Malu pausa e a conversa passa para uma pessoa. Nota baixa já chama a equipe." },
   ],
+  transparency: {
+    title: "O que é automático e o que é com gente",
+    text: "A Malu e o cardápio funcionam sozinhos, 24 horas por dia. A implantação e o suporte técnico têm acompanhamento de pessoas, direto no WhatsApp (não é um plantão 24 horas).",
+  },
   note: "Fora da janela de 24 horas só saem modelos aprovados pela Meta (2º pedido, resgate, carrinho, loja aberta e saldo vencendo), que são cobrados por ela. A avaliação sai somente dentro das 24 horas.",
 };
 
@@ -247,7 +273,7 @@ export type ComparisonCell = { ok: boolean; text: string };
 const yes = (text: string): ComparisonCell => ({ ok: true, text });
 const no = (text: string): ComparisonCell => ({ ok: false, text });
 
-export const COMPARISON: { title: string; columns: [string, string, string]; rows: { topic: string; cells: [ComparisonCell, ComparisonCell, ComparisonCell] }[]; note: string } = {
+export const COMPARISON: { title: string; columns: [string, string, string]; rows: { topic: string; cells: [ComparisonCell, ComparisonCell, ComparisonCell] }[]; note: string; prompt: string } = {
   title: "Brasko vs. *marketplaces e sistemas incompletos*",
   columns: ["Brasko", "Apps de marketplace", "Cardápios simples"],
   rows: [
@@ -258,27 +284,17 @@ export const COMPARISON: { title: string; columns: [string, string, string]; row
     { topic: "Base de clientes, Pix direto na conta e marca própria", cells: [yes("100% seus"), no("Presos no app"), no("Varia por fornecedor")] },
   ],
   note: "Comparação geral por categoria. Comissões de marketplace variam por plano e contrato; recursos de outros cardápios variam por fornecedor.",
+  prompt: "Pronto para trazer seus pedidos para dentro de casa e ficar com 100% da margem?",
 };
 
 export const SECURITY: { eyebrow: string; title: string; text: string; pillars: (TitledText & { number: string; label: string })[] } = {
   eyebrow: "LGPD · Seus dados",
   title: "Seu cliente *protegido.* Seu negócio *tranquilo.*",
-  text: "O cliente é seu, e os dados dele também. A Brasko cuida de cada informação com o respeito que a LGPD pede.",
+  text: "O cliente é seu, e os dados dele também. A Brasko cuida de cada informação com o respeito que a LGPD pede, em um sistema hospedado na rede da Cloudflare.",
   pillars: [
     { number: "01", label: "Proteção", title: "O que é seu fica com você", text: "Os clientes, os pedidos e as vendas da sua loja não se misturam com os de ninguém." },
     { number: "02", label: "Segurança", title: "Cópia de segurança todo dia", text: "Guardamos cópias duas vezes por dia, e informações sensíveis, como as do seu pagamento, ficam protegidas." },
     { number: "03", label: "Controle", title: "Você decide quem vê o quê", text: "O financeiro fica só com o dono. E o cliente que não quiser mais mensagens é só responder PARAR." },
-  ],
-};
-
-export const ONBOARDING: { title: string; text: string; cards: IconText[] } = {
-  title: "No ar *hoje mesmo*",
-  text: "Você não começa de uma tela em branco.",
-  cards: [
-    { icon: "rocket", title: "Implantação guiada", text: "Roteiro passo a passo no painel e apoio da nossa equipe." },
-    { icon: "percent", title: "0% de comissão", text: "A Brasko não fica com percentual das suas vendas." },
-    { icon: "domain", title: "Domínio próprio (.com.br)", text: "Comece no endereço .usebrasko.com.br; o seu domínio é ligado com a nossa equipe." },
-    { icon: "support", title: "Suporte humano direto", text: "Gente de verdade para implantar e tirar dúvidas." },
   ],
 };
 
@@ -287,8 +303,8 @@ export const FAQ_MORE = "Ficou alguma dúvida?";
 
 export const FAQ: FaqItem[] = [
   { question: "O que é a Brasko?", answer: "Um sistema próprio para o seu negócio de comida: cardápio digital, a atendente Malu no WhatsApp, painel de pedidos, salão, entregadores, fidelidade e financeiro." },
-  { question: "Quanto custa?", answer: "O plano depende do tamanho da operação e é informado sob consulta, sem percentual por pedido. Tarifas do Asaas, mensagens de modelo da Meta e o emissor fiscal são cobrados à parte pelos provedores." },
-  { question: "A Brasko cobra comissão por pedido?", answer: "Não. A Brasko não fica com percentual das suas vendas. Tarifas do meio de pagamento e mensagens de modelo do WhatsApp são cobradas pelos próprios provedores." },
+  { question: "Quanto custa?", answer: "Até R$ 3.000 de faturamento no mês, R$ 89,90. De R$ 3.000 a R$ 8.000, a mensalidade é 3,5% do faturamento. Acima disso ela trava em R$ 280. Todos os recursos entram em qualquer faixa. Tarifas do Asaas, mensagens de modelo da Meta e o emissor fiscal são cobrados à parte pelos provedores." },
+  { question: "A Brasko cobra comissão por pedido?", answer: "Não há comissão por pedido. A Brasko cobra uma mensalidade pela faixa de faturamento do mês, com teto de R$ 280. Tarifas do meio de pagamento e mensagens de modelo do WhatsApp são cobradas pelos próprios provedores." },
   { question: "Para onde vai o dinheiro do pagamento online?", answer: "Pix e cartão caem direto na conta Asaas da sua loja. Também dá para receber na entrega ou na retirada." },
   { question: "Já uso outro sistema. Como faço para migrar?", answer: "O cardápio é cadastrado no painel, com apoio da nossa equipe. Hoje não há importação automática de cardápio nem do histórico de clientes: a base se forma com os pedidos no novo canal. Dá para manter o sistema atual enquanto você prepara o novo." },
   { question: "Funciona junto com o Saipos?", answer: "Sim. O pedido vai sozinho para o Saipos, e se falhar o sistema tenta de novo. Só o cancelamento de um item solto de mesa precisa ser feito lá também." },
@@ -326,34 +342,42 @@ export const FOOTER = {
 };
 
 /**
- * PLANOS (nomes e faixas são um ponto de partida: ajuste ao seu comercial).
- * Defina `monthlyPriceCents` (R$ 99,00 = 9900) para exibir a mensalidade e descontá-la da economia. Nulo = "sob consulta".
+ * PLANOS: a mensalidade segue o faturamento do mês, com todos os recursos em qualquer faixa.
+ * `monthlyPriceCents` é valor fixo (R$ 89,90 = 8990); `revenueShareBps` é percentual do faturamento (350 = 3,5%).
+ * Sem nenhum dos dois = "sob consulta". Mudou aqui? Atualize a resposta "Quanto custa?" do FAQ.
  */
 export const PLANS: SitePlan[] = [
-  { id: "inicio", name: "Início", summary: "Para quem está montando o canal próprio.", maxRevenueCents: 800_000, monthlyPriceCents: null },
-  { id: "crescimento", name: "Crescimento", summary: "Para a operação que roda todo dia e quer reter clientes.", maxRevenueCents: 2_500_000, monthlyPriceCents: null },
-  { id: "escala", name: "Escala", summary: "Para alto volume, salão e gestão financeira completa.", maxRevenueCents: null, monthlyPriceCents: null },
+  { id: "inicio", name: "Início", summary: "Valor fixo de entrada.", maxRevenueCents: 300_000, monthlyPriceCents: 8_990 },
+  { id: "crescimento", name: "Crescimento", summary: "3,5% do que a loja fatura no mês: o plano cresce junto com o seu delivery.", maxRevenueCents: 800_000, monthlyPriceCents: null, revenueShareBps: 350 },
+  { id: "escala", name: "Escala", summary: "Teto: a mensalidade para de subir, por mais que você venda.", maxRevenueCents: null, monthlyPriceCents: 28_000 },
 ];
 
 export const SIMULATOR = {
-  minCents: 300_000,
+  minCents: 0,
   maxCents: 8_000_000,
-  stepCents: 100_000,
-  initialCents: 2_000_000,
+  stepCents: 50_000,
+  initialCents: 300_000,
   rates: [12, 23, 27],
   initialRate: 23,
   /** Pedido médio usado nas contas por pedido. */
   ticketCents: 5_500,
-  customers: { min: 100, max: 2000, step: 50, initial: 600 },
+  /** Atalhos tocáveis abaixo de cada controle: precisam cair em um passo do controle. */
+  revenueShortcuts: [
+    { value: 500_000, label: "R$ 5k" },
+    { value: 2_000_000, label: "R$ 20k" },
+    { value: 4_000_000, label: "R$ 40k" },
+    { value: 8_000_000, label: "R$ 80k" },
+  ],
+  customers: { min: 100, max: 2500, step: 50, initial: 200, shortcuts: [150, 600, 1200, 2500] },
   /** Cenário de recompra: hipótese mostrada ao visitante, não resultado medido. */
   repurchase: { minPercent: 15, maxPercent: 20 },
-  note: "Cenário, não garantia: de 15% a 20% da base fazendo 1 pedido a mais de R$ 55 no mês. Recompra é faturamento, não lucro. Sem descontos, tarifas de pagamento, mensagens cobradas pela Meta ou mensalidade sob consulta.",
+  note: "Simulação estimada com 15% de recompra mensal da sua base.",
 };
 
 export const PLANS_PAGE = {
   title: "Comece no seu ritmo. *Tudo incluso.*",
   subtitle: "Um plano só, com o sistema inteiro. O valor acompanha o tamanho do seu delivery.",
-  lossTitle: "Quanto sua loja *está perdendo*",
+  lossTitle: "Quanto sua loja *pode recuperar*",
   lossText: "Comissão de aplicativo e clientes que não voltam, na mesma conta.",
   footnote: "Tarifas do meio de pagamento (Asaas), conversas de modelo do WhatsApp (Meta) e o emissor fiscal da NFC-e são cobrados pelos próprios provedores.",
   included: [
@@ -370,8 +394,8 @@ export const PLANS_PAGE = {
 };
 
 /**
- * BLOCO DO PLANO em /planos. Os valores vêm de `PLANS` (acima): preencha `monthlyPriceCents` e o preço aparece sozinho,
- * junto com o "por dia" no cartão escuro. Teste grátis, multa ou prazo de implantação só entram em `promises` depois
+ * BLOCO DO PLANO em /planos. Os valores vêm de `PLANS` (acima) e mudam com o controle, junto com o "por dia" do
+ * cartão escuro. Teste grátis, multa ou prazo de implantação só entram em `promises` depois
  * de decididos: o que está na página vale como oferta.
  */
 export const PRICING: {
@@ -390,7 +414,7 @@ export const PRICING: {
 } = {
   eyebrow: "Plano único",
   question: "Quanto o seu delivery fatura hoje, por mês?",
-  slider: { minCents: 0, maxCents: 3_000_000, stepCents: 100_000, initialCents: 300_000, ticks: ["R$ 0", "R$ 10 mil", "R$ 20 mil", "R$ 30 mil+"] },
+  slider: { minCents: 0, maxCents: 1_500_000, stepCents: 50_000, initialCents: 300_000, ticks: ["R$ 0", "R$ 5 mil", "R$ 10 mil", "R$ 15 mil+"] },
   onRequest: "Sob consulta",
   onRequestText: "Todos os recursos da Brasko, do primeiro pedido em diante. Fale com a gente para saber o seu valor.",
   pricedText: "Todos os recursos da Brasko, do primeiro pedido em diante.",
@@ -401,7 +425,7 @@ export const PRICING: {
   included: {
     eyebrow: "Incluído na mensalidade",
     title: "Seu delivery no automático, *com tudo incluso.*",
-    titleWithPrice: "Seu delivery no automático a partir de *{dia} por dia.*",
+    titleWithPrice: "Seu delivery no automático por *{dia} por dia.*",
     notes: [
       { icon: "whatsapp", title: "A Malu vem junto", text: "Atendimento, carrinho recuperado e chamada de quem sumiu, sem contratar robô por fora." },
       { icon: "rocket", title: "Implantação acompanhada", text: "A nossa equipe ajuda a montar a loja e a conectar o WhatsApp." },
@@ -419,21 +443,26 @@ export const PRICING: {
   ],
 };
 
-/** Resumo na Home: a perda em R$ para quem ainda não usa a Brasko e o plano ao lado. */
-export const PLAN_TEASER = {
-  title: "Sem canal próprio, quanto você está *deixando na mesa?*",
-  text: "Arraste e veja em reais o que fica no aplicativo. Ao lado, o plano para trazer a venda para o seu canal.",
-  revenueLabel: "Quanto você vende por mês no aplicativo",
-  rateLabel: "Taxa que o aplicativo cobra",
-  monthLabel: "Fica no aplicativo por mês",
-  yearLabel: "Em um ano",
-  alsoLost: "E ainda tem o cliente que pediu uma vez, sumiu e ninguém chamou de volta.",
-  fullLink: "Calcular com a minha base de clientes",
-  note: "Conta: vendas no aplicativo × taxa. Vale para os pedidos que passarem para o seu canal; sem descontar mensalidade e tarifas de pagamento.",
-  planText: "Um plano só, com o sistema inteiro e sem comissão por pedido.",
-  keepLabel: "Descontada a mensalidade, sobram",
-  included: ["Cardápio digital com a sua marca", "Malu atendendo e trazendo o cliente de volta", "Pedidos, cozinha, salão e entregadores", "Fidelidade, cupons e financeiro"],
-  plansLink: "Ver o plano completo",
+/** Calculadora de lucro recuperado (Home e /planos). */
+export const CALCULATOR = {
+  title: "Quanto dinheiro está *ficando na mesa* todo mês?",
+  text: "Simule o impacto duplo da Brasko: o que você deixa de pagar em comissão de app + o faturamento extra gerado pela Malu trazendo seus clientes de volta.",
+  revenueLabel: "Faturamento mensal no delivery",
+  customersLabel: "Clientes que já compraram na sua loja",
+  rateLabel: "Taxa atual do marketplace",
+  totalLabel: "Potencial mensal de volta no seu caixa",
+  commissionLabel: "Economia em taxas de app",
+  repurchaseLabel: "Recompra ativa com a Malu",
+  cta: "Receber diagnóstico no WhatsApp",
+  baseWarning: "Essa base parece grande para o faturamento informado. Vale conferir o número.",
+  plan: {
+    title: "Plano Completo Tudo-Incluso • Sem taxa por pedido",
+    text: "Todos os 7 módulos inclusos no mesmo plano, sem comissão por pedido.",
+    cta: "Ver planos e começar",
+    href: "/planos#plano",
+    perDay: "por dia",
+    discounted: "Mensalidade Brasko já descontada",
+  },
 };
 
 /** O que não está na mensalidade, dito antes da contratação. */
@@ -470,11 +499,28 @@ export const ABOUT = {
   },
   valuesTitle: "No que a gente *acredita*",
   values: [
-    { title: "A margem é sua", text: "Sem percentual sobre os pedidos." },
+    { title: "A margem é sua", text: "Sem comissão por pedido, e a mensalidade tem teto." },
     { title: "O cliente é seu", text: "Cadastro, histórico e relacionamento ficam com a loja." },
     { title: "Operação de verdade", text: "Cozinha, impressão, garçom e entregador pensados para o horário de pico." },
     { title: "Número que fecha", text: "Ficha técnica, notinha por foto, CMV e DRE a partir das próprias vendas." },
   ],
+};
+
+export const DEMO_STORE_PAGE = {
+  title: "Peça como *o seu cliente pediria*",
+  subtitle: "Monte um pedido na loja modelo e veja o que acontece do outro lado. Nada é enviado nem cobrado.",
+  cartTitle: "Seu pedido",
+  emptyCart: "Toque em + para adicionar um item.",
+  submit: "Fazer pedido de demonstração",
+  note: "Demonstração com loja, itens e valores fictícios. Na sua loja o cliente também paga com Pix e cartão online, e o frete sai pela distância no mapa.",
+  doneTitle: "Pedido feito. Do lado da loja:",
+  doneSteps: [
+    "O pedido cai na tela da cozinha, com aviso sonoro.",
+    "O cliente recebe a confirmação no WhatsApp, como a ao lado.",
+    "Depois da entrega, a Malu pede a nota e, na hora certa, chama de volta.",
+  ],
+  cta: CTA.createStore,
+  again: "Pedir de novo",
 };
 
 export const CMV_PAGE = {
@@ -506,5 +552,6 @@ export const SIGNUP_PAGE = {
   success: "Pedido recebido! Em breve falamos com você.",
   onlyWhatsApp: "Falta um passo: envie a mensagem pronta no WhatsApp para concluir.",
   submit: "Solicitar implantação",
+  simulationTitle: "Seu diagnóstico vai junto com o pedido",
   privacy: "Usamos seus dados apenas para falar sobre a implantação.",
 };

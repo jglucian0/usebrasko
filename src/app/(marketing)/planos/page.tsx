@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 
 import { FaqSection } from "@/components/marketing/faq";
 import { FinalCta } from "@/components/marketing/final-cta";
-import { LossCalculator } from "@/components/marketing/loss-calculator";
 import { Pricing, PricingPromises } from "@/components/marketing/pricing";
+import { ProfitCalculator } from "@/components/marketing/profit-calculator";
 import { CONTAINER, SECTION, SectionHeading } from "@/components/marketing/ui";
 import { FAQ, FAQ_TITLE, PLANS_EXTRAS, PLANS_PAGE } from "@/data/marketing-content";
 import { getSiteContact } from "@/infra/platform-site/contact";
@@ -32,7 +32,7 @@ export default function PlansPage() {
         <div className={CONTAINER}>
           <SectionHeading title={PLANS_PAGE.lossTitle} text={PLANS_PAGE.lossText} />
           <div className="mt-14">
-            <LossCalculator salesWhatsAppUrl={contact.salesWhatsAppUrl} />
+            <ProfitCalculator />
           </div>
         </div>
       </section>

@@ -4,6 +4,7 @@ import { useState, useTransition, type FormEvent } from "react";
 
 import { submitPlatformLead, type LeadResult } from "@/actions/platform-lead";
 import { LEAD_CURRENT_SYSTEMS, LEAD_SEGMENTS } from "@/core/platform-site/lead";
+import { simulationLines, withSimulationMessage, type Simulation } from "@/core/platform-site/lead-context";
 import { CTA, SIGNUP_PAGE } from "@/data/marketing-content";
 import { formatPhone } from "@/lib/utils";
 
@@ -12,7 +13,7 @@ import { ButtonLink, CARD } from "./ui";
 const INPUT = "h-12 w-full rounded-xl border border-zinc-300 bg-white px-4 text-base font-medium outline-none focus:border-bk-accent";
 
 /** `bare`: sem a caixa em volta (dentro do modal, que já é uma). */
-export function LeadForm({ salesWhatsAppUrl, bare = false }: { salesWhatsAppUrl: string | null; bare?: boolean }) {
+export function LeadForm({ salesWhatsAppUrl, bare = false, simulation = null }: { salesWhatsAppUrl: string | null; bare?: boolean; simulation?: Simulation | null }) {
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<LeadResult | null>(null);
   /* Campos controlados: o React 19 limparia o formulário em caso de erro se fossem soltos numa action. */
@@ -24,7 +25,7 @@ export function LeadForm({ salesWhatsAppUrl, bare = false }: { salesWhatsAppUrl:
     const { site, ...input } = fields;
     startTransition(async () => {
       try {
-        setResult(await submitPlatformLead(input, site));
+        setResult(await submitPlatformLead(simulation ? { ...input, simulation } : input, site));
       } catch {
         setResult({ ok: false, error: "Falha de conexão. Tente novamente.", whatsappUrl: null });
       }
@@ -44,9 +45,19 @@ export function LeadForm({ salesWhatsAppUrl, bare = false }: { salesWhatsAppUrl:
     );
   }
 
-  const whatsapp = result?.whatsappUrl ?? salesWhatsAppUrl;
+  const whatsapp = result?.whatsappUrl ?? (salesWhatsAppUrl && simulation ? withSimulationMessage(salesWhatsAppUrl, simulation) : salesWhatsAppUrl);
   return (
     <form onSubmit={onSubmit} className={bare ? "grid gap-4" : `${CARD} grid gap-4`}>
+      {simulation ? (
+        <div className="brasko-dark rounded-xl p-4 text-sm">
+          <p className="font-extrabold">{SIGNUP_PAGE.simulationTitle}</p>
+          <ul className="mt-2 space-y-1 text-zinc-300">
+            {simulationLines(simulation).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <label className="grid gap-1.5 text-sm font-medium">
         Nome
         <input required maxLength={80} autoComplete="name" value={fields.name} onChange={(e) => set("name", e.target.value)} className={INPUT} />

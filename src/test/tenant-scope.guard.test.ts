@@ -93,6 +93,7 @@ const ALLOWED_READS: Record<string, { count: number; reason: string }> = {
   "infra/push/courier-push.ts from(orders)": { count: 1, reason: BY_ID_TO_TENANT },
   "infra/receipts/platform-intake.ts from(storeSettings)": { count: 1, reason: BY_DISCOVERY },
   "infra/super-admin/health.ts from(printAgents)": { count: 1, reason: BY_OPERATOR },
+  "infra/super-admin/usage-report.ts from(mapUsage)": { count: 1, reason: BY_OPERATOR },
   "infra/super-admin/health.ts from(tenantIntegrations)": { count: 1, reason: BY_OPERATOR },
   "infra/super-admin/health.ts from(tenantPaymentCredentials)": { count: 1, reason: BY_OPERATOR },
   "infra/super-admin/health.ts from(tenantWhatsappChannels)": { count: 1, reason: BY_OPERATOR },

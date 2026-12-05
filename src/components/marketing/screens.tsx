@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 /**
  * Telas do sistema reproduzidas em HTML, com as cores e a estrutura das telas reais (vitrine, WhatsApp, /links, cozinha,
  * comanda, apps do garçom e do entregador, saldo do cliente, origem das vendas e DRE). Dados sempre fictícios.
@@ -7,7 +6,7 @@ import { Bike, Instagram, MapPin, MessageCircle, Navigation, Plus, QrCode, ScanL
 import type { ReactNode } from "react";
 
 import { formatCents } from "@/core/platform-site/money-input";
-import { DEMO_ATTENDANT, DEMO_DRE, DEMO_LOYALTY, DEMO_PRODUCT, DEMO_SOURCES, DEMO_STOPS, DEMO_STORE_URL, DEMO_TICKET, MALU_FACE, type DemoMessage } from "@/data/marketing-demo";
+import { DEMO_ATTENDANT, DEMO_DRE, DEMO_LOYALTY, DEMO_PRODUCT, DEMO_SOURCES, DEMO_STOPS, DEMO_STORE_URL, DEMO_TICKET, type DemoMessage } from "@/data/marketing-demo";
 
 export function Phone({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
@@ -46,7 +45,7 @@ export function WhatsAppScreen({ messages, className = "" }: { messages: DemoMes
   return (
     <div className="text-zinc-900">
       <div className="flex items-center gap-2 bg-[#075E54] px-3 py-2.5 text-white">
-        <img src={MALU_FACE} alt="" className="size-8 shrink-0 rounded-full object-cover" />
+        <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-white/20 text-xs font-extrabold">S</span>
         <span className="min-w-0 leading-tight">
           <span className="block truncate text-xs font-bold">Sua Loja</span>
           <span className="block text-[9px] text-white/70">{DEMO_ATTENDANT} • online</span>

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { id: "lojas", label: "Lojas", href: "/super-admin" },
   { id: "saude", label: "Saúde", href: "/super-admin/saude" },
+  { id: "consumo", label: "Consumo", href: "/super-admin/consumo" },
   { id: "whatsapp", label: "WhatsApp", href: "/super-admin/whatsapp" },
   { id: "marketing", label: "Mensagens", href: "/super-admin/marketing" },
   { id: "simulador", label: "Simulador", href: "/super-admin/simulador" },

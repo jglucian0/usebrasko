@@ -11,8 +11,10 @@ export type SitePlan = {
   summary: string;
   /** Faturamento mensal máximo atendido pelo plano; nulo = sem teto (o último). */
   maxRevenueCents: number | null;
-  /** Mensalidade; nula = sob consulta (sem ela não há payback, e o ganho é a comissão antes da mensalidade). */
+  /** Mensalidade fixa; nula = sob consulta (sem ela não há payback, e o ganho é a comissão antes da mensalidade). */
   monthlyPriceCents: number | null;
+  /** Mensalidade proporcional ao faturamento do mês, em pontos-base (350 = 3,5%). Quando existe, vale no lugar da fixa. */
+  revenueShareBps?: number;
 };
 
 export type ProfitInput = {
@@ -46,74 +48,79 @@ export function recommendPlan(revenueCents: number, plans: readonly SitePlan[]):
 
 const safeCents = (value: number) => (Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0);
 
+/** Mensalidade do plano para um faturamento: proporcional quando a faixa é percentual, senão a fixa (ou nula). */
+export function planPrice(revenueCents: number, plan: SitePlan): number | null {
+  return plan.revenueShareBps === undefined ? plan.monthlyPriceCents : Math.round((safeCents(revenueCents) * plan.revenueShareBps) / 10_000);
+}
+
 export function simulateProfit(input: ProfitInput, plans: readonly SitePlan[]): ProfitResult {
   const revenue = safeCents(input.revenueCents);
   const rate = Number.isFinite(input.ratePercent) ? Math.min(100, Math.max(0, input.ratePercent)) : 0;
   const plan = recommendPlan(revenue, plans);
   const commissionCents = Math.round((revenue * rate) / 100);
   const commissionPerOrderCents = Math.round((safeCents(input.ticketCents) * rate) / 100);
-  const monthlyGainCents = commissionCents - (plan.monthlyPriceCents ?? 0);
+  const price = planPrice(revenue, plan);
+  const monthlyGainCents = commissionCents - (price ?? 0);
   return {
     plan,
     commissionCents,
-    planPriceCents: plan.monthlyPriceCents,
+    planPriceCents: price,
     monthlyGainCents,
     yearlyGainCents: monthlyGainCents * 12,
     commissionPerOrderCents,
-    paybackOrders: plan.monthlyPriceCents === null || commissionPerOrderCents === 0 ? null : Math.ceil(plan.monthlyPriceCents / commissionPerOrderCents),
+    paybackOrders: price === null || commissionPerOrderCents === 0 ? null : Math.ceil(price / commissionPerOrderCents),
   };
 }
 
-/* ------------------------------------------------------------------ Lucro perdido: comissão + clientes que não voltam */
+/* ------------------------------------------------------------------ Lucro recuperado: comissão + recompra da base */
 
-/** Cenário de recompra: fatia da base ativa que faz UM pedido a mais no mês. É hipótese, não resultado medido. */
+/** Cenário de recompra: fatia da base que faz UM pedido a mais no mês. É hipótese, não resultado medido. */
 export type RepurchaseScenario = { minPercent: number; maxPercent: number };
 
-export type LostProfitInput = ProfitInput & {
-  /** Clientes que já compram na loja. */
+export type RecoveredProfitInput = ProfitInput & {
+  /** Clientes que já compraram na loja. */
   activeCustomers: number;
 };
 
-export type LostProfitResult = {
+export type RecoveredProfitResult = {
   plan: SitePlan;
   planPriceCents: number | null;
-  /** Comissão de aplicativo que sai do caixa por mês. */
+  /** Comissão de aplicativo que deixa de sair do caixa por mês. */
   commissionCents: number;
-  extraOrdersMin: number;
-  extraOrdersMax: number;
-  /** Vendas a mais com a recompra. É faturamento, não lucro. */
-  recoveredMinCents: number;
-  recoveredMaxCents: number;
-  /** Comissão mais vendas recuperadas, menos a mensalidade quando publicada. */
-  totalMinCents: number;
-  totalMaxCents: number;
+  /** Pedidos e vendas a mais no cenário conservador (o piso). É faturamento, não lucro. */
+  extraOrders: number;
+  repurchaseCents: number;
+  /** Vendas a mais no cenário de cima, mostrado só como referência. */
+  repurchaseUpperCents: number;
+  /** Comissão mais vendas do piso, menos a mensalidade quando publicada. É o número em destaque. */
+  monthlyCents: number;
+  yearlyCents: number;
   /** A recompra do cenário passaria do faturamento informado: provavelmente a base está superestimada. */
   baseLooksLarge: boolean;
 };
 
 const clampPercent = (value: number) => (Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0);
 
-export function simulateLostProfit(input: LostProfitInput, plans: readonly SitePlan[], scenario: RepurchaseScenario): LostProfitResult {
+export function simulateRecoveredProfit(input: RecoveredProfitInput, plans: readonly SitePlan[], scenario: RepurchaseScenario): RecoveredProfitResult {
   const { plan, planPriceCents, commissionCents } = simulateProfit(input, plans);
   const customers = Number.isFinite(input.activeCustomers) ? Math.max(0, Math.floor(input.activeCustomers)) : 0;
   const ticket = safeCents(input.ticketCents);
   /* Arredonda para baixo: nunca prometemos meio pedido. */
-  const extraOrdersMin = Math.floor((customers * clampPercent(scenario.minPercent)) / 100);
-  const extraOrdersMax = Math.floor((customers * clampPercent(scenario.maxPercent)) / 100);
-  const recoveredMinCents = extraOrdersMin * ticket;
-  const recoveredMaxCents = extraOrdersMax * ticket;
-  const discount = planPriceCents ?? 0;
+  const orders = (percent: number) => Math.floor((customers * clampPercent(percent)) / 100);
+  const extraOrders = orders(scenario.minPercent);
+  const repurchaseCents = extraOrders * ticket;
+  const repurchaseUpperCents = orders(scenario.maxPercent) * ticket;
+  const monthlyCents = commissionCents + repurchaseCents - (planPriceCents ?? 0);
   return {
     plan,
     planPriceCents,
     commissionCents,
-    extraOrdersMin,
-    extraOrdersMax,
-    recoveredMinCents,
-    recoveredMaxCents,
-    totalMinCents: commissionCents + recoveredMinCents - discount,
-    totalMaxCents: commissionCents + recoveredMaxCents - discount,
-    baseLooksLarge: recoveredMaxCents > safeCents(input.revenueCents),
+    extraOrders,
+    repurchaseCents,
+    repurchaseUpperCents,
+    monthlyCents,
+    yearlyCents: monthlyCents * 12,
+    baseLooksLarge: repurchaseUpperCents > safeCents(input.revenueCents),
   };
 }
 

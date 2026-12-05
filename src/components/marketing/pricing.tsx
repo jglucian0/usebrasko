@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { formatWholeReais } from "@/core/platform-site/money-input";
 import { PLANS, PLANS_PAGE, PRICING } from "@/data/marketing-content";
-import { recommendPlan, type SitePlan } from "@/lib/marketing-calculators";
+import { planPrice, recommendPlan, type SitePlan } from "@/lib/marketing-calculators";
 
 import { LeadCta } from "./lead-dialog";
 import { CONTAINER, Highlight, Icon } from "./ui";
@@ -15,21 +15,24 @@ const { slider } = PRICING;
 /** "149,90" a partir de centavos; sem centavos quando redondo ("120"). */
 export const amount = (cents: number) => formatWholeReais(cents - (cents % 100)).replace("R$ ", "") + (cents % 100 ? `,${String(cents % 100).padStart(2, "0")}` : "");
 
+/** Custo por dia, arredondado para baixo no centavo (R$ 89,90 por mês = R$ 2,99). */
+export const perDay = (cents: number) => `R$ ${amount(Math.floor(cents / 30))}`;
+
 /** Faixa de faturamento do plano, escrita para o dono. */
-function band(plan: SitePlan, plans: readonly SitePlan[]) {
-  if (plan.maxRevenueCents !== null) return `Até ${formatWholeReais(plan.maxRevenueCents)} por mês`;
-  const previous = Math.max(0, ...plans.map((p) => p.maxRevenueCents ?? 0));
-  return previous ? `Acima de ${formatWholeReais(previous)} por mês` : "Qualquer faturamento";
+export function band(plan: SitePlan, plans: readonly SitePlan[]) {
+  const index = plans.findIndex((p) => p.id === plan.id);
+  const floor = index > 0 ? plans[index - 1].maxRevenueCents : null;
+  if (plan.maxRevenueCents === null) return floor ? `Acima de ${formatWholeReais(floor)} por mês` : "Qualquer faturamento";
+  return floor ? `Entre ${formatWholeReais(floor)} e ${formatWholeReais(plan.maxRevenueCents)} por mês` : `Até ${formatWholeReais(plan.maxRevenueCents)} por mês`;
 }
 
 /** Plano único: o faturamento escolhe a faixa; ao lado, tudo o que vem junto. */
 export function Pricing({ salesWhatsAppUrl, plans = PLANS }: { salesWhatsAppUrl: string | null; plans?: readonly SitePlan[] }) {
   const [revenueCents, setRevenue] = useState(slider.initialCents);
   const plan = recommendPlan(revenueCents, [...plans]);
-  const price = plan.monthlyPriceCents;
-  const entry = plans[0]?.monthlyPriceCents ?? null;
+  const price = planPrice(revenueCents, plan);
   const revenue = `${formatWholeReais(revenueCents)}${revenueCents >= slider.maxCents ? "+" : ""}`;
-  const headline = entry === null ? PRICING.included.title : PRICING.included.titleWithPrice.replace("{dia}", `R$ ${amount(Math.round(entry / 30))}`);
+  const headline = price === null ? PRICING.included.title : PRICING.included.titleWithPrice.replace("{dia}", perDay(price));
 
   return (
     <div className={`${CONTAINER} grid items-stretch gap-6 !px-3 sm:!px-6 lg:grid-cols-2`}>

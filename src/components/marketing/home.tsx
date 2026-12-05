@@ -1,42 +1,38 @@
-import { Check, X } from "lucide-react";
+import { ArrowRight, Check, X } from "lucide-react";
 
 import { JsonLd } from "@/components/seo/json-ld";
 import { buildPlatformJsonLd } from "@/core/seo/platform";
-import { BOARD_DEMO, COMPARISON, CTA, FAQ, FAQ_TITLE, HERO, ONBOARDING, PROOF, type ComparisonCell } from "@/data/marketing-content";
+import { BOARD_DEMO, CALCULATOR, COMPARISON, CTA, DEMO_STORE_PATH, FAQ, FAQ_TITLE, HERO, PROOF, type ComparisonCell } from "@/data/marketing-content";
 import type { SiteContact } from "@/infra/platform-site/contact";
 
 import { AdminDemo } from "./admin-demo";
 import { FaqSection } from "./faq";
 import { FinalCta } from "./final-cta";
 import { Integrations } from "./integrations";
-import { Journey } from "./journey";
-import { LeadCta } from "./lead-dialog";
 import { MaluSection } from "./malu-section";
-import { PlanTeaser } from "./plan-teaser";
+import { ProfitCalculator } from "./profit-calculator";
 import { Security } from "./security";
 import { Showcase } from "./showcase";
 import { Stories } from "./stories";
-import { ButtonLink, CONTAINER, Highlight, Icon, SECTION, SectionHeading } from "./ui";
+import { ButtonLink, CONTAINER, Highlight, SECTION, SectionHeading } from "./ui";
 
-function Hero({ contact }: { contact: SiteContact }) {
+function Hero() {
   return (
     <section id="inicio" className="bg-white pb-12 pt-14 lg:pt-20">
       <div className="mx-auto w-full max-w-5xl px-4 text-center sm:px-6">
         <p className="inline-block rounded-full border border-orange-200 bg-orange-50 px-4 py-2 text-[11px] font-extrabold uppercase leading-relaxed tracking-wider text-orange-800">{HERO.badge}</p>
-        <h1 className="mt-6 text-balance text-[2.1rem] font-extrabold !leading-[1.12] tracking-tight text-zinc-950 sm:text-5xl lg:text-6xl">
+        <h1 className="mt-6 text-balance text-[2rem] font-extrabold !leading-[1.12] tracking-tight text-zinc-950 sm:text-5xl lg:text-[3.5rem]">
           <Highlight text={HERO.title} />
         </h1>
-        <p className="mx-auto mt-6 max-w-2xl text-balance leading-relaxed text-zinc-600 sm:text-lg">{HERO.subtitle}</p>
+        <p className="mx-auto mt-6 max-w-3xl text-balance leading-relaxed text-zinc-600 sm:text-lg">{HERO.subtitle}</p>
         <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row sm:flex-wrap">
-          <LeadCta label={CTA.createStore} salesWhatsAppUrl={contact.salesWhatsAppUrl} />
-          <ButtonLink href="/planos" variant="outline">
-            {CTA.plans}
+          <ButtonLink href="/comecar">
+            {CTA.createStore}
+            <ArrowRight aria-hidden className="size-4 shrink-0" />
           </ButtonLink>
-          {contact.salesWhatsAppUrl ? (
-            <ButtonLink href={contact.salesWhatsAppUrl} variant="outline">
-              {CTA.whatsapp}
-            </ButtonLink>
-          ) : null}
+          <ButtonLink href={DEMO_STORE_PATH} variant="outline">
+            {CTA.demoStore}
+          </ButtonLink>
         </div>
         <ul className="mt-8 flex flex-col items-center justify-center gap-3 text-xs font-extrabold uppercase tracking-wide text-zinc-800 sm:flex-row sm:flex-wrap sm:gap-7">
           {HERO.seals.map((seal) => (
@@ -59,12 +55,12 @@ function Hero({ contact }: { contact: SiteContact }) {
 
 function Proof() {
   return (
-    <section id="indicadores" className={`bg-white ${SECTION}`}>
+    <section id="indicadores" className={`border-t border-zinc-200/80 bg-bk-alt ${SECTION}`}>
       <div className={CONTAINER}>
         <SectionHeading title={PROOF.title} text={PROOF.text} />
         <ul className="mt-8 flex flex-wrap justify-center gap-2.5">
           {PROOF.segments.map((segment) => (
-            <li key={segment} className="rounded-full border border-zinc-200/80 bg-bk-alt px-5 py-2.5 text-sm font-bold text-zinc-700">
+            <li key={segment} className="rounded-full border border-zinc-200/80 bg-white px-5 py-2.5 text-sm font-bold text-zinc-700">
               {segment}
             </li>
           ))}
@@ -126,27 +122,26 @@ function Comparison() {
           </table>
         </div>
         <p className="mt-5 text-center text-xs text-zinc-500">{COMPARISON.note}</p>
+        <div className="mt-10 flex flex-col items-center gap-4 rounded-2xl border border-orange-200 bg-orange-50 p-5 text-center sm:flex-row sm:justify-between sm:px-7 sm:text-left">
+          <p className="text-balance text-sm font-bold text-zinc-950 sm:text-base">{COMPARISON.prompt}</p>
+          <ButtonLink href="/comecar" className="w-full shrink-0 sm:w-auto">
+            {CTA.createStore}
+            <ArrowRight aria-hidden className="size-4 shrink-0" />
+          </ButtonLink>
+        </div>
       </div>
     </section>
   );
 }
 
-function Onboarding() {
+function Calculator() {
   return (
-    <section id="implantacao" className={`border-b border-zinc-200/80 bg-bk-alt ${SECTION}`}>
+    <section id="calculadora" className={`border-t border-zinc-200/80 bg-bk-alt ${SECTION}`}>
       <div className={CONTAINER}>
-        <SectionHeading title={ONBOARDING.title} text={ONBOARDING.text} />
-        <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {ONBOARDING.cards.map((card) => (
-            <li key={card.title} className="rounded-3xl border border-zinc-200/80 bg-white p-7">
-              <span className="grid size-12 place-items-center rounded-2xl bg-orange-50 text-bk-accent">
-                <Icon name={card.icon} className="size-6" />
-              </span>
-              <h3 className="mt-5 font-extrabold text-zinc-950">{card.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-600">{card.text}</p>
-            </li>
-          ))}
-        </ul>
+        <SectionHeading title={CALCULATOR.title} text={CALCULATOR.text} />
+        <div className="mt-12">
+          <ProfitCalculator />
+        </div>
       </div>
     </section>
   );
@@ -156,17 +151,15 @@ export function MarketingHome({ origin, contact }: { origin: string; contact: Si
   return (
     <>
       <JsonLd data={buildPlatformJsonLd(origin)} />
-      <Hero contact={contact} />
-      <Showcase />
-      <PlanTeaser salesWhatsAppUrl={contact.salesWhatsAppUrl} />
-      <Proof />
+      <Hero />
+      <Calculator />
       <MaluSection />
-      <Journey />
+      <Showcase />
       <Integrations />
       <Stories />
       <Comparison />
+      <Proof />
       <Security />
-      <Onboarding />
       <FaqSection title={FAQ_TITLE} items={FAQ} specialistHref={contact.salesWhatsAppUrl ?? "/comecar"} />
       <FinalCta contact={contact} />
     </>

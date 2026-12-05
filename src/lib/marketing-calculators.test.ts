@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { PLANS, SIMULATOR } from "@/data/marketing-content";
 
-import { calculateCmv, cmvLevel, recommendPlan, simulateLostProfit, simulateProfit, type SitePlan } from "./marketing-calculators";
+import { calculateCmv, cmvLevel, planPrice, recommendPlan, simulateProfit, simulateRecoveredProfit, type SitePlan } from "./marketing-calculators";
 
 const plans: SitePlan[] = [
   { id: "a", name: "A", summary: "", maxRevenueCents: 800_000, monthlyPriceCents: 10_000 },
@@ -36,7 +36,8 @@ describe("simulador de lucro recuperado", () => {
   });
 
   it("a configuração publicada cobre o controle deslizante e as três taxas", () => {
-    expect([SIMULATOR.minCents, SIMULATOR.maxCents]).toEqual([300_000, 8_000_000]);
+    expect([SIMULATOR.minCents, SIMULATOR.maxCents]).toEqual([0, 8_000_000]);
+    expect([SIMULATOR.initialCents, SIMULATOR.customers.initial]).toEqual([300_000, 200]);
     expect((SIMULATOR.maxCents - SIMULATOR.minCents) % SIMULATOR.stepCents).toBe(0);
     expect(SIMULATOR.rates).toEqual([12, 23, 27]);
     expect(SIMULATOR.rates).toContain(SIMULATOR.initialRate);
@@ -46,32 +47,47 @@ describe("simulador de lucro recuperado", () => {
   });
 });
 
-describe("lucro perdido: comissão e recompra", () => {
-  const scenario = { minPercent: 15, maxPercent: 20 };
-  const lost = (activeCustomers: number, revenueCents = 2_000_000) => simulateLostProfit({ revenueCents, ratePercent: 23, ticketCents: 5_500, activeCustomers }, plans, scenario);
+describe("tabela publicada", () => {
+  const priceFor = (revenueCents: number) => planPrice(revenueCents, recommendPlan(revenueCents, PLANS));
 
-  it("soma a comissão às vendas de 15% a 20% da base pedindo uma vez a mais", () => {
-    expect(lost(600)).toMatchObject({ commissionCents: 460_000, extraOrdersMin: 90, extraOrdersMax: 120, recoveredMinCents: 495_000, recoveredMaxCents: 660_000, totalMinCents: 955_000, totalMaxCents: 1_120_000, baseLooksLarge: false });
+  it("R$ 89,90 até 3 mil, 3,5% até 8 mil e teto de R$ 280 acima", () => {
+    expect([0, 300_000, 350_000, 600_000, 800_000, 800_100, 8_000_000].map(priceFor)).toEqual([8_990, 8_990, 12_250, 21_000, 28_000, 28_000, 28_000]);
+  });
+
+  it("a mensalidade nunca diminui quando o faturamento sobe", () => {
+    const prices = Array.from({ length: 201 }, (_, i) => priceFor(i * 5_000)!);
+    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+  });
+});
+
+describe("lucro recuperado: taxa economizada + recompra da base", () => {
+  const scenario = { minPercent: 15, maxPercent: 20 };
+  const gain = (activeCustomers: number, revenueCents = 2_000_000) => simulateRecoveredProfit({ revenueCents, ratePercent: 23, ticketCents: 5_500, activeCustomers }, plans, scenario);
+
+  it("soma a comissão às vendas de 15% da base, anualiza e mostra o cenário de 20% à parte", () => {
+    expect(gain(600)).toMatchObject({ commissionCents: 460_000, extraOrders: 90, repurchaseCents: 495_000, repurchaseUpperCents: 660_000, monthlyCents: 955_000, yearlyCents: 11_460_000, baseLooksLarge: false });
   });
 
   it("com mensalidade publicada, o total já a desconta", () => {
-    expect(lost(100, 500_000)).toMatchObject({ commissionCents: 115_000, recoveredMinCents: 82_500, totalMinCents: 187_500 });
+    expect(gain(100, 500_000)).toMatchObject({ commissionCents: 115_000, repurchaseCents: 82_500, monthlyCents: 187_500, yearlyCents: 2_250_000 });
   });
 
   it("não promete meio pedido e ignora base inválida", () => {
-    expect(lost(105)).toMatchObject({ extraOrdersMin: 15, extraOrdersMax: 21 });
-    expect(lost(-5)).toMatchObject({ extraOrdersMax: 0, recoveredMaxCents: 0 });
-    expect(lost(Number.NaN).recoveredMaxCents).toBe(0);
+    expect(gain(105).extraOrders).toBe(15);
+    expect(gain(-5)).toMatchObject({ extraOrders: 0, repurchaseUpperCents: 0 });
+    expect(gain(Number.NaN).repurchaseCents).toBe(0);
   });
 
   it("avisa quando a base é grande demais para o faturamento", () => {
-    expect(lost(2_000, 300_000).baseLooksLarge).toBe(true);
+    expect(gain(2_500, 300_000).baseLooksLarge).toBe(true);
   });
 
   it("os controles publicados cobrem a faixa pedida", () => {
-    expect([SIMULATOR.customers.min, SIMULATOR.customers.max]).toEqual([100, 2000]);
+    expect([SIMULATOR.customers.min, SIMULATOR.customers.max]).toEqual([100, 2500]);
     expect((SIMULATOR.customers.max - SIMULATOR.customers.min) % SIMULATOR.customers.step).toBe(0);
     expect(SIMULATOR.repurchase).toEqual(scenario);
+    for (const { value } of SIMULATOR.revenueShortcuts) expect((value - SIMULATOR.minCents) % SIMULATOR.stepCents).toBe(0);
+    for (const value of SIMULATOR.customers.shortcuts) expect((value - SIMULATOR.customers.min) % SIMULATOR.customers.step).toBe(0);
   });
 });
 
