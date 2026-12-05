@@ -1,5 +1,5 @@
 /** Cartão de pedido da demonstração: a mesma estrutura e as mesmas classes de `components/admin/kds-order-card.tsx`. */
-import { Bike, Clock, History, MapPin, MessageCircle, Printer, Store, UtensilsCrossed, X } from "lucide-react";
+import { Bike, Clock, History, MapPin, MessageCircle, Printer, Repeat, Store, UtensilsCrossed, X } from "lucide-react";
 
 import { advanceActionLabel, type DemoCard } from "@/core/platform-site/demo-pipeline";
 import { formatCents } from "@/core/platform-site/money-input";
@@ -21,7 +21,12 @@ export function DemoOrderCard({ card, onAdvance }: { card: DemoCard; onAdvance: 
   const TypeIcon = type.icon;
   const action = advanceActionLabel(card);
   return (
-    <article className="brasko-in space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+    <article className={`brasko-in space-y-2 rounded-xl border bg-white p-3 text-sm ${card.recovered ? "border-bk-accent ring-2 ring-bk-accent" : "border-slate-200"}`}>
+      {card.recovered ? (
+        <p className="flex w-fit items-center gap-1.5 rounded-md bg-bk-accent px-2 py-1 text-xs font-extrabold text-white">
+          <Repeat aria-hidden className="size-3.5" /> Recompra • Malu IA
+        </p>
+      ) : null}
       <header className="flex items-center gap-2">
         <span className="text-xl font-extrabold leading-none">#{card.number}</span>
         <span className="text-xs tabular-nums text-slate-500">{card.time}</span>

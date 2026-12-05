@@ -25,6 +25,7 @@ export const PLATFORM_SITE_PATHS: readonly string[] = [
   "/planos",
   "/calculadora-cmv",
   "/sobre",
+  "/loja-modelo",
   "/comecar",
   "/termos",
   "/privacidade",

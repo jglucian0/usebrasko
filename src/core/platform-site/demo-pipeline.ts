@@ -29,6 +29,8 @@ export type DemoCard = {
   totalCents: number;
   /** Índice em DEMO_COLUMNS. */
   column: number;
+  /** Destaque só da demonstração do site: cliente que voltou pela régua da Malu. */
+  recovered?: boolean;
 };
 
 export type DemoPipeline = { cards: DemoCard[]; history: number; nextNumber: number };
@@ -59,7 +61,8 @@ export const INITIAL_PIPELINE: DemoPipeline = {
       totalCents: 5098,
       column: 1,
     },
-    { number: 105, type: "Mesa", time: "20:41", minutes: 4, waiter: "Ana", items: [{ name: "1x X-Bacon" }, { name: "2x Suco natural" }], payment: "Cartão na entrega", totalCents: 6190, column: 0 },
+    { number: 102, type: "Mesa", time: "20:24", minutes: 21, waiter: "Ana", items: [{ name: "2x X-Egg" }, { name: "1x Batata da casa" }], payment: "Cartão na entrega", totalCents: 7260, column: 1 },
+    { number: 105, type: "Retirada", time: "20:41", minutes: 4, customer: "Pedro Martins", items: [{ name: "1x X-Bacon" }, { name: "2x Suco natural" }], payment: "PIX", totalCents: 6190, column: 0, recovered: true },
     {
       number: 106,
       type: "Entrega",

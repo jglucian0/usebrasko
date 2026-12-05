@@ -13,10 +13,6 @@ import { buildDirectMenuReply } from "@/infra/whatsapp/start-flow";
 export const DEMO_STORE_URL = "sualoja.usebrasko.com.br";
 export const DEMO_ATTENDANT = "Malu";
 
-/** Ilustração da Malu (fundo transparente) e o recorte do rosto para os avatares. */
-export const MALU_IMAGE = { src: "/brasko/malu.webp", width: 800, height: 1374, alt: "Malu, a atendente virtual da Brasko" };
-export const MALU_FACE = "/brasko/malu-rosto.webp";
-
 const customer = "Lucas";
 const store = storePhrases("Sua Loja");
 const named = (text: string) => text.replace("{nome}", customer);
@@ -61,10 +57,8 @@ export const DEMO_CONVERSATIONS = {
     { from: "store", text: DEMO_MESSAGES.hoursAnswer },
   ],
   cart: [{ from: "store", text: DEMO_MESSAGES.cart, button: DEMO_MESSAGES.cartButton }],
-  winback: [
-    { from: "store", text: DEMO_MESSAGES.secondOrder },
-    { from: "store", text: DEMO_MESSAGES.winback },
-  ],
+  winback: [{ from: "store", text: DEMO_MESSAGES.winback }],
+  secondOrder: [{ from: "store", text: DEMO_MESSAGES.secondOrder }],
   expiring: [{ from: "store", text: DEMO_MESSAGES.expiring }],
   rating: [
     { from: "store", text: DEMO_MESSAGES.rating },

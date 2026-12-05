@@ -9,7 +9,7 @@
   --brasko-dark: #0f1115; /* carvão */
   --brasko-emerald: #10b981;
   --brasko-bg: #ffffff;
-  --brasko-alt: #f8fafc; /* superfície cinza-claro */
+  --brasko-alt: #f8f7f4; /* papel quente */
   color-scheme: light;
 }
 
@@ -53,11 +53,6 @@ body:has(.brasko-site) {
     radial-gradient(40% 40% at 10% 90%, rgba(234, 88, 12, 0.14), transparent 70%);
 }
 
-/* Sobre o bloco laranja o contorno de foco precisa ser claro. */
-.brasko-site .brasko-orange :focus-visible {
-  outline-color: #ffffff;
-}
-
 /* Palavras-chave dos títulos: brasa no claro, gradiente quente no escuro. */
 .brasko-hl {
   color: var(--brasko-accent);
@@ -76,6 +71,63 @@ body:has(.brasko-site) {
 .brasko-portal :focus-visible {
   outline: 2px solid var(--brasko-accent);
   outline-offset: 2px;
+}
+
+/* Controle deslizante do simulador: trilha preenchida em brasa até `--fill` e bolinha grande. */
+.brasko-range {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 2.75rem;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.brasko-range::-webkit-slider-runnable-track {
+  height: 0.625rem;
+  border-radius: 9999px;
+  background: linear-gradient(to right, var(--brasko-accent) var(--fill), #e4e4e7 var(--fill));
+}
+
+.brasko-range::-moz-range-track {
+  height: 0.625rem;
+  border-radius: 9999px;
+  background: linear-gradient(to right, var(--brasko-accent) var(--fill), #e4e4e7 var(--fill));
+}
+
+.brasko-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -0.4375rem;
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 4px solid var(--brasko-accent);
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 4px 6px -1px rgba(15, 17, 21, 0.2);
+  cursor: grab;
+}
+
+.brasko-range::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 4px solid var(--brasko-accent);
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 4px 6px -1px rgba(15, 17, 21, 0.2);
+  cursor: grab;
+}
+
+.brasko-range:active::-webkit-slider-thumb {
+  cursor: grabbing;
+}
+
+.brasko-range:active::-moz-range-thumb {
+  cursor: grabbing;
 }
 
 /* Vidro fosco no estilo iOS: o conteúdo passa desfocado por baixo da barra. Sem borda; a sombra separa do fundo. */

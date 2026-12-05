@@ -1,16 +1,15 @@
 /** O site institucional renderiza sem banco, sem loja e sem citar nenhum cliente; e só existe no domínio raiz. */
-import { existsSync } from "node:fs";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import { FEATURE_SLUGS } from "@/core/platform-site/routes";
 import { DEMO_COLUMNS } from "@/core/platform-site/demo-pipeline";
-import { ABOUT, COMPARISON, FAQ, PLANS, PLANS_PAGE, MALU, MEGA_MENU, ONBOARDING, PROOF, SECURITY, SHOWCASE } from "@/data/marketing-content";
-import { DEMO_ATTENDANT, DEMO_CONVERSATIONS, DEMO_MESSAGES, MALU_FACE, MALU_IMAGE } from "@/data/marketing-demo";
+import { ABOUT, CALCULATOR, COMPARISON, FAQ, HERO, PLANS, PLANS_PAGE, MALU, MEGA_MENU, PROOF, SECURITY, SHOWCASE, SIMULATOR } from "@/data/marketing-content";
+import { DEMO_ATTENDANT, DEMO_CONVERSATIONS, DEMO_MESSAGES } from "@/data/marketing-demo";
 import { FEATURE_PAGES } from "@/data/marketing-features";
-import { INTEGRATIONS, JOURNEY_SECTION } from "@/data/marketing-journey";
-import { STORIES, STORIES_SECTION } from "@/data/marketing-stories";
+import { INTEGRATIONS } from "@/data/marketing-integrations";
+import { STORIES_SECTION, STORY_VIDEOS } from "@/data/marketing-stories";
 
 const { dbTouched, site } = vi.hoisted(() => ({ dbTouched: vi.fn(), site: vi.fn() }));
 
@@ -24,6 +23,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/infra/seo/request-seo", () => ({ getRequestSite: () => site() }));
 
 import MarketingLayout from "@/app/(marketing)/layout";
+import SignupPage from "@/app/(marketing)/comecar/page";
+import DemoStorePage from "@/app/(marketing)/loja-modelo/page";
 import PlansPage from "@/app/(marketing)/planos/page";
 import AboutPage from "@/app/(marketing)/sobre/page";
 import { buildBotBrand } from "@/core/store/bot-brand";
@@ -34,55 +35,62 @@ import { FeatureView } from "./feature-page";
 import { FeatureScreen } from "./feature-screen";
 import { MarketingHome } from "./home";
 import { Stories } from "./stories";
-import { LossCalculator } from "./loss-calculator";
-import { PlanTeaser } from "./plan-teaser";
+import { ProfitCalculator } from "./profit-calculator";
 import { Pricing } from "./pricing";
 import { MarketingShell } from "./marketing-shell";
 
 const contact = { loginUrl: "https://app.usebrasko.com.br/admin/login", salesWhatsAppUrl: null };
+/* Nomes de produto que o dono pediu para aparecerem como são; o resto do texto segue sem jargão. */
+const ALLOWED_TERMS = [...INTEGRATIONS.groups.flatMap((g) => g.items.map((i) => i.name)), ...INTEGRATIONS.groups.flatMap((g) => g.items.map((i) => i.mark)), "Cloudflare"];
 const TENANT_WORDS = /passaporte|maring[áa]|divino|armaz[ée]m|carimbo/i;
 const html = (node: ReactNode) => renderToStaticMarkup(createElement(MarketingShell, { contact, children: node }));
 
 describe("home institucional", () => {
   const page = html(createElement(MarketingHome, { origin: "https://usebrasko.com.br", contact }));
 
-  it("traz as seções na ordem, o painel com os status e o login do lojista", () => {
-    for (const text of ["WhatsApp com IA (Malu)", "Do pedido ao lucro. O sistema completo que", "Criar minha loja agora", "Ver planos", 'href="/planos"', "Aceitar Pedido", ...DEMO_COLUMNS.map((c) => c.title), "Novo Pedido", "Histórico Hoje", "Fidelidade", "Sua Loja", "#106", "Ver pino", "Cartão na entrega", "Concluir Retirada", "Mesa 04", "Loja Aberta", "Conheça a Malu.", "Já vai incluso na Brasko", "Cardápio Rápido", "Bipar comanda", "DRE do mês", "5 em 1", contact.loginUrl]) {
+  it("traz as dobras na ordem do funil, o painel com os status e o login do lojista", () => {
+    for (const text of ["WhatsApp com IA (Malu)", "Transforme pedidos avulsos em clientes recorrentes", "Criar minha loja", COMPARISON.prompt, 'href="/comecar"', "Ver loja modelo ao vivo", 'href="/loja-modelo"', "Recompra • Malu IA", "Aceitar Pedido", ...DEMO_COLUMNS.map((c) => c.title), "Novo Pedido", "Histórico Hoje", "Fidelidade", "Sua Loja", "#105", "#106", "Ver pino", "Cartão na entrega", "Concluir Retirada", "Mesa 04", "Loja Aberta", "Malu IA", "Já vai incluso na Brasko", "Cardápio Rápido", "Bipar comanda", "DRE do mês", "5 em 1", "até 5 sistemas separados", "hospedado na rede da Cloudflare", contact.loginUrl]) {
       expect(page).toContain(text);
     }
     for (const item of FAQ) expect(page).toContain(item.question);
-    const order = ["inicio", "modulos", "perdas", "indicadores", "malu", "jornada", "integracoes", "historias", "comparativo", "seguranca", "implantacao", "faq", "comecar"].map((id) => page.indexOf(`id="${id}"`));
+    const order = ["inicio", "calculadora", "malu", "modulos", "integracoes", "historias", "comparativo", "indicadores", "seguranca", "faq", "comecar"].map((id) => page.indexOf(`id="${id}"`));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(page.match(/<h1[ >]/g)).toHaveLength(1);
     expect(page).not.toMatch(/>Milhas</);
   });
 
-  it("sete frentes com quatro benefícios, Malu com cinco ações e seis capacidades", () => {
+  it("sete frentes com quatro benefícios, Malu com cinco gatilhos e sem desenho de avatar", () => {
     expect(SHOWCASE.tabs).toHaveLength(7);
     for (const tab of SHOWCASE.tabs) {
       expect(tab.benefits).toHaveLength(4);
       expect(page).toContain(tab.title);
     }
-    expect(MALU.actions).toHaveLength(5);
-    expect(page).toContain(MALU_IMAGE.alt);
-    for (const file of [MALU_IMAGE.src, MALU_FACE]) expect(existsSync(`public${file}`)).toBe(true);
-    expect(MALU.capabilities).toHaveLength(6);
+    expect(MALU.actions.map((a) => a.id)).toEqual(["welcome", "winback", "secondOrder", "expiring", "cart"]);
     for (const action of MALU.actions) expect(DEMO_CONVERSATIONS[action.id].length).toBeGreaterThan(0);
+    expect(MALU.capabilities).toHaveLength(6);
+    expect(page).toContain(MALU.transparency.title);
+    expect(page).toContain("não é um plantão 24 horas");
+    expect(page).not.toContain("/brasko/malu");
     expect(PROOF.kpis).toHaveLength(4);
     expect(SECURITY.pillars.map((p) => p.number)).toEqual(["01", "02", "03"]);
-    expect(ONBOARDING.cards).toHaveLength(4);
     expect(COMPARISON.rows).toHaveLength(5);
     expect(MEGA_MENU).toHaveLength(12);
-    expect(JOURNEY_SECTION.stages).toHaveLength(4);
-    expect(INTEGRATIONS.orbit).toHaveLength(10);
-    for (const item of [...INTEGRATIONS.orbit.map((i) => i.name), ...INTEGRATIONS.also]) expect(page).toContain(item);
+    /* A aba inicial não repete o celular de WhatsApp da dobra da Malu. */
+    const initial = SHOWCASE.tabs.findIndex((tab) => tab.id === SHOWCASE.defaultTab);
+    expect(SHOWCASE.defaultTab).toBe("cardapio");
+    expect(page).toContain(`id="frentes-tab-${initial}" aria-selected="true"`);
   });
 
-  it("integração que ainda não existe aparece como Em breve", () => {
-    const soon = INTEGRATIONS.orbit.filter((i) => i.soon).map((i) => i.name);
-    expect(soon).toEqual(["iFood", "99 Food", "Google Tag Manager", "Foody", "Colibri"]);
-    expect(page.match(/>Em breve</g)).toHaveLength(soon.length);
+  it("integrações sem selo Em breve e sem anunciar o que o sistema ainda não tem", () => {
+    const names = INTEGRATIONS.groups.flatMap((g) => g.items.map((i) => i.name));
+    expect(INTEGRATIONS.groups).toHaveLength(5);
+    expect(names).toHaveLength(12);
+    for (const name of names) expect(page).toContain(name.replace(/&/g, "&amp;"));
+    expect(page).not.toMatch(/em breve/i);
+    /* Quando uma destas existir no sistema, tire daqui e acrescente em marketing-integrations.ts. */
+    expect(names.join(" ")).not.toMatch(/mercado ?pago|ifood|99 ?food|tag manager|foody|colibri/i);
+    expect(page).not.toMatch(/cashback em dobro/i);
   });
 
   it("não promete o que o sistema não faz e avisa do custo das mensagens", () => {
@@ -93,18 +101,43 @@ describe("home institucional", () => {
 
   it("fala a língua do dono da loja, sem jargão de programador", () => {
     const features = FEATURE_SLUGS.map((slug) => html(createElement(FeatureView, { page: FEATURE_PAGES[slug], contact }))).join(" ");
-    const visible = `${page} ${features}`.replace(/<[^>]+>/g, " ");
+    const text = `${page} ${features}`.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&");
+    const visible = ALLOWED_TERMS.reduce((rest, term) => rest.split(term).join(" "), text);
     expect(visible).not.toMatch(/tenant|cloudflare|\bneon\b|postgres|\bAES\b|\b2FA\b|\bKDS\b|\bOFX\b|\bXML\b|\bUTM\b|\bCAPI\b|\bAPI\b/i);
   });
 
-  it("o simulador de /planos continua tratando a recompra como cenário", () => {
-    const simulator = renderToStaticMarkup(createElement(LossCalculator, { salesWhatsAppUrl: null }));
-    for (const text of ['id="simulador"', "Cenário, não garantia", "Impacto mensal no caixa", "R$ 9.550 a R$ 11.200"]) expect(simulator).toContain(text);
+  it("a calculadora trata a recompra como cenário e leva o diagnóstico para /comecar", () => {
+    const calculator = renderToStaticMarkup(createElement(ProfitCalculator)).replace(/\u00a0/g, " ");
+    for (const text of ['id="simulador"', 'min="0" max="8000000"', 'max="2500"', SIMULATOR.note, "Potencial mensal de volta no seu caixa", "R$ 3.000 / mês", "200 clientes", "R$ 5k", ">1.200<", "R$ 690/mês", "+ R$ 1.650/mês", "+ R$ 2.250", "R$ 27.001", "R$ 89,90", "R$ 2,99", "Até R$ 3.000 por mês", 'href="/comecar?faturamento=3000&amp;clientes=200&amp;ganho=2250"', CALCULATOR.plan.title, "Receber diagnóstico no WhatsApp", "Ver planos e começar", 'href="/planos#plano"']) expect(calculator).toContain(text);
+    expect(calculator).not.toContain("emissor fiscal");
+    expect(calculator).not.toContain("Sob consulta<");
+  });
+
+  it("sem mensalidade publicada, a calculadora não inventa valor nem desconto", () => {
+    const plans = PLANS.map((plan) => ({ ...plan, monthlyPriceCents: null, revenueShareBps: undefined }));
+    const calculator = renderToStaticMarkup(createElement(ProfitCalculator, { plans })).replace(/\u00a0/g, " ");
+    expect(calculator).not.toContain(CALCULATOR.plan.discounted);
+    expect(calculator).toContain("+ R$ 2.340");
+  });
+
+  it("/comecar mostra o diagnóstico recebido e ignora parâmetro inválido", async () => {
+    const withContext = html(await SignupPage({ searchParams: Promise.resolve({ faturamento: "20000", clientes: "600", ganho: "9550" }) })).replace(/\u00a0/g, " ");
+    expect(withContext).toContain("Seu diagnóstico vai junto com o pedido");
+    expect(withContext).toContain("Ganho estimado no simulador: R$ 9.550 por mês");
+    const without = html(await SignupPage({ searchParams: Promise.resolve({ faturamento: "abc" }) }));
+    expect(without).not.toContain("Seu diagnóstico");
+  });
+
+  it("a loja modelo renderiza sem banco e sem citar loja real", () => {
+    const store = html(createElement(DemoStorePage));
+    for (const text of ["Loja", "Smash Duplo Artesanal", "Fazer pedido de demonstração", "Nada é enviado nem cobrado"]) expect(store).toContain(text);
+    expect(store).not.toMatch(TENANT_WORDS);
+    expect(dbTouched).not.toHaveBeenCalled();
   });
 
   it("não vaza dado de loja nem abre o banco", () => {
     expect(page).not.toMatch(TENANT_WORDS);
-    expect(JSON.stringify([FEATURE_PAGES, MALU, SHOWCASE, DEMO_CONVERSATIONS, MEGA_MENU, FAQ])).not.toMatch(TENANT_WORDS);
+    expect(JSON.stringify([FEATURE_PAGES, MALU, SHOWCASE, DEMO_CONVERSATIONS, MEGA_MENU, FAQ, STORY_VIDEOS, INTEGRATIONS])).not.toMatch(TENANT_WORDS);
     expect(dbTouched).not.toHaveBeenCalled();
   });
 
@@ -116,26 +149,28 @@ describe("home institucional", () => {
   it("sem WhatsApp comercial configurado não existe link wa.me", () => {
     expect(page).not.toContain("wa.me");
     const withSales = html(createElement(MarketingHome, { origin: "https://usebrasko.com.br", contact: { ...contact, salesWhatsAppUrl: "https://wa.me/5500000000000" } }));
-    expect(withSales).toContain("Falar no WhatsApp");
+    expect(withSales).toContain('href="https://wa.me/5500000000000"');
   });
 });
 
-describe("histórias de clientes", () => {
-  it("sem vídeo: só espaços reservados, sem nome de loja, resultado ou número inventado", () => {
+describe("carrossel de vídeos", () => {
+  it("sem videoUrl: cartões editoriais com segmento e destaque, sem <video> e sem resultado inventado", () => {
+    expect(STORY_VIDEOS.every((s) => s.videoUrl === null && s.posterUrl === null)).toBe(true);
+    expect(new Set(STORY_VIDEOS.map((s) => s.id)).size).toBe(STORY_VIDEOS.length);
     const section = renderToStaticMarkup(createElement(Stories));
-    expect(section).toContain("Vídeo em breve");
-    expect(section).toContain(STORIES_SECTION.emptyText);
+    for (const text of [STORIES_SECTION.placeholder, STORIES_SECTION.emptyText, STORY_VIDEOS[0].segment, STORY_VIDEOS[0].metricHighlight!, STORY_VIDEOS[0].title]) expect(section).toContain(text);
     expect(section).not.toContain("<video");
-    expect(JSON.stringify([STORIES_SECTION, STORIES])).not.toMatch(/d+s*(%|mil|milh)/i);
+    expect(section).not.toMatch(/em breve/i);
+    /* Fora o "0% de comissão" do produto, nenhum percentual ou valor nos cartões sem vídeo. */
+    expect(JSON.stringify(STORY_VIDEOS).replace("0% de comissão", "")).not.toMatch(/\d+\s*(%|mil\b|milh)|R\$/i);
   });
 
-  it("com vídeo: mostra só os publicados", () => {
-    const section = renderToStaticMarkup(createElement(Stories, { items: [{ tag: "Pizzaria", store: "Loja Teste", video: "/stories/a.mp4" }, { tag: "Reservado" }] }));
-    expect(section).toContain("/stories/a.mp4");
-    expect(section).toContain("Loja Teste");
-    expect(section).toContain(STORIES_SECTION.text);
-    expect(section).not.toContain("Reservado");
-    expect(section).not.toContain("Vídeo em breve");
+  it("com videoUrl: toca só os publicados, com capa, sem som e na própria página", () => {
+    const published = { ...STORY_VIDEOS[0], id: "teste", title: "Loja Teste no ar", videoUrl: "/stories/a.mp4", posterUrl: "/stories/a.webp" };
+    const section = renderToStaticMarkup(createElement(Stories, { items: [published, STORY_VIDEOS[1]] }));
+    for (const text of ["<video", 'src="/stories/a.mp4"', 'poster="/stories/a.webp"', "muted", "playsInline", "Loja Teste no ar", STORIES_SECTION.text]) expect(section.toLowerCase()).toContain(text.toLowerCase());
+    expect(section).not.toContain(STORY_VIDEOS[1].title);
+    expect(section).not.toContain(STORIES_SECTION.placeholder);
   });
 });
 
@@ -161,35 +196,19 @@ describe("origem na operação real", () => {
   });
 });
 
-describe("resumo do plano na Home", () => {
-  const render = (plans?: typeof PLANS) => renderToStaticMarkup(createElement(PlanTeaser, { salesWhatsAppUrl: null, plans }));
-
-  it("mostra a perda em R$ no mês e no ano, sem inventar mensalidade", () => {
-    const block = render();
-    for (const text of ["R$ 4.600", "R$ 55.200", "Sob consulta", 'href="/planos#simulador"', 'href="/planos"']) expect(block).toContain(text);
-    expect(block).not.toContain("Descontada a mensalidade");
-  });
-
-  it("com preço, desconta a mensalidade do que sobra", () => {
-    const block = render(PLANS.map((plan) => ({ ...plan, monthlyPriceCents: 20_000 })));
-    expect(block).toContain("R$ 200");
-    expect(block).toContain("R$ 4.400");
-  });
-});
-
 describe("plano único", () => {
   const render = (plans?: typeof PLANS) => renderToStaticMarkup(createElement(Pricing, { salesWhatsAppUrl: null, plans }));
 
   it("sem preço cadastrado mostra Sob consulta e não inventa valor, teste grátis nem multa", () => {
-    const block = render();
+    const block = render(PLANS.map((plan) => ({ ...plan, monthlyPriceCents: null, revenueShareBps: undefined })));
     for (const text of ["Plano único", "Sob consulta", "Consultar o meu valor", "com tudo incluso."]) expect(block).toContain(text);
     expect(block).not.toMatch(/\/mês|por dia|dias grátis|sem multa/i);
     for (const item of PLANS_PAGE.included) expect(block).toContain(item.title);
   });
 
   it("com preço, a faixa mostra a mensalidade e o valor por dia", () => {
-    const block = render(PLANS.map((plan) => ({ ...plan, monthlyPriceCents: 12_000 })));
-    for (const text of [">120<", "/mês", "R$ 4 por dia", "Até R$ 8.000 por mês", "Começar agora"]) expect(block).toContain(text);
+    const block = render().replace(/\u00a0/g, " ");
+    for (const text of [">89,90<", "/mês", "R$ 2,99 por dia", "Até R$ 3.000 por mês", "Começar agora", 'min="0" max="1500000"']) expect(block).toContain(text);
     expect(block).not.toContain("Sob consulta");
   });
 
@@ -241,6 +260,7 @@ describe("a Malu da página é a do sistema", () => {
   it("reativação e saldo vencendo saem dos modelos aprovados, sem variável sobrando", () => {
     expect(DEMO_MESSAGES.winback).toContain("bateu saudade do seu Smash Duplo?");
     expect(DEMO_MESSAGES.secondOrder).toContain("Curtiu o seu Smash Duplo?");
+    expect(DEMO_CONVERSATIONS.secondOrder[0].text).toBe(DEMO_MESSAGES.secondOrder);
     expect(DEMO_MESSAGES.expiring).toContain("850 pontos");
     for (const messages of Object.values(DEMO_CONVERSATIONS)) for (const m of messages) expect(m.text).not.toMatch(/\{|\}/);
   });

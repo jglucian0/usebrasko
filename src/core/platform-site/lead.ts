@@ -1,6 +1,8 @@
 /** Pedido de implantação vindo do site institucional: validação, mensagem do WhatsApp e e-mail. Regra pura. */
 import { z } from "zod";
 
+import { simulationLines, simulationSchema } from "./lead-context";
+
 export const LEAD_SEGMENTS = ["Hamburgueria", "Cafeteria", "Pizzaria", "Açaí", "Restaurante", "Outro"] as const;
 
 /** Qualificação opcional: de onde o interessado está vindo. */
@@ -19,6 +21,8 @@ export const leadSchema = z.object({
   currentSystem: z
     .union([z.enum(LEAD_CURRENT_SYSTEMS), z.literal("").transform(() => undefined)], { message: "Escolha o sistema atual na lista." })
     .optional(),
+  /** Diagnóstico trazido do simulador; inválido é descartado sem recusar o pedido. */
+  simulation: simulationSchema.optional().catch(undefined),
 });
 
 export type Lead = z.infer<typeof leadSchema>;
@@ -34,8 +38,9 @@ export function whatsAppUrl(number: string, message: string): string {
   return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
 }
 
-export function leadMessage(lead: Pick<Lead, "name" | "business" | "segment">): string {
-  return `Olá, Brasko! Sou ${lead.name}, do estabelecimento ${lead.business} (${lead.segment}). Quero implantar a Brasko.`;
+export function leadMessage(lead: Pick<Lead, "name" | "business" | "segment" | "simulation">): string {
+  const intro = `Olá, Brasko! Sou ${lead.name}, do estabelecimento ${lead.business} (${lead.segment}). Quero implantar a Brasko.`;
+  return [intro, ...(lead.simulation ? simulationLines(lead.simulation) : [])].join("\n");
 }
 
 const escapeHtml = (value: string) =>
@@ -44,6 +49,7 @@ const escapeHtml = (value: string) =>
 export function buildLeadEmail(lead: Lead): { subject: string; text: string; html: string } {
   const lines = [`Nome: ${lead.name}`, `Estabelecimento: ${lead.business}`, `Segmento: ${lead.segment}`, `WhatsApp: ${lead.whatsapp}`];
   if (lead.currentSystem) lines.push(`Sistema atual: ${lead.currentSystem}`);
+  if (lead.simulation) lines.push(...simulationLines(lead.simulation));
   return {
     subject: `Brasko: novo pedido de implantação (${lead.segment})`,
     text: lines.join("\n"),
