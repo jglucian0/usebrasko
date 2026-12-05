@@ -8,6 +8,8 @@ import {
   type GeminiContent,
   type GeminiRequest,
 } from "./gemini";
+import type { GeminiUsageMetadata } from "@/core/super-admin/usage";
+import { trackGeminiUsage } from "@/infra/telemetry/usage";
 
 /**
  * Cadeia de modelos, em ordem: os Flash-Lite (mais rápidos) primeiro, depois os Flash. GEMINI_MODEL substitui o
@@ -182,7 +184,8 @@ async function generateWithKey(
       }
 
       if (res.ok) {
-        const json = (await res.json()) as { candidates?: { content?: GeminiContent; finishReason?: string }[] };
+        const json = (await res.json()) as { candidates?: { content?: GeminiContent; finishReason?: string }[]; usageMetadata?: GeminiUsageMetadata };
+        trackGeminiUsage(model, json.usageMetadata, scope === "paid");
         const candidate = json.candidates?.[0];
         if (candidate?.finishReason === "MAX_TOKENS" && !roomy && (degradeLevel.get(stateKey(model)) ?? 0) === 0) {
           roomy = true;

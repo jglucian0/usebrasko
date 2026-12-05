@@ -13,6 +13,8 @@ import jpeg from "jpeg-js";
 import { z } from "zod";
 
 import type { ReceiptItem } from "@/core/fiscal/receipt-approval";
+import type { GeminiUsageMetadata } from "@/core/super-admin/usage";
+import { trackGeminiUsage } from "@/infra/telemetry/usage";
 import { geminiUrl } from "@/infra/whatsapp/gemini";
 import { DEFAULT_MODEL_CHAIN } from "@/infra/whatsapp/gemini-client";
 
@@ -326,7 +328,8 @@ export class GeminiReceiptProvider implements ReceiptVisionProvider {
           continue;
         }
         if (res.ok) {
-          const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+          const json = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: GeminiUsageMetadata };
+          trackGeminiUsage(model, json.usageMetadata, apiKey === process.env.GEMINI_API_KEY_PAID?.trim());
           const out = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
           return parseVisionJson(out);
         }

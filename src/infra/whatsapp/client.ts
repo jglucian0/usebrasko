@@ -1,5 +1,7 @@
 
 import { buildAuthTemplatePayload } from "./otp-template";
+import { templateUsageProvider } from "@/core/whatsapp/templates";
+import { trackUsage } from "@/infra/telemetry/usage";
 
 import { getWhatsAppChannelScope, runWithWhatsAppChannel } from "./channel-scope";
 import { buttonsPayload, ctaPayload, textPayload, truncate, WHATSAPP_LIMITS, type ReplyButton } from "@/core/whatsapp/payloads";
@@ -268,6 +270,9 @@ export function sendTemplateMessage(
       language: { code: languageCode },
       ...(components.length > 0 ? { components } : {}),
     },
+  }).then((result) => {
+    trackUsage({ provider: templateUsageProvider(name, process.env) });
+    return result;
   });
 }
 
@@ -276,7 +281,10 @@ export function sendTemplateMessage(
  * Fora da janela de 24 h é a única forma de entregar o código sem o cliente falar primeiro.
  */
 export function sendAuthTemplate(to: string, name: string, languageCode: string, code: string) {
-  return withPlatformChannel(() => graphPost(buildAuthTemplatePayload({ to, name, languageCode, code })));
+  return withPlatformChannel(() => graphPost(buildAuthTemplatePayload({ to, name, languageCode, code }))).then((result) => {
+    trackUsage({ provider: "whatsapp_auth" });
+    return result;
+  });
 }
 
 /** Marca como lida (dois tiques azuis). */

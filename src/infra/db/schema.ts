@@ -1055,6 +1055,22 @@ export const operatorHeartbeats = pgTable("operator_heartbeats", {
   streakStartedAt: timestamp("streak_started_at", { withTimezone: true }).notNull(),
 });
 
+/** Consumo mensal das APIs externas (plataforma inteira; ver `core/super-admin/usage.ts`). Mês em UTC. */
+export const apiUsageMonthly = pgTable(
+  "api_usage_monthly",
+  {
+    month: text("month").notNull(),
+    provider: text("provider").notNull(),
+    quantity: bigint("quantity", { mode: "number" }).notNull().default(0),
+    inputTokens: bigint("input_tokens", { mode: "number" }).notNull().default(0),
+    outputTokens: bigint("output_tokens", { mode: "number" }).notNull().default(0),
+    costMicroUsd: bigint("cost_micro_usd", { mode: "number" }).notNull().default(0),
+    paidCostMicroUsd: bigint("paid_cost_micro_usd", { mode: "number" }).notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ name: "api_usage_monthly_pk", columns: [t.month, t.provider] })],
+);
+
 export const superAdminTotp = pgTable("super_admin_totp", {
   email: text("email").primaryKey(),
   secretEncrypted: text("secret_encrypted").notNull(),
