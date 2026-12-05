@@ -9,7 +9,7 @@ import type { GeminiContent, GeminiPart, GeminiRequest } from "@/infra/whatsapp/
 import { generateContent } from "@/infra/whatsapp/gemini-client";
 import { greetingForHour, resolveGreetingMode } from "@/infra/whatsapp/greeting";
 import { debounceFor, isDirectMenuBatch } from "@/infra/whatsapp/intent";
-import { stripRepeatedGreeting, stripUrlsAndMarkdownLinks } from "@/infra/whatsapp/sanitizer";
+import { findLeakedToolCall, stripLeakedToolCalls, stripRepeatedGreeting, stripUrlsAndMarkdownLinks } from "@/infra/whatsapp/sanitizer";
 import { cycleStartAt, selectCycleMessages, type CycleInput } from "@/infra/whatsapp/session-rules";
 import { buildDirectMenuReply, MENU_BUTTON_BODY, MENU_SENT_MARKER, shouldAttachMenu, stripSentMarkers } from "@/infra/whatsapp/start-flow";
 import { loadStoreContext } from "@/infra/whatsapp/store-context";
@@ -83,7 +83,7 @@ async function run({ text, history, now }: { text: string; history: SimulatorLin
   if (canned) return done(canned, null, "canned");
 
   const clean = (value: string) => {
-    const noLinks = stripUrlsAndMarkdownLinks(stripSentMarkers(value));
+    const noLinks = stripUrlsAndMarkdownLinks(stripSentMarkers(stripLeakedToolCalls(value)));
     return applyEmojiPolicy(stripRepeatedGreeting(noLinks, mode) || noLinks, emojis, true).trim();
   };
   const contents: GeminiContent[] = [...toGeminiHistory(rows, cycle), { role: "user", parts: [{ text }] }];
@@ -96,7 +96,12 @@ async function run({ text, history, now }: { text: string; history: SimulatorLin
     const parts = content?.parts ?? [];
     const calls = parts.filter((p) => p.functionCall);
     if (calls.length === 0) {
-      const reply = clean(parts.map((p) => p.text ?? "").join(""));
+      const raw = parts.map((p) => p.text ?? "").join("");
+      const leak = findLeakedToolCall(raw);
+      if (leak?.tool === "sendQuickMenu") {
+        return done(clean([leak.before, leak.messageText].filter(Boolean).join("\n\n")) || MENU_BUTTON_BODY, MENU_LABEL, "ai");
+      }
+      const reply = clean(raw);
       if (!reply) break;
       const attach = shouldAttachMenu({ reply, storeOpen: open, hasActiveOrder: false, menuSentRecently: false });
       return done(reply, attach ? MENU_LABEL : null, "ai");

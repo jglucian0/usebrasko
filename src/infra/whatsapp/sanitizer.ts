@@ -43,6 +43,79 @@ export function stripUrlsAndMarkdownLinks(text: string): string {
 }
 
 /* ------------------------------------------------------------------ */
+/* Chamada de ferramenta escrita como texto                            */
+/* ------------------------------------------------------------------ */
+
+/** Nomes das ferramentas da atendente (o teste confere com as declarações enviadas ao modelo). */
+export const TOOL_NAMES = [
+  "getDraftCart",
+  "sendQuickMenu",
+  "escalateToHuman",
+  "cancelUnpaidOrder",
+  "sendReviewRequest",
+  "repeatLastOrder",
+  "requestHumanHandoff",
+  "updateCart",
+  "setDeliveryAndPayment",
+] as const;
+
+/** Nada disso existe em uma conversa normal: do primeiro sinal em diante é código. */
+const LEAK_START = new RegExp(
+  [
+    "```",
+    String.raw`<\/?\s*(?:function|tool)`,
+    String.raw`\{\s*["'](?:name|function|functionCall|tool|tool_name)["']\s*:`,
+    String.raw`(?:print\s*\(\s*)?\bdefault_api\b`,
+    String.raw`\bmessageText\b`,
+    ...TOOL_NAMES.map((name) => String.raw`\b${name}\b`),
+  ].join("|"),
+  "i",
+);
+const TOOL_NAME = new RegExp(String.raw`\b(${TOOL_NAMES.join("|")})\b`, "i");
+
+export type LeakedToolCall = {
+  /** Texto normal que veio antes do código ("" se a resposta era só o código). */
+  before: string;
+  /** Ferramenta que a IA tentou chamar, se der para identificar. */
+  tool: (typeof TOOL_NAMES)[number] | null;
+  /** Argumento messageText recuperado de dentro do código. */
+  messageText: string;
+};
+
+function readMessageText(code: string): string {
+  const start = /\bmessageText\b["']?\s*[:=]\s*/i.exec(code);
+  if (!start) return "";
+  const rest = code.slice(start.index + start[0].length);
+  const quoted = /^(["'])((?:\\.|(?!\1)[^\\])*)(?:\1|$)/.exec(rest);
+  const raw = quoted ? quoted[2] : rest.split(/\}|<\/|```/)[0].replace(/[\s)\]>]+$/, "");
+  return raw
+    .replace(/\\n/g, "\n")
+    .replace(/\\(["'\\])/g, "$1")
+    .trim();
+}
+
+/**
+ * Às vezes o modelo ESCREVE a chamada ("<function=sendQuickMenu{messageText:...}>") em vez de executá-la.
+ * Devolve o que dá para aproveitar; null quando a resposta é texto normal.
+ */
+export function findLeakedToolCall(text: string): LeakedToolCall | null {
+  const found = LEAK_START.exec(text);
+  if (!found) return null;
+  const code = text.slice(found.index);
+  const name = TOOL_NAME.exec(code)?.[1].toLowerCase();
+  const before = text
+    .slice(0, found.index)
+    .replace(/(?:\bcall\s*:|\bprint\s*\()?[\s[({<*_`]*$/i, "")
+    .trim();
+  return { before, tool: TOOL_NAMES.find((t) => t.toLowerCase() === name) ?? null, messageText: readMessageText(code) };
+}
+
+/** Barreira de saída: código de ferramenta nunca chega ao cliente. */
+export function stripLeakedToolCalls(text: string): string {
+  return findLeakedToolCall(text)?.before ?? text;
+}
+
+/* ------------------------------------------------------------------ */
 
 const TIME_OF_DAY = String.raw`(?:bom dia|boa tarde|boa noite)(?![\p{L}])`;
 /** Nome logo após a saudação ("Boa noite, Joao!"): só conta se for seguido de pontuação ou do fim. */

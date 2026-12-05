@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { stripRepeatedGreeting, stripUrlsAndMarkdownLinks } from "./sanitizer";
+import { findLeakedToolCall, stripLeakedToolCalls, stripRepeatedGreeting, stripUrlsAndMarkdownLinks } from "./sanitizer";
 
 describe("stripUrlsAndMarkdownLinks", () => {
   it("remove link Markdown [Cardápio](https://...) e mantém só o rótulo", () => {
@@ -35,6 +35,38 @@ describe("stripUrlsAndMarkdownLinks", () => {
 
   it("preserva quebras de linha entre as frases", () => {
     expect(stripUrlsAndMarkdownLinks("Oi\n\nLink: https://x.com\nTchau")).toBe("Oi\n\nLink\nTchau");
+  });
+});
+
+describe("findLeakedToolCall", () => {
+  it("o caso real: texto seguido de <function=sendQuickMenu{messageText:...}>", () => {
+    const leak = findLeakedToolCall(
+      "É só escolher no cardápio e colocar observações.\n\n<function=sendQuickMenu{messageText:Basta tocar aqui embaixo para montar seu pedido 👇}>",
+    );
+    expect(leak).toEqual({
+      before: "É só escolher no cardápio e colocar observações.",
+      tool: "sendQuickMenu",
+      messageText: "Basta tocar aqui embaixo para montar seu pedido 👇",
+    });
+  });
+
+  it.each([
+    '<function=sendQuickMenu>{"messageText": "Toca aqui 👇"}</function>',
+    '<tool_call>{"name": "sendQuickMenu", "arguments": {"messageText": "Toca aqui 👇"}}</tool_call>',
+    '```tool_code\nprint(default_api.sendQuickMenu(messageText="Toca aqui 👇"))\n```',
+    "sendQuickMenu(messageText='Toca aqui 👇')",
+    "[sendQuickMenu{messageText:Toca aqui 👇}]",
+    "call:sendQuickMenu{messageText:Toca aqui 👇",
+    '{"name":"sendQuickMenu","args":{"messageText":"Toca aqui 👇"}}',
+  ])("reconhece o formato %s", (code) => {
+    expect(findLeakedToolCall(code)).toEqual({ before: "", tool: "sendQuickMenu", messageText: "Toca aqui 👇" });
+    expect(stripLeakedToolCalls(`Claro!\n${code}`)).toBe("Claro!");
+  });
+
+  it("texto normal não é tocado", () => {
+    const txt = "O combo (burger + fritas) sai por R$ 35,00 <3\nQuer o cardápio? 👇";
+    expect(findLeakedToolCall(txt)).toBeNull();
+    expect(stripLeakedToolCalls(txt)).toBe(txt);
   });
 });
 

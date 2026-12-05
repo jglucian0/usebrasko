@@ -30,7 +30,7 @@ import { generateContent } from "./gemini-client";
 import { GeminiHttpError, GeminiUnavailableError, type GeminiContent, type GeminiPart, type GeminiRequest } from "./gemini";
 import { NEUTRAL_BRAND, type BotBrand } from "@/core/store/bot-brand";
 import { applyEmojiPolicy, DEFAULT_PERSONA, renderPersonaPrompt, type EmojiLevel } from "@/core/store/bot-persona";
-import { stripRepeatedGreeting, stripUrlsAndMarkdownLinks } from "./sanitizer";
+import { findLeakedToolCall, stripLeakedToolCalls, stripRepeatedGreeting, stripUrlsAndMarkdownLinks, type LeakedToolCall } from "./sanitizer";
 import { loadStoreContext, type StoreContext } from "./store-context";
 import { greetingForHour, resolveGreetingMode, type GreetingMode } from "./greeting";
 import { cycleStartAt, isClosingMessage, nextStep, selectCycleMessages, type CycleInput, type NextStep } from "./session-rules";
@@ -585,9 +585,23 @@ function historyContent(reply: string, cta: CtaButton | null): string {
   return `${reply}\n${cta.kind === "MENU" ? MENU_SENT_MARKER : REVIEW_SENT_MARKER}`;
 }
 
-/** A IA nunca escreve link; em conversa em andamento (IN_CONVERSATION) também não cumprimenta de novo. */
+/** Ferramentas que só armam um botão: se vierem escritas como texto, o servidor executa sem perguntar de novo. */
+const RECOVERABLE_TOOLS: ReadonlySet<string> = new Set(["sendQuickMenu", "sendReviewRequest", "repeatLastOrder"]);
+
+const LEAKED_CALL_NOTE =
+  "[SISTEMA] Refaça sua resposta ao cliente. Você escreveu o código de uma ferramenta no texto. Para usar uma ferramenta, acione a chamada de função; no texto escreva só a conversa.";
+
+/** Executa o botão que a IA escreveu como texto; o que veio antes do código entra no corpo do mesmo botão. */
+async function recoverLeakedCall(deps: AgentDeps, ctx: ToolContext, leak: LeakedToolCall): Promise<boolean> {
+  if (!leak.tool || !RECOVERABLE_TOOLS.has(leak.tool)) return false;
+  const messageText = [leak.before, leak.messageText].filter(Boolean).join("\n\n");
+  await deps.runTool(ctx, leak.tool, { messageText });
+  return !!ctx.cta;
+}
+
+/** A IA nunca escreve link nem código; em conversa em andamento (IN_CONVERSATION) também não cumprimenta de novo. */
 function sanitizeModelReply(reply: string, greetingMode: GreetingMode): string {
-  const noLinks = stripUrlsAndMarkdownLinks(stripSentMarkers(reply));
+  const noLinks = stripUrlsAndMarkdownLinks(stripSentMarkers(stripLeakedToolCalls(reply)));
   return stripRepeatedGreeting(noLinks, greetingMode) || noLinks;
 }
 
@@ -859,7 +873,22 @@ export async function runBotTurn(
 
       const calls = content.parts.filter((p) => p.functionCall);
       if (calls.length === 0) {
-        const text = textOf(content);
+        const raw = textOf(content);
+        const leak = findLeakedToolCall(raw);
+        if (leak) {
+          console.warn("[whatsapp-bot] ferramenta escrita como texto:", leak.tool ?? "desconhecida");
+          if (await recoverLeakedCall(deps, ctx, leak)) {
+            usedTools = true;
+            break;
+          }
+          if (reviewRetries < MAX_REVIEW_RETRIES) {
+            reviewRetries++;
+            contents.push(content);
+            contents.push({ role: "user", parts: [{ text: LEAKED_CALL_NOTE }] });
+            continue;
+          }
+        }
+        const text = leak ? leak.before || SAFE_FALLBACK_REPLY : raw;
         // Revisão antes de enviar: valor em R$ inventado, quebra de persona, falha técnica ou fala de robô
         // => devolve para a IA refazer (até MAX_REVIEW_RETRIES).
         if (text && reviewRetries < MAX_REVIEW_RETRIES) {
@@ -935,7 +964,7 @@ export async function runBotTurn(
           contents.push({ role: "user", parts: [{ text: "[SISTEMA] Você já enviou exatamente isso nesta conversa. Responda de outro jeito, sem repetir frases." }] });
           const retry = await generate(request()).catch(() => null);
           const rewritten = textOf(retry);
-          if (rewritten && reviewReply(rewritten, knownCents).every((i) => i.code === "LINK")) reply = polish(rewritten);
+          if (rewritten && !findLeakedToolCall(rewritten) && reviewReply(rewritten, knownCents).every((i) => i.code === "LINK")) reply = polish(rewritten);
           if (await isSuperseded(turn)) return SUPERSEDED;
         }
         // Última barreira: se mesmo após as correções sobrou valor inventado ou quebra de persona, não vai para o cliente.

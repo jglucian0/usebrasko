@@ -98,6 +98,7 @@ import type { ToolContext } from "./shared";
 import { executeTool, getAvailableMenu, getCustomerContext, resetMenuCache, TOOL_DECLARATIONS } from "./tools";
 import { checkoutUrl } from "./shared";
 import { INSIST_HANDOFF_REPLY, MENU_BUTTON_BODY, MENU_REMINDER_REPLIES, MENU_SENT_MARKER } from "./start-flow";
+import { TOOL_NAMES } from "./sanitizer";
 import type { TurnTiming } from "./agent";
 import type { InboundMessage } from "./webhook";
 
@@ -589,6 +590,28 @@ describe("runBotTurn (Gemini mockado)", () => {
     expect(ctas).toHaveLength(1);
     expect(ctas[0].button).toBe("Cardápio Rápido");
     expect(ctas[0].body.length).toBeLessThan(120);
+  });
+
+  it("ferramenta escrita como texto: sai UMA mensagem limpa com o botão, sem código", async () => {
+    const { d, sent, ctas } = deps([
+      modelText("Dá para tirar a cebola nas observações.\n\n<function=sendQuickMenu{messageText:Toca aqui embaixo 👇}>"),
+    ]);
+    await runBotTurn(PHONE, [msg({ content: "tem como tirar a cebola?" })], d);
+    expect(sent).toEqual([]);
+    expect(ctas).toHaveLength(1);
+    expect(ctas[0].button).toBe("Cardápio Rápido");
+    expect(ctas[0].body).toBe("Dá para tirar a cebola nas observações.\n\nToca aqui embaixo 👇");
+  });
+
+  it("ferramenta com efeito escrita como texto: não executa, pede para refazer", async () => {
+    const { d, requests, sent } = deps([modelText('<function=cancelUnpaidOrder{reason:"x"}>'), modelText("Pode me confirmar se quer cancelar?")]);
+    await runBotTurn(PHONE, [msg({ content: "acho que vou desistir" })], d);
+    expect(requests).toHaveLength(2);
+    expect(sent).toEqual(["Pode me confirmar se quer cancelar?"]);
+  });
+
+  it("o filtro de código conhece todas as ferramentas declaradas ao modelo", () => {
+    for (const tool of TOOL_DECLARATIONS) expect(TOOL_NAMES).toContain(tool.name);
   });
 
   it("não está entendendo: se a resposta repete uma das últimas, para de responder hoje e avisa o painel", async () => {
